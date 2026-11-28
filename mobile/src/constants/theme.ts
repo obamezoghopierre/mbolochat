@@ -130,6 +130,11 @@ export const Type = {
   pageNavLabel: { fontSize: 32, lineHeight: 36, fontWeight: '600' },
 } satisfies Record<string, TextStyle>;
 
+/** Graisses de texte : semi-gras pour les libellés d'action et les titres courts. */
+export const FontWeight = {
+  semibold: '600',
+} as const;
+
 /** Durées courtes : jamais d'animation linéaire. */
 export const Motion = {
   fast: 150,
@@ -261,6 +266,12 @@ export const DiscoverMetrics = {
   renderBatch: 4,
   /** « Charger plus » quand il reste moins de N écrans de contenu. */
   endReachScreens: 1.5,
+} as const;
+
+/** Mesures de la feuille de partage (rangée « Envoyer à »). */
+export const ShareSheetMetrics = {
+  /** Largeur maximale du champ de filtrage des discussions. */
+  filterWidth: 160,
 } as const;
 
 /**

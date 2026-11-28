@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View }
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { FontWeight, Radii, ShareSheetMetrics, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { conversationTitle } from '@/lib/format';
@@ -134,12 +134,15 @@ export function ShareTargetsRow({
   };
 
   const loadConversations = useCallback(() => {
-    setLoadError(false);
     let active = true;
     api
       .listConversations(token)
       .then((list) => {
-        if (active) setConversations(list);
+        if (!active) return;
+        // L'état est mis à jour dans le callback asynchrone, jamais
+        // synchroniquement depuis l'effet qui déclenche le chargement.
+        setLoadError(false);
+        setConversations(list);
       })
       .catch(() => {
         if (!active) return;
@@ -192,8 +195,13 @@ export function ShareTargetsRow({
           <ThemedText type="caption" themeColor="textSecondary">
             {fr.social.shareConversationsLoadError}
           </ThemedText>
-          <Pressable onPress={loadConversations} accessibilityRole="button" hitSlop={8}>
-            <ThemedText type="caption" style={{ color: theme.accent, fontWeight: '600' }}>
+          <Pressable
+            onPress={loadConversations}
+            accessibilityRole="button"
+            hitSlop={Spacing.two}>
+            <ThemedText
+              type="caption"
+              style={{ color: theme.accent, fontWeight: FontWeight.semibold }}>
               {fr.common.retry}
             </ThemedText>
           </Pressable>
@@ -484,12 +492,12 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   filterInput: {
+    ...Type.caption,
     flex: 1,
-    maxWidth: 160,
-    borderRadius: 999,
+    maxWidth: ShareSheetMetrics.filterWidth,
+    borderRadius: Radii.full,
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.half,
-    fontSize: 13,
   },
   noMatch: {
     paddingVertical: Spacing.three,

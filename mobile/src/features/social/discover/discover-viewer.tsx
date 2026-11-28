@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Volume2, VolumeX, X } from 'lucide-react-native';
+import { ChevronLeft, Volume2, VolumeX } from 'lucide-react-native';
 import { AppState, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -265,17 +265,26 @@ export function DiscoverViewer({
 
   if (items.length === 0) {
     return (
-      <View style={[styles.layer, { paddingTop: insets.top + Spacing.five }]}>
-        <View style={styles.empty}>
+      <View style={styles.layer}>
+        {/* Même barre haute que la visionneuse : retour en haut à gauche. */}
+        <View
+          pointerEvents="box-none"
+          style={[styles.topBar, { top: insets.top + Spacing.one }]}>
+          <View style={styles.topBarInner}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={fr.social.viewerClose}
+              onPress={onClose}
+              hitSlop={Spacing.two}
+              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
+              <Icon icon={ChevronLeft} size={Spacing.five} color={FeedSurface.onMedia} />
+            </Pressable>
+          </View>
+        </View>
+        <View style={[styles.empty, { paddingTop: insets.top + Spacing.five }]}>
           <ThemedText type="body" style={[styles.emptyText, OnMediaShadow]}>
             {fr.social.viewerEmpty}
           </ThemedText>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onClose}
-            style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
-            <Icon icon={X} size={Spacing.five} color={FeedSurface.onMedia} />
-          </Pressable>
         </View>
       </View>
     );
@@ -334,11 +343,19 @@ export function DiscoverViewer({
           />
         </GestureDetector>
 
-        {/* Barre du haut : fermeture, comme l'écran publication d'Instagram. */}
+        {/* Barre du haut : retour à gauche, comme dans le fil ; le son reste à droite. */}
         <View
           pointerEvents="box-none"
           style={[styles.topBar, { top: insets.top + Spacing.one }]}>
           <View style={styles.topBarInner}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={fr.social.viewerClose}
+              onPress={onClose}
+              hitSlop={Spacing.threeHalf}
+              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
+              <Icon icon={ChevronLeft} size={Spacing.five} color={FeedSurface.onMedia} />
+            </Pressable>
             {isVideoPost(items[activeIndex] ?? items[0]) ? (
               <Pressable
                 accessibilityRole="button"
@@ -346,7 +363,7 @@ export function DiscoverViewer({
                   muted ? fr.social.unmuteReel : fr.social.muteReel
                 }
                 onPress={() => setMuted((value) => !value)}
-                hitSlop={12}
+                hitSlop={Spacing.threeHalf}
                 style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
                 <Icon
                   icon={muted ? VolumeX : Volume2}
@@ -355,14 +372,6 @@ export function DiscoverViewer({
                 />
               </Pressable>
             ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={fr.social.viewerClose}
-              onPress={onClose}
-              hitSlop={12}
-              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
-              <Icon icon={X} size={Spacing.five} color={FeedSurface.onMedia} />
-            </Pressable>
           </View>
         </View>
 
@@ -431,7 +440,7 @@ const styles = StyleSheet.create({
   topBarInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     gap: Spacing.two,
     paddingHorizontal: Spacing.three,
   },
