@@ -94,6 +94,8 @@ Ne jamais vider le cache Metro (`expo start --clear`) ni purger des données app
 
 Ces règles complètent la règle **UI** ci-dessus et s'appliquent à toute modification visible ou comportementale.
 
+**Instagram est l'application de référence** : avant de changer ou d'ajouter du code visible ou comportemental, se renseigner sur la façon dont Instagram gère la même interaction ou le même composant (recherche web, documentation, captures, comportement observé) et s'y conformer. Ne jamais inventer une interaction sans vérifier ce que fait Instagram ; si une divergence est justifiée, la signaler à l'utilisateur.
+
 ### 1. Interface professionnelle
 
 - Produire des interfaces de qualité production, pas des prototypes génériques.
