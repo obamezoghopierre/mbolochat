@@ -166,7 +166,7 @@ Ces règles complètent la règle **UI** ci-dessus et s'appliquent à toute modi
 - Le bundle web (`mobile/dist`) est servi par l'API si présent ; l'origine web doit figurer dans `CORS_ORIGINS`.
 - En production : `npm run build` puis `npm run start:prod` (`dist/` est ignoré par Git). `NODE_ENV` autre que `development`/`test` supprime le renvoi des codes de réinitialisation.
 - Le géocodage inverse appelle Nominatim. `setDefaultResultOrder('ipv4first')` dans `api/src/main.ts` est volontaire (réseaux où IPv6 est annoncé mais non routé) : ne pas le retirer.
-- E2E et smokes utilisent la base `DATABASE_URL` et créent de vrais comptes/données ; ne jamais les pointer vers la production. Le rate limit n'est ignoré que si `NODE_ENV=test`.
+- Les tests e2e utilisent une base dédiée `<nom>_test` sur le même serveur que `DATABASE_URL` (créée automatiquement au `globalSetup`) : ils ne touchent pas la base de développement. Les smokes utilisent `DATABASE_URL` et créent de vrais comptes/données ; ne jamais les pointer vers la production. Le rate limit n'est ignoré que si `NODE_ENV=test`.
 - L'API utilise NodeNext : les imports relatifs TypeScript gardent le suffixe `.js`.
 - `reactCompiler` est activé dans `app.json` : ne pas muter une valeur passée à un hook (règle `react-hooks/immutability`).
 - Le lint mobile peut déjà échouer sur des fichiers non liés (`chats.tsx`, `swipeable-row.tsx`, compositeur…). Comparer au bruit existant et ne pas corriger hors sujet.
