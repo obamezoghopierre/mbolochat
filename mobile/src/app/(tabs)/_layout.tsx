@@ -11,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 
 /**
  * Navigation principale du produit fusionné (plan §10) :
- * Fil · Découvrir · Créer · Messages · Profil.
+ * Fil · Réels · Activité · Messages · Profil.
  *
  * Les écrans restent des fichiers de route ordinaires : le groupe `(tabs)`
  * n'apparaît pas dans l'URL, donc `/chats` et `/profile` gardent leur chemin et
@@ -22,6 +22,8 @@ export default function TabsLayout() {
 
   return (
     <Tabs
+      // « Accueil » (le fil, index.tsx) est l'onglet principal : premier écran
+      // du navigateur, c'est donc la route initiale qui s'ouvre au lancement.
       // Barre maison (src/components/navigation/custom-tab-bar.tsx) : animations
       // Reanimated et transparence sur le fil.
       tabBar={(props) => <CustomTabBar {...props} />}
@@ -39,9 +41,9 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="discover"
+        name="reels"
         options={{
-          title: fr.tabs.discover,
+          title: fr.tabs.reels,
         }}
       />
       <Tabs.Screen

@@ -2,7 +2,7 @@ import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import type { LucideIcon } from 'lucide-react-native';
 import {
   Bell,
-  Compass,
+  Clapperboard,
   House,
   MessageCircle,
   User,
@@ -35,7 +35,7 @@ import { useTheme } from '@/hooks/use-theme';
  */
 const TAB_ICONS: Record<string, LucideIcon> = {
   index: House,
-  discover: Compass,
+  reels: Clapperboard,
   notifications: Bell,
   chats: MessageCircle,
   profile: User,

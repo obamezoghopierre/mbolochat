@@ -633,8 +633,9 @@ export const fr = {
     photosEmptyHint: 'Les photos partagées dans vos discussions apparaîtront ici.',
   },
   tabs: {
-    feed: 'Fil',
+    feed: 'Accueil',
     discover: 'Découvrir',
+    reels: 'Reels',
     create: 'Créer',
     notifications: 'Activité',
     chats: 'Messages',
@@ -643,10 +644,10 @@ export const fr = {
   },
   social: {
     feedTabs: {
-      forYou: 'Pour toi',
+      forYou: 'Quoi de neuf',
       following: 'Abonnements',
       local: 'Local',
-      reels: 'Reels',
+      discover: 'Découvrir',
     },
     feedLoading: 'Chargement du fil…',
     discoverPlaceholder: 'Rechercher un compte, un contenu, un hashtag',
@@ -667,6 +668,7 @@ export const fr = {
     searchRecent: 'Recherches récentes',
     searchSuggestions: 'Suggestions',
     searchClearAll: 'Effacer tout',
+    searchLoading: 'Chargement des résultats…',
     searchRemove: (query: string) => `Retirer « ${query} » de l'historique`,
     searchNoHistory: 'Aucune recherche récente.',
     /** État du bouton « Suivre » dans les résultats de comptes. */

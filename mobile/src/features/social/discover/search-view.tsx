@@ -1,22 +1,12 @@
-import { Redirect, router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { Bookmark, ChevronLeft, Compass, Flag, EyeOff, Repeat2, Search, X } from 'lucide-react-native';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Bookmark,
-  Compass,
-  Flag,
-  EyeOff,
-  Repeat2,
-  Search,
-  X,
-} from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
   Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
-  type TextInputInstance,
   View,
 } from 'react-native';
 import { useNetworkState } from 'expo-network';
@@ -27,13 +17,9 @@ import { EmptyState } from '@/components/empty-state';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Radii, Spacing, TabBarHeight, Type } from '@/constants/theme';
+import { SkeletonBox } from '@/components/skeleton';
+import { DiscoverMetrics, Radii, Spacing, Type } from '@/constants/theme';
 import { DiscoverViewer } from '@/features/social/discover/discover-viewer';
-import {
-  DiscoverExploreGrid,
-  type DiscoverExploreGridHandle,
-} from '@/features/social/discover/discover-explore-grid';
-import { readDiscoverSnapshot } from '@/features/social/discover/discover-snapshot';
 import { SearchHistoryPanel } from '@/features/social/discover/search-history-panel';
 import { SearchResultsList } from '@/features/social/discover/search-results-list';
 import { SearchFilterTabs } from '@/features/social/discover/search-filter-tabs';
@@ -52,7 +38,6 @@ import {
   removeSearchHistory,
   saveSearchHistory,
 } from '@/features/social/discover/search-history';
-import { useDiscoverFeed } from '@/features/social/discover/use-discover-feed';
 import { useSearchResults } from '@/features/social/discover/use-search-results';
 import { useReportPublication } from '@/features/social/feed/use-report-publication';
 import { useTheme } from '@/hooks/use-theme';
@@ -63,23 +48,17 @@ import { useAuth } from '@/lib/auth-context';
 import type { FeedPost } from '@/lib/types';
 
 /**
- * Découvrir : mosaïque Explorer plein écran (une seule grille continue, sans
- * rail ni section), et recherche unifiée (comptes, publications, hashtags)
- * dès qu'une requête est saisie.
+ * Page « Recherche » : ouverte par la loupe du fil et par les liens
+ * `/search?q=…` (hashtags). Recherche unifiée (comptes, publications,
+ * hashtags) avec historique des recherches récentes, suggestions pendant la
+ * saisie et onglets de filtre sur les résultats.
  *
- * La recherche imite Instagram : historique des recherches récentes au focus
- * du champ, suggestions pendant la saisie, bouton « Annuler » qui rend la
- * mosaïque, onglets de filtre sur les résultats, grille de vignettes pour les
- * publications trouvées, suivi en ligne des comptes, et pagination par
- * curseur quand un onglet précis est ouvert. L'historique n'enregistre que
- * les recherches menées à leur terme (Entrée, résultat ouvert, entrée
- * reprise), jamais les préfixes d'une frappe.
- *
- * La grille et les résultats portent chacun une liste vivante ; la
- * visionneuse lit celle dont elle a été ouverte, donc une réaction ou un
+ * L'historique n'enregistre que les recherches menées à leur terme (Entrée,
+ * résultat ouvert, entrée reprise), jamais les préfixes d'une frappe. La
+ * visionneuse lit la liste vivante des résultats : une réaction ou un
  * « Pas intéressé » pris dedans met à jour la source au retour.
  */
-export default function DiscoverScreen() {
+export function SearchView() {
   const { token, loading, user } = useAuth();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -96,10 +75,8 @@ export default function DiscoverScreen() {
         : undefined;
 
   const [query, setQuery] = useState(paramQuery ?? '');
-  // Champ de recherche : « Annuler » et la touche Entrée rendent le clavier.
-  const inputRef = useRef<TextInputInstance>(null);
-  // Un hashtag touché dans le fil ouvre cet onglet avec `?q=#tag` : l'onglet
-  // peut déjà être monté, donc on suit le paramètre et pas seulement sa
+  // Un hashtag touché dans le fil ouvre cette page avec `?q=#tag` : la page
+  // peut déjà être montée, donc on suit le paramètre et pas seulement sa
   // valeur initiale (ajustement d'état au render, sans effet en cascade).
   const [seenQuery, setSeenQuery] = useState(paramQuery);
   if (paramQuery !== seenQuery) {
@@ -108,8 +85,6 @@ export default function DiscoverScreen() {
       setQuery(paramQuery);
     }
   }
-  // Focus du champ : l'historique et les suggestions s'affichent à ce moment.
-  const [focused, setFocused] = useState(false);
   // Historique des recherches récentes du compte.
   const [history, setHistory] = useState<string[]>([]);
   const [historyOwner, setHistoryOwner] = useState<string | null>(user?.id ?? null);
@@ -131,16 +106,9 @@ export default function DiscoverScreen() {
     ((network.isConnected === false || network.isInternetReachable === false) &&
       apiHealth !== true);
 
-  // Première page de la grille gardée sur l'appareil : les vignettes
-  // s'affichent tout de suite, le réseau les remplace en arrière-plan.
-  const initialPage = useMemo(
-    () => (user?.id ? readDiscoverSnapshot(user.id) : null),
-    [user],
-  );
-
-  // L'API de la grille ne renvoie pas l'état du lecteur : la grille démarre
-  // sans réaction ni signet, et la visionneuse récupère le détail exact de
-  // la publication ouverte.
+  // L'API de la grille ne renvoie pas l'état du lecteur : les résultats
+  // démarrent sans réaction ni signet, et la visionneuse récupère le détail
+  // exact de la publication ouverte.
   const hydrate = useMemo(
     () => ({ viewer: { reaction: null, followingAuthor: false } }),
     [],
@@ -155,12 +123,6 @@ export default function DiscoverScreen() {
     return () => clearTimeout(timer);
   }, [notice]);
 
-  const feed = useDiscoverFeed({
-    token: token ?? '',
-    initialPage,
-    hydrate,
-    onError: setNotice,
-  });
   const search = useSearchResults({
     token: token ?? '',
     query,
@@ -176,35 +138,19 @@ export default function DiscoverScreen() {
     [search.result, search.posts, filter],
   );
 
-  const gridRef = useRef<DiscoverExploreGridHandle | null>(null);
-  // Visionneuse : `feed` lit la grille vivante, `search` la liste des
-  // publications trouvées. Seule la position est gardée ici.
-  const [viewer, setViewer] = useState<{
-    source: 'feed' | 'search';
-    index: number;
-    gridIndex?: number;
-  } | null>(null);
-  const navigation = useNavigation();
-  // Publication sur laquelle la longue-pression a ouvert le menu rapide, et
-  // la liste dont elle vient (la grille ou les résultats de recherche).
-  const [menu, setMenu] = useState<{
-    post: FeedPost;
-    index: number;
-    source: 'feed' | 'search';
-  } | null>(null);
+  // Visionneuse sur les publications trouvées : seule la position est
+  // gardée ici, la liste reste celle du hook de recherche.
+  const [viewer, setViewer] = useState<{ index: number } | null>(null);
+  // Publication sur laquelle la longue-pression a ouvert le menu rapide.
+  const [menu, setMenu] = useState<{ post: FeedPost; index: number } | null>(null);
   const report = useReportPublication((message) => setNotice(message));
 
   // Liste réellement affichée par la visionneuse, et index borné : un
   // « Pas intéressé » peut raccourcir la liste pendant qu'elle est ouverte.
-  const viewerItems = viewer
-    ? viewer.source === 'search'
-      ? search.posts
-      : feed.items
-    : [];
+  const viewerItems = viewer ? search.posts : [];
   const viewerIndex = viewer
     ? Math.min(viewer.index, Math.max(0, viewerItems.length - 1))
     : 0;
-  const viewerActions = viewer?.source === 'search' ? search.actions : feed.actions;
 
   // Chargement de l'historique au changement de compte. La liste démarre
   // vide ; l'asynchrone remplit l'état, sans setState synchrone dans l'effet.
@@ -223,24 +169,6 @@ export default function DiscoverScreen() {
       active = false;
     };
   }, [user?.id]);
-
-  // Visionneuse plein écran : la barre d'onglets se masque, comme les
-  // Reels du fil — le média prend toute la hauteur de l'écran.
-  useEffect(() => {
-    const hidden = viewer !== null;
-    navigation.setOptions({
-      tabBarHidden: hidden,
-      // Le conteneur du tab bar doit aussi se rétracter, sinon React
-      // Navigation réserve 58 px vides sous le média.
-      tabBarStyle: hidden ? { display: 'none', height: 0 } : undefined,
-    } as never);
-    return () => {
-      navigation.setOptions({
-        tabBarHidden: false,
-        tabBarStyle: undefined,
-      } as never);
-    };
-  }, [navigation, viewer]);
 
   const changeQuery = (value: string) => {
     // Une nouvelle saisie repart du filtre « Tout » : un onglet laissé actif
@@ -270,13 +198,6 @@ export default function DiscoverScreen() {
     Keyboard.dismiss();
   };
 
-  /** « Annuler » : vide la saisie, referme le clavier et rend la mosaïque. */
-  const cancelSearch = () => {
-    changeQuery('');
-    Keyboard.dismiss();
-    inputRef.current?.blur();
-  };
-
   const pickHistory = (entry: string) => {
     setQuery(entry);
     setHistory(saveSearchHistory(user?.id ?? null, entry));
@@ -291,41 +212,15 @@ export default function DiscoverScreen() {
     setHistory(clearSearchHistory(user?.id ?? null));
   };
 
-  const closeViewer = () => {
-    // Retour à la vignette ouverte, comme un retour d'écran publication.
-    setViewer((current) => {
-      if (current?.gridIndex !== undefined) {
-        gridRef.current?.scrollToIndex(current.gridIndex);
-      }
-      return null;
-    });
-  };
-
-  // Ouvre la visionneuse sur la grille : callback stable pour que les
-  // vignettes mémorisées ne se rerendent pas sans raison.
-  const openGridPost = useCallback((_post: FeedPost, index: number) => {
-    setViewer({ source: 'feed', index, gridIndex: index });
-  }, []);
-
-  // Ouvre la visionneuse sur un résultat de recherche, en retenant la
-  // requête : c'est une recherche menée à son terme.
   const openSearchPost = useCallback(
     (_post: FeedPost, index: number) => {
       rememberQuery();
-      setViewer({ source: 'search', index });
+      setViewer({ index });
     },
     [rememberQuery],
   );
 
-  const handleDoubleTapLike = useCallback(
-    (post: FeedPost) => {
-      feed.actions.toggleLike(post);
-    },
-    [feed.actions],
-  );
-
-  // Double-tap sur une vignette de résultat : la liste de recherche, pas la
-  // grille — les deux listes ont leurs propres publications.
+  // Double-tap sur une vignette de résultat : la liste de recherche.
   const handleSearchDoubleTapLike = useCallback(
     (post: FeedPost) => {
       search.actions.toggleLike(post);
@@ -333,20 +228,9 @@ export default function DiscoverScreen() {
     [search.actions],
   );
 
-  const openTileMenu = (post: FeedPost, index: number) => {
-    setMenu({ post, index, source: 'feed' });
-  };
-
-  const openSearchTileMenu = (post: FeedPost, index: number) => {
-    setMenu({ post, index, source: 'search' });
-  };
-
   const closeTileMenu = () => {
     setMenu(null);
   };
-
-  // Actions du menu rapide, selon la liste d'où vient la publication.
-  const menuActions = menu?.source === 'search' ? search.actions : feed.actions;
 
   const onSeeAll = (block: SearchBlockKey) => setFilter(block);
 
@@ -354,6 +238,14 @@ export default function DiscoverScreen() {
     rememberQuery();
     changeQuery(tag.tag);
   };
+
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/');
+    }
+  }, []);
 
   if (loading) {
     return <ThemedView style={{ flex: 1 }} />;
@@ -368,8 +260,6 @@ export default function DiscoverScreen() {
     publications: fr.social.searchFilterPublications,
     hashtags: fr.social.searchFilterHashtags,
   };
-  // « Annuler » accompagne le champ dès qu'il est actif, comme Instagram.
-  const showCancel = searching || focused;
   const showTabs = search.status === 'ready' && hasSearchContent(entries);
   // Un onglet de type précis charge la suite par curseur ; « Tous » reste un
   // aperçu, donc sa fin de liste ne demande rien.
@@ -379,20 +269,26 @@ export default function DiscoverScreen() {
     <ThemedView style={styles.screen}>
       <View style={[styles.header, { paddingTop: insets.top + Spacing.two }]}>
         <View style={styles.headerRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={fr.social.back}
+            onPress={goBack}
+            hitSlop={Spacing.two}
+            style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+            <Icon icon={ChevronLeft} size={Spacing.five} color={theme.text} />
+          </Pressable>
           <View style={[styles.searchBox, { backgroundColor: theme.backgroundSelected }]}>
             <Icon icon={Search} size={Spacing.four} color={theme.textSecondary} />
             <TextInput
-              ref={inputRef}
               value={query}
               onChangeText={changeQuery}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setFocused(false)}
               onSubmitEditing={submitSearch}
               placeholder={fr.social.discoverPlaceholder}
               placeholderTextColor={theme.textSecondary}
               style={[styles.input, { color: theme.text }]}
               autoCorrect={false}
               autoCapitalize="none"
+              autoFocus
               returnKeyType="search"
               accessibilityLabel={fr.social.discoverPlaceholder}
             />
@@ -406,18 +302,6 @@ export default function DiscoverScreen() {
               </Pressable>
             ) : null}
           </View>
-          {showCancel ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={discoverFr.cancel}
-              onPress={cancelSearch}
-              hitSlop={Spacing.two}
-              style={({ pressed }) => [styles.cancelButton, pressed && styles.pressed]}>
-              <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                {discoverFr.cancel}
-              </ThemedText>
-            </Pressable>
-          ) : null}
         </View>
       </View>
 
@@ -436,151 +320,85 @@ export default function DiscoverScreen() {
       ) : null}
 
       {searching ? (
-        <>
-          {/* Historique et suggestions au focus, avant l'affichage des résultats. */}
-          {focused && search.status !== 'ready' ? (
-            <ScrollView
-              contentContainerStyle={[
-                styles.searchContent,
-                { paddingBottom: TabBarHeight + insets.bottom + Spacing.five },
-              ]}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              showsVerticalScrollIndicator={false}>
-              <SearchHistoryPanel
-                entries={history}
-                query={query}
-                onPick={pickHistory}
-                onRemove={removeHistory}
-                onClear={clearHistory}
-              />
-            </ScrollView>
-          ) : search.status === 'loading' ? (
-            <View style={styles.centered}>
-              <ActivityIndicator color={theme.accent} />
-            </View>
-          ) : search.status === 'error' ? (
-            <View style={styles.errorBlock}>
-              <ThemedText type="small" style={{ color: theme.danger }}>
-                {fr.social.discoverError}
-              </ThemedText>
-              <Pressable
-                accessibilityRole="button"
-                onPress={search.retry}
-                style={styles.retryButton}>
-                <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                  {discoverFr.retry}
-                </ThemedText>
-              </Pressable>
-            </View>
-          ) : !hasSearchContent(entries) ? (
-            <EmptyState
-              icon={Compass}
-              title={fr.social.discoverNoResults}
-              description={discoverFr.noResultsBody}
-            />
-          ) : showTabs ? (
-            <SearchResultsList
-              entries={entries}
-              header={
-                <View style={styles.tabsWrap}>
-                  <SearchFilterTabs
-                    value={filter}
-                    onChange={setFilter}
-                    labels={filterLabels}
-                  />
-                </View>
-              }
-              bottomInset={TabBarHeight + insets.bottom + Spacing.three}
-              loadingMore={search.loadingMore}
-              moreError={search.moreError}
-              onEndReached={canLoadMore ? search.loadMore : () => undefined}
-              onOpenProfile={(id) => {
-                rememberQuery();
-                router.push(`/user/${id}`);
-              }}
-              onOpenPost={openSearchPost}
-              onPickHashtag={onPickHashtag}
-              onSeeAll={onSeeAll}
-              onTileDoubleTapLike={handleSearchDoubleTapLike}
-              onTileLongPress={openSearchTileMenu}
-            />
-          ) : null}
-        </>
-      ) : (
-        <>
-          {focused ? (
-            <SearchHistoryPanel
-              entries={history}
-              query={query}
-              onPick={pickHistory}
-              onRemove={removeHistory}
-              onClear={clearHistory}
-            />
-          ) : null}
-          {feed.freshCount > 0 ? (
+        search.status === 'loading' ? (
+          <SearchResultsSkeleton />
+        ) : search.status === 'error' ? (
+          <View style={styles.errorBlock}>
+            <ThemedText type="small" style={{ color: theme.danger }}>
+              {fr.social.discoverError}
+            </ThemedText>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={
-                feed.freshCount > 1
-                  ? fr.social.freshPostsLabelPlural(feed.freshCount)
-                  : fr.social.freshPostsLabel(feed.freshCount)
-              }
-              onPress={() => {
-                // Remonte en haut et recharge, comme la pastille du fil.
-                gridRef.current?.scrollToIndex(0);
-                feed.refresh();
-              }}
-              style={({ pressed }) => [
-                styles.freshPill,
-                { backgroundColor: theme.backgroundSelected },
-                pressed && styles.pressed,
-              ]}>
+              onPress={search.retry}
+              style={styles.retryButton}>
               <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                {feed.freshCount > 1
-                  ? fr.social.freshPostsLabelPlural(feed.freshCount)
-                  : fr.social.freshPostsLabel(feed.freshCount)}
+                {discoverFr.retry}
               </ThemedText>
             </Pressable>
-          ) : null}
-          <DiscoverExploreGrid
-            ref={gridRef}
-            items={feed.items}
-            status={feed.status}
-            refreshing={feed.refreshing}
-            loadingMore={feed.loadingMore}
-            moreError={feed.moreError}
-            bottomInset={TabBarHeight + insets.bottom + Spacing.three}
-            onTilePress={openGridPost}
-            onTileDoubleTapLike={handleDoubleTapLike}
-            onTileLongPress={openTileMenu}
-            onRefresh={feed.refresh}
-            onLoadMore={feed.loadMore}
-            onRetryFirst={feed.retryFirst}
+          </View>
+        ) : !hasSearchContent(entries) ? (
+          <EmptyState
+            icon={Compass}
+            title={fr.social.discoverNoResults}
+            description={discoverFr.noResultsBody}
           />
-        </>
+        ) : showTabs ? (
+          <SearchResultsList
+            entries={entries}
+            header={
+              <View style={styles.tabsWrap}>
+                <SearchFilterTabs
+                  value={filter}
+                  onChange={setFilter}
+                  labels={filterLabels}
+                />
+              </View>
+            }
+            bottomInset={insets.bottom + Spacing.three}
+            loadingMore={search.loadingMore}
+            moreError={search.moreError}
+            onEndReached={canLoadMore ? search.loadMore : () => undefined}
+            onOpenProfile={(id) => {
+              rememberQuery();
+              router.push(`/user/${id}`);
+            }}
+            onOpenPost={openSearchPost}
+            onPickHashtag={onPickHashtag}
+            onSeeAll={onSeeAll}
+            onTileDoubleTapLike={handleSearchDoubleTapLike}
+            onTileLongPress={(post, index) => setMenu({ post, index })}
+          />
+        ) : null
+      ) : (
+        // Pas de saisie : les recherches récentes, comme à l'ouverture de la
+        // recherche Instagram.
+        <ScrollView
+          contentContainerStyle={[
+            styles.searchContent,
+            { paddingBottom: insets.bottom + Spacing.five },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}>
+          <SearchHistoryPanel
+            entries={history}
+            query={query}
+            onPick={pickHistory}
+            onRemove={removeHistory}
+            onClear={clearHistory}
+          />
+        </ScrollView>
       )}
 
       {viewer && viewerItems.length > 0 ? (
         <DiscoverViewer
-          // La visionneuse repart de la source choisie : un changement de
-          // requête pendant la lecture ne la remplace pas en cours de route.
-          key={`${viewer.source}-${query}`}
           items={viewerItems}
           initialIndex={viewerIndex}
-          // La grille continue de charger pendant la lecture ; la liste de
-          // recherche aussi quand un onglet précis est ouvert.
-          hasMore={
-            viewer.source === 'search'
-              ? search.postsCursor !== null
-              : feed.cursor !== null
-          }
-          onLoadMore={
-            viewer.source === 'search' ? search.loadMore : feed.loadMore
-          }
-          onRefresh={viewer.source === 'search' ? search.retry : feed.refresh}
-          actions={viewerActions}
-          onClose={closeViewer}
+          hasMore={search.postsCursor !== null}
+          onLoadMore={search.loadMore}
+          onRefresh={search.retry}
+          actions={search.actions}
+          onClose={() => setViewer(null)}
         />
       ) : null}
 
@@ -596,11 +414,7 @@ export default function DiscoverScreen() {
               label: fr.social.openPost,
               onPress: () => {
                 closeTileMenu();
-                if (menu.source === 'search') {
-                  openSearchPost(menu.post, menu.index);
-                } else {
-                  openGridPost(menu.post, menu.index);
-                }
+                openSearchPost(menu.post, menu.index);
               },
             },
             {
@@ -611,7 +425,7 @@ export default function DiscoverScreen() {
               icon: Bookmark,
               selected: menu.post.viewer.saved,
               onPress: () => {
-                menuActions.toggleSave(menu.post);
+                search.actions.toggleSave(menu.post);
               },
             },
             {
@@ -622,7 +436,7 @@ export default function DiscoverScreen() {
               icon: Repeat2,
               selected: menu.post.viewer.reposted,
               onPress: () => {
-                menuActions.toggleRepost(menu.post);
+                search.actions.toggleRepost(menu.post);
               },
             },
             {
@@ -641,13 +455,65 @@ export default function DiscoverScreen() {
               icon: EyeOff,
               destructive: true,
               onPress: () => {
-                menuActions.dismiss(menu.post);
+                search.actions.dismiss(menu.post);
               },
             },
           ]}
         />
       ) : null}
+      {report.sheet}
     </ThemedView>
+  );
+}
+
+/**
+ * Squelette des résultats de recherche : titre de section, lignes de comptes
+ * et rangée de vignettes, comme la liste réelle — plutôt qu'un spinner.
+ */
+function SearchResultsSkeleton() {
+  return (
+    <View
+      style={styles.skeletonFill}
+      accessible
+      accessibilityLabel={fr.social.searchLoading}
+      accessibilityRole="progressbar">
+      <View
+        style={styles.skeletonFill}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants">
+        <SkeletonBox
+          width="32%"
+          height={Spacing.four}
+          radius={Radii.xs}
+          style={styles.skeletonSection}
+        />
+        {[0, 1, 2].map((index) => (
+          <View key={index} style={styles.skeletonUserRow}>
+            <SkeletonBox width={Spacing.five} height={Spacing.five} radius={Radii.full} delay={index * 90} />
+            <View style={styles.skeletonUserText}>
+              <SkeletonBox width="42%" height={Spacing.three} radius={Radii.xs} delay={index * 90 + 40} />
+              <SkeletonBox width="26%" height={Spacing.two} radius={Radii.xs} delay={index * 90 + 80} />
+            </View>
+          </View>
+        ))}
+        <SkeletonBox
+          width="32%"
+          height={Spacing.four}
+          radius={Radii.xs}
+          style={styles.skeletonSection}
+        />
+        <View style={styles.skeletonTilesRow}>
+          {[0, 1, 2].map((index) => (
+            <SkeletonBox
+              key={index}
+              style={styles.skeletonTile}
+              radius={Radii.sm}
+              delay={300 + index * 90}
+            />
+          ))}
+        </View>
+      </View>
+    </View>
   );
 }
 
@@ -663,6 +529,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+  },
+  backButton: {
+    padding: Spacing.one,
   },
   searchBox: {
     flex: 1,
@@ -682,10 +551,6 @@ const styles = StyleSheet.create({
   },
   iconButton: {
     padding: Spacing.one,
-  },
-  cancelButton: {
-    paddingHorizontal: Spacing.one,
-    paddingVertical: Spacing.two,
   },
   offlineBanner: {
     marginHorizontal: Spacing.three,
@@ -714,6 +579,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
   },
+  skeletonFill: {
+    flex: 1,
+  },
+  skeletonSection: {
+    marginHorizontal: Spacing.three,
+    marginTop: Spacing.three,
+  },
+  skeletonUserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+  skeletonUserText: {
+    flex: 1,
+    gap: Spacing.one,
+  },
+  skeletonTilesRow: {
+    flexDirection: 'row',
+    gap: DiscoverMetrics.tileGutter,
+    marginHorizontal: Spacing.three,
+    marginTop: Spacing.two,
+  },
+  skeletonTile: {
+    flex: 1,
+    aspectRatio: 1,
+  },
   errorBlock: {
     alignItems: 'center',
     gap: Spacing.two,
@@ -722,14 +615,6 @@ const styles = StyleSheet.create({
   retryButton: {
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
-  },
-  freshPill: {
-    marginHorizontal: Spacing.three,
-    marginBottom: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Radii.full,
-    alignSelf: 'flex-start',
   },
   pressed: {
     opacity: 0.7,

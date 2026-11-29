@@ -16,7 +16,7 @@ export function openToken(token: string): void {
     return;
   }
   if (token.startsWith('#')) {
-    router.push({ pathname: '/discover', params: { q: `#${value}` } });
+    router.push({ pathname: '/search', params: { q: `#${value}` } });
   } else {
     router.push({ pathname: '/u/[username]', params: { username: value } });
   }

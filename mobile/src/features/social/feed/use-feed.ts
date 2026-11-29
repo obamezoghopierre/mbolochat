@@ -322,7 +322,7 @@ export function useFeed(
   // Un onglet déjà visité garde sa liste : on ne requête que s'il n'y a rien
   // en cache, ou si le cache a périmé. Le pull-to-refresh force le rechargement.
   // `deferNetwork` : les onglets voisins attendent que l'accueil soit affiché,
-  // pour que la première requête du démarrage soit celle de « Pour toi ».
+  // pour que la première requête du démarrage soit celle de « Quoi de neuf ».
   const deferNetwork = options.deferNetwork === true;
   useEffect(() => {
     if (!token || deferNetwork) {

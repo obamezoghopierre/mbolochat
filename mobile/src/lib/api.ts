@@ -579,7 +579,7 @@ export const api = {
   },
 
   /**
-   * Fil social : Pour toi, Abonnements ou Local, avec curseur. `format`
+   * Fil social : Quoi de neuf, Abonnements ou Local, avec curseur. `format`
    * filtre côté serveur (`video` = fil dédié des Reels).
    */
   feed(token: string, tab: FeedTab, cursor?: string, format?: 'video') {

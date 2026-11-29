@@ -228,7 +228,7 @@ export function CommentRow({
   );
 
   const openHashtag = useCallback((tag: string) => {
-    router.push({ pathname: '/(tabs)/discover', params: { q: tag } });
+    router.push({ pathname: '/search', params: { q: tag } });
   }, []);
 
   const toggleFollow = useCallback(async () => {

@@ -1,4 +1,4 @@
-import { Camera, ChevronLeft, Home, MapPin, Plus, Search, Users } from 'lucide-react-native';
+import { ChevronLeft, Home, MapPin, Plus, Search, Users } from 'lucide-react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -27,7 +27,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import {
-  FeedMetrics,
   FeedSurface,
   Motion,
   Radii,
@@ -47,18 +46,21 @@ import { feedChromeHidden, resetFeedChromeTracking, showFeedChrome } from '@/lib
 import { markLaunchReady } from '@/lib/launch-gate';
 import { resolveMediaUrl } from '@/lib/media-url';
 import { Image } from 'expo-image';
-import { isPlayableVideo, isVideoPost, primaryMedia } from './pager/feed-media';
+import { isPlayableVideo, primaryMedia } from './pager/feed-media';
 import { useReportPublication } from './use-report-publication';
 import { useAuth } from '@/lib/auth-context';
 import { SuggestedAccountsCard } from './suggested-accounts-card';
+import { DiscoverView } from '../discover/discover-view';
+import { renderReelsEmpty } from './reels-view';
+import { FeedPostSkeleton } from './feed-skeleton';
 
-/** Onglets du haut : les trois fils, puis « Reels » (vidéos plein écran). */
-type TopTab = FeedTab | 'reels';
+/** Onglets du haut : Local, Découvrir (grille Explorer), puis les fils chronologiques. */
+type TopTab = FeedTab | 'discover';
 
 const TABS: { id: TopTab; label: string }[] = [
   { id: 'local', label: fr.social.feedTabs.local },
+  { id: 'discover', label: fr.social.feedTabs.discover },
   { id: 'for-you', label: fr.social.feedTabs.forYou },
-  { id: 'reels', label: fr.social.feedTabs.reels },
   { id: 'following', label: fr.social.feedTabs.following },
 ];
 
@@ -70,8 +72,8 @@ const TAB_UNDERLINE_WIDTH = 18;
 /**
  * Fil social plein écran :
  *
- * - onglets centrés en haut (Abonnements · Pour toi · Local) et recherche à
- *   droite, sur le média ;
+ * - onglets centrés en haut (Local · Découvrir · Quoi de neuf · Abonnements)
+ *   et recherche à droite, sur le média ;
  * - une publication par écran, sans marge : le média est bord à bord ;
  * - retour visuel bref (toast) pour chaque action serveur.
  *
@@ -82,12 +84,14 @@ export function FeedScreen() {
   const { width, height: screenHeight } = useWindowDimensions();
   const [tab, setTab] = useState<TopTab>(DEFAULT_TAB);
   /**
-   * Onglet Reels posé : le pager horizontal ne répond plus au glissement, un
-   * lecteur plein écran ne tournant pas les pages du fil. Verrou posé
-   * **après** le calage (et retiré avant un `scrollTo` programmatique) : couper
-   * le défilement pendant l'animation l'annulerait sur Android.
+   * Découvrir ne se monte qu'à sa première visite : sa grille et sa recherche
+   * ne partent en requêtes que si l'onglet est réellement ouvert, puis restent
+   * montés (liste, scroll et historique préservés).
    */
-  const [pagerLocked, setPagerLocked] = useState(false);
+  const [discoverMounted, setDiscoverMounted] = useState(false);
+  if (tab === 'discover' && !discoverMounted) {
+    setDiscoverMounted(true);
+  }
   const [commentsPost, setCommentsPost] = useState<FeedPost | null>(null);
   // Plein écran Reels ouvert depuis une carte : la barre d'onglets du haut
   // s'efface, comme sur Instagram.
@@ -98,8 +102,9 @@ export function FeedScreen() {
   // sauter à la fin de l'animation.
   const pagerScrollX = useMemo(() => new Animated.Value(0), []);
   const navigation = useNavigation();
-  // Démarrage : « Pour toi » charge seul ; Local et Abonnements suivent une
-  // fois l'accueil affiché (première requête = celle qu'on regarde).
+  // Démarrage : « Quoi de neuf » (onglet principal) charge seul ; Local et
+  // Abonnements suivent une fois l'accueil affiché (première requête = celle
+  // qu'on regarde).
   const [homeReady, setHomeReady] = useState(false);
   const markHomeReady = useCallback(() => setHomeReady(true), []);
 
@@ -209,11 +214,6 @@ export function FeedScreen() {
     (next: TopTab) => {
       const index = TABS.findIndex((entry) => entry.id === next);
       if (index >= 0) {
-        // Le verrou tombe AVANT le glissement : sinon Android annule le
-        // `scrollTo` animé en cours.
-        if (next !== 'reels') {
-          setPagerLocked(false);
-        }
         pager.current?.scrollTo({ x: index * width, animated: true });
       }
       setTab(next);
@@ -227,24 +227,10 @@ export function FeedScreen() {
       const next = TABS[index]?.id;
       if (next) {
         setTab(next);
-        setPagerLocked(next === 'reels');
       }
     },
     [width],
   );
-
-  // Retour Android sur l'onglet Reels : revient au fil, comme la flèche de
-  // l'en-tête — un lecteur plein écran n'est pas la racine de l'onglet.
-  useEffect(() => {
-    if (tab !== 'reels') {
-      return;
-    }
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      changeTab(DEFAULT_TAB);
-      return true;
-    });
-    return () => subscription.remove();
-  }, [changeTab, tab]);
 
   return (
     <View style={styles.screen}>
@@ -256,9 +242,7 @@ export function FeedScreen() {
         pagingEnabled
         showsHorizontalScrollIndicator={false}
         bounces={false}
-        // Sur l'onglet Reels, un glissement horizontal ne change pas de page :
-        // le lecteur plein écran garde le geste (le retour passe par la flèche).
-        scrollEnabled={!pagerLocked}
+        scrollEnabled
         directionalLockEnabled
         onScroll={Animated.event(
           [{ nativeEvent: { contentOffset: { x: pagerScrollX } } }],
@@ -268,13 +252,12 @@ export function FeedScreen() {
         style={styles.screen}>
         {TABS.map((entry) => (
           <View key={entry.id} style={[styles.screen, { width }]}>
-            {entry.id === 'reels' ? (
-              <ReelsTabView
-                deferNetwork={!homeReady}
-                onOpenComments={setCommentsPost}
-                hideOverlays={commentsPost !== null}
-                playbackActive={tab === 'reels' && screenFocused && appActive}
-              />
+            {entry.id === 'discover' ? (
+              discoverMounted ? (
+                <DiscoverView topPadding={insets.top + FLOW_TOP_BAR} />
+              ) : (
+                <View style={[styles.screen, { width }]} />
+              )
             ) : (
             <FeedSurfaceView
               tab={entry.id}
@@ -334,7 +317,9 @@ function FeedTopBar({
   // Fil libre façon Instagram : bandeau opaque à la teinte des cartes, les
   // posts défilent dessous.
   const tones = useTextPostTones();
-  const openSearch = useCallback(() => router.push('/discover'), []);
+  // La loupe ouvre la page de recherche dédiée (`/search`), comme Instagram :
+  // la grille Découvrir, elle, n'a plus de champ de recherche.
+  const openSearch = useCallback(() => router.push('/search'), []);
   // Masquée au défilement vers le bas, comme Instagram : la barre remonte de
   // toute sa hauteur et revient dès qu'on remonte un peu.
   const barHeight = topInset + FLOW_TOP_BAR;
@@ -437,41 +422,6 @@ function FeedTopBar({
       extrapolate: 'clamp',
     });
   }, [pageWidth, scrollX, tabCenters]);
-
-  // Onglet Reels : un lecteur plein écran, pas un fil. Ni onglets, ni « + », ni
-  // loupe — seulement un retour au fil, le titre et l'appareil photo, comme
-  // l'en-tête de Reels sur Instagram. Posé sur la vidéo, sans bandeau opaque.
-  if (tab === 'reels') {
-    return (
-      <View
-        pointerEvents="box-none"
-        style={[styles.fixedTop, { height: barHeight }]}>
-        <View
-          style={[styles.topBar, { paddingTop: topInset + Spacing.two }]}
-          pointerEvents="box-none">
-          <Pressable
-            onPress={() => onTabChange(DEFAULT_TAB)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={fr.social.reelsBackToFeed}
-            style={({ pressed }) => [styles.reelsHeaderButton, pressed && styles.pressed]}>
-            <Icon icon={ChevronLeft} size={28} color={FeedSurface.onMedia} />
-          </Pressable>
-          <ThemedText accessibilityRole="header" style={[styles.reelsTitle, OnMediaShadow]}>
-            {fr.social.feedTabs.reels}
-          </ThemedText>
-          <Pressable
-            onPress={openCreate}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={fr.social.createTitle}
-            style={({ pressed }) => [styles.reelsHeaderButton, pressed && styles.pressed]}>
-            <Icon icon={Camera} size={24} color={FeedSurface.onMedia} />
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
 
   return (
     <>
@@ -604,9 +554,12 @@ function FeedSurfaceView({
 }) {
   const { token } = useAuth();
   const insets = useSafeAreaInsets();
-  // Reels ouverts depuis une vidéo verticale du fil : la vidéo touchée puis
-  // les suivantes, page par page.
-  const [reelsFrom, setReelsFrom] = useState<string | null>(null);
+  // Reels ouverts depuis une vidéo du fil : la vidéo touchée puis les
+  // suivantes, page par page. `mediaIndex` désigne la diapositive vidéo
+  // quand elle appartient à un carrousel.
+  const [reelsFrom, setReelsFrom] = useState<{ id: string; mediaIndex?: number } | null>(
+    null,
+  );
   const [screenHeight, setScreenHeight] = useState(0);
   const feed = useFeed(tab, { deferNetwork });
 
@@ -631,9 +584,17 @@ function FeedSurfaceView({
   }, [firstPost, launchMediaReady, onHomeReady]);
   const homeContentReady =
     feed.status !== 'loading' && screenHeight > 0 && (!firstPost || launchMediaReady);
+  // L'écran de lancement se retire dès que le fil est dessiné — squelette de
+  // chargement compris, comme Facebook et Instagram : le placeholder apparaît
+  // progressivement au lieu de laisser un écran noir pendant la requête.
+  const screenDrawn = screenHeight > 0;
+  useEffect(() => {
+    if (screenDrawn) {
+      markLaunchReady();
+    }
+  }, [screenDrawn]);
   useEffect(() => {
     if (onHomeReady && homeContentReady) {
-      markLaunchReady();
       onHomeReady();
     }
   }, [homeContentReady, onHomeReady]);
@@ -673,8 +634,20 @@ function FeedSurfaceView({
     if (!reelsFrom) {
       return [];
     }
-    const start = feed.items.findIndex((item) => item.id === reelsFrom);
-    return start < 0 ? [] : feed.items.slice(start).filter(isVideoPost);
+    const start = feed.items.findIndex((item) => item.id === reelsFrom.id);
+    if (start < 0) {
+      return [];
+    }
+    const tapped = feed.items[start];
+    // Une vidéo de carrousel s'ouvre comme une-Reel : la publication est
+    // réduite à la seule diapositive touchée (même id, donc mêmes actions).
+    const slide =
+      reelsFrom.mediaIndex != null ? tapped.media?.[reelsFrom.mediaIndex] : undefined;
+    const head: FeedPost =
+      slide?.kind === 'video' && slide.url ? { ...tapped, media: [slide] } : tapped;
+    return [head, ...feed.items.slice(start + 1).filter(isPlayableVideo)].filter(
+      isPlayableVideo,
+    );
   }, [feed.items, reelsFrom]);
   const reelsVisible = reelSeed.length > 0;
   const closeReels = useCallback(() => setReelsFrom(null), []);
@@ -769,7 +742,7 @@ function FeedSurfaceView({
           hideOverlays={hideOverlays}
           onLoadMore={feed.loadMore}
           onRefresh={feed.refresh}
-          onOpenReels={(post) => setReelsFrom(post.id)}
+          onOpenReels={(post, mediaIndex) => setReelsFrom({ id: post.id, mediaIndex })}
           freshPosts={feed.freshPosts}
           onShowFresh={feed.refresh}
           actions={pagerActions}
@@ -779,7 +752,7 @@ function FeedSurfaceView({
       {reelsVisible ? (
         <ReelsLayer
           // Nouvelle ouverture = nouvelle séquence, en partant de la vidéo touchée.
-          key={reelsFrom ?? ''}
+          key={`${reelsFrom?.id ?? ''}:${reelsFrom?.mediaIndex ?? ''}`}
           tab={tab}
           seed={reelSeed}
           homeActions={pagerActions}
@@ -838,104 +811,6 @@ function FeedSurfaceView({
  * l'onglet (`?format=video`), chargé au fur et à mesure. Les doublons avec le
  * fil d'accueil sont écartés.
  */
-/**
- * Onglet « Reels » : le fil vidéo dédié en plein écran, page par page, comme
- * l'onglet Reels d'Instagram ou le fil TikTok.
- *
- * Toutes les vidéos y entrent (`isPlayableVideo`) : une vidéo carrée ou paysage
- * est affichée en entier, lettrée, plutôt que d'être écartée — l'écarter
- * pouvait vider l'onglet alors que le serveur n'envoyait que du paysage, et
- * relancer le chargement en boucle.
- */
-function ReelsTabView({
-  deferNetwork,
-  onOpenComments,
-  hideOverlays,
-  playbackActive,
-}: {
-  deferNetwork: boolean;
-  onOpenComments: (post: FeedPost) => void;
-  hideOverlays: boolean;
-  playbackActive: boolean;
-}) {
-  const insets = useSafeAreaInsets();
-  const [height, setHeight] = useState(0);
-  const videos = useFeed('for-you', { format: 'video', deferNetwork });
-  const report = useReportPublication(videos.notifyError);
-  const items = useMemo(() => videos.items.filter(isPlayableVideo), [videos.items]);
-  const loadMoreVideos = videos.loadMore;
-  useEffect(() => {
-    if (items.length === 0 && videos.status === 'ready' && videos.hasMore && !videos.loadingMore) {
-      loadMoreVideos();
-    }
-  }, [items.length, videos.hasMore, videos.loadingMore, videos.status, loadMoreVideos]);
-  const actions: FeedPagerActions = {
-    toggleLike: videos.toggleLike,
-    setReaction: videos.setReaction,
-    dismiss: videos.dismiss,
-    muteAuthor: videos.muteAuthor,
-    toggleSave: videos.toggleSave,
-    toggleRepost: videos.toggleRepost,
-    follow: videos.follow,
-    unfollow: videos.unfollow,
-    remove: videos.remove,
-    replacePost: videos.replacePost,
-    edit: (post) => router.push(`/post/edit/${post.id}`),
-    report: (post) => report.open(post),
-    onOpenComments,
-    notifyError: videos.notifyError,
-  };
-  return (
-    <View style={styles.container} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
-      {height > 0 && items.length > 0 ? (
-        <FeedPager
-          mode="pager"
-          items={items}
-          height={height}
-          barInset={TabBarHeight + insets.bottom}
-          playbackActive={playbackActive}
-          refreshing={videos.refreshing}
-          hasMore={videos.hasMore}
-          hideOverlays={hideOverlays}
-          onLoadMore={videos.loadMore}
-          onRefresh={videos.refresh}
-          actions={actions}
-        />
-      ) : (
-        <View
-          style={[
-            styles.emptyFill,
-            {
-              paddingTop: insets.top + FLOW_TOP_BAR,
-              paddingBottom: TabBarHeight + insets.bottom,
-            },
-          ]}>
-          {renderReelsEmpty(videos)}
-        </View>
-      )}
-      {items.length > 0 && videos.loadingMore ? (
-        <View style={[styles.footer, { bottom: TabBarHeight + insets.bottom + Spacing.five }]}>
-          <ActivityIndicator color={FeedSurface.onMedia} />
-        </View>
-      ) : null}
-      {items.length > 0 && videos.status === 'error' ? (
-        <Pressable
-          onPress={videos.loadMore}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.retry,
-            styles.reelsRetry,
-            { bottom: TabBarHeight + insets.bottom + Spacing.five },
-            pressed && styles.pressed,
-          ]}>
-          <ThemedText style={styles.retryText}>{fr.social.feedRetry}</ThemedText>
-        </Pressable>
-      ) : null}
-      {report.sheet}
-    </View>
-  );
-}
-
 function ReelsLayer({
   tab,
   seed,
@@ -1090,53 +965,14 @@ function prefetchFirstMedia(post: FeedPost): Promise<void> {
   ]);
 }
 
-function renderReelsEmpty(feed: ReturnType<typeof useFeed>) {
-  if (feed.status === 'loading' || feed.loadingMore) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator color={FeedSurface.onMedia} />
-        <ThemedText style={[styles.centeredText, OnMediaShadow]}>
-          {fr.social.feedLoading}
-        </ThemedText>
-      </View>
-    );
-  }
-  if (feed.status === 'error' || feed.notice?.tone === 'error') {
-    return (
-      <View style={styles.centered}>
-        <ThemedText style={[styles.centeredTitle, OnMediaShadow]}>
-          {fr.social.feedErrorTitle}
-        </ThemedText>
-        <ThemedText style={[styles.centeredText, OnMediaShadow]}>
-          {fr.social.feedErrorBody}
-        </ThemedText>
-        <Pressable
-          onPress={feed.status === 'error' ? feed.retry : feed.loadMore}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.retry, pressed && styles.pressed]}>
-          <ThemedText style={styles.retryText}>{fr.social.feedRetry}</ThemedText>
-        </Pressable>
-      </View>
-    );
-  }
-  return (
-    <ThemedText style={[styles.centeredText, OnMediaShadow]}>
-      {fr.social.reelsEmpty}
-    </ThemedText>
-  );
-}
-
 function renderEmpty(
   feed: ReturnType<typeof useFeed>,
   tab: FeedTab,
 ) {
   if (feed.status === 'loading') {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator color={FeedSurface.onMedia} />
-        <ThemedText style={styles.centeredText}>{fr.social.feedLoading}</ThemedText>
-      </View>
-    );
+    // Squelette calqué sur la publication (comme Instagram/Facebook) plutôt
+    // qu'un spinner : la forme du contenu est visible pendant le chargement.
+    return <FeedPostSkeleton />;
   }
   if (feed.status === 'error') {
     return (
@@ -1214,19 +1050,6 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  // En-tête de l'onglet Reels : retour, titre et appareil photo, sur la vidéo.
-  reelsHeaderButton: {
-    width: FeedMetrics.touchTarget,
-    height: FeedMetrics.touchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  reelsTitle: {
-    ...Type.screenTitle,
-    flex: 1,
-    color: FeedSurface.onMedia,
-    fontWeight: '700',
   },
   fixedTop: {
     position: 'absolute',
