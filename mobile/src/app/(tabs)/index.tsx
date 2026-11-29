@@ -1,8 +1,6 @@
 import { Redirect } from 'expo-router';
 import { useEffect } from 'react';
-import { View } from 'react-native';
 
-import { FeedSurface } from '@/constants/theme';
 import { FeedScreen as SocialFeedScreen } from '@/features/social/feed/feed-screen';
 import { prefetchNotifications } from '@/features/social/notifications/notifications-cache';
 import { useAuth } from '@/lib/auth-context';
@@ -20,9 +18,10 @@ const NEIGHBOR_PREFETCH_DELAY_MS = 1500;
  * Onglet d'accueil : le fil social. Le garde d'authentification reste ici, à
  * l'entrée de l'application ; le fil gère lui-même ses états.
  *
- * Pendant la restauration de session, l'écran de lancement natif reste
- * affiché (cf. `launch-gate`) : rien à dessiner ici, sinon un second logo
- * apparaîtrait entre le lancement et le fil.
+ * Le fil se monte même pendant la restauration de session : sans jeton il
+ * affiche son squelette dans tout le chrome (barre d'onglets comprise),
+ * comme Facebook et Instagram — un seul état de chargement, jamais d'écran
+ * noir ni de double squelette entre la session et le fil.
  */
 export default function FeedScreen() {
   const { token, loading } = useAuth();
@@ -35,18 +34,16 @@ export default function FeedScreen() {
     return () => clearTimeout(timer);
   }, [token]);
 
-  // Pas de session : la connexion est le premier écran, on la montre.
+  // Pas de session une fois la restauration terminée : la connexion est le
+  // premier écran, on la montre. (La session en cours d'examen laisse le
+  // squelette du fil à l'écran.)
   useEffect(() => {
     if (!loading && !token) {
       markLaunchReady();
     }
   }, [loading, token]);
 
-  if (loading) {
-    return <View style={{ flex: 1, backgroundColor: FeedSurface.background }} />;
-  }
-
-  if (!token) {
+  if (!loading && !token) {
     return <Redirect href="/login" />;
   }
 

@@ -210,9 +210,9 @@ export const FeedSurface = {
   noticeInfo: 'rgba(20,22,26,0.92)',
   noticeError: 'rgba(180,28,40,0.94)',
   /** Blocs du squelette de chargement du fil (surface sombre, thème indépendant). */
-  skeleton: '#161B24',
+  skeleton: '#232B36',
   /** Balayage lumineux du squelette du fil et des Reels. */
-  skeletonShimmer: 'rgba(255,255,255,0.12)',
+  skeletonShimmer: 'rgba(255,255,255,0.16)',
   /** Piste du tirer-pour-actualiser sur le média sombre. */
   refreshTrack: 'rgba(0,0,0,0.6)',
   /** Badge de compte vérifié, lisible sur le média sombre. */

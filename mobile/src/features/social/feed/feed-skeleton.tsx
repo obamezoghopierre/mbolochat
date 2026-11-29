@@ -214,6 +214,10 @@ export function ReelsPostSkeleton({
 const styles = StyleSheet.create({
   frame: {
     flex: 1,
+    // Les conteneurs d'état vide centrent leurs enfants (`emptyFill`) : sans
+    // ce stretch, le squelette se réduirait à sa largeur de contenu au lieu
+    // d'occuper tout l'écran comme la publication qu'il annonce.
+    alignSelf: 'stretch',
     backgroundColor: FeedSurface.background,
   },
   header: {
