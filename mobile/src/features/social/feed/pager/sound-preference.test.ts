@@ -5,11 +5,11 @@ import { readFeedMuted, writeFeedMuted } from './sound-preference';
 describe('préférence de son du feed', () => {
   afterEach(() => {
     // Mémoire de module : on la remet à son état par défaut entre deux tests.
-    writeFeedMuted(false);
+    writeFeedMuted(null);
   });
 
-  it('démarre avec le son, comme les Reels d’Instagram', () => {
-    expect(readFeedMuted()).toBe(false);
+  it('démarre sans choix : chaque surface applique son défaut', () => {
+    expect(readFeedMuted()).toBeNull();
   });
 
   it('garde le son coupé d’un pager à l’autre', () => {

@@ -171,6 +171,7 @@ export function FeedPager({
    */
   muted: mutedProp,
   onMuteChange,
+  defaultMuted = false,
   /** Index de la page visible, pour que la surcouche puisse adapter sa barre. */
   onActiveIndexChange,
 }: {
@@ -229,6 +230,12 @@ export function FeedPager({
   muted?: boolean;
   /** Appelé à chaque bascule du son. */
   onMuteChange?: (muted: boolean) => void;
+  /**
+   * Son de départ quand l'utilisateur n'a jamais touché à la préférence
+   * (`null`) : `true` pour le fil (muet, comme Instagram), `false` pour les
+   * Reels. Ignoré dès qu'un choix explicite existe.
+   */
+  defaultMuted?: boolean;
   /** Appelé quand la page visible change. */
   onActiveIndexChange?: (index: number) => void;
 }) {
@@ -254,7 +261,9 @@ export function FeedPager({
   // Découvrir) ; sans contrôle, le pager garde son état. Cet état part de la
   // préférence partagée : couper le son dans les Reels le garde coupé quand on
   // ouvre un Reel depuis une carte, et après un remontage.
-  const [internalMuted, setInternalMuted] = useState(readFeedMuted);
+  const [internalMuted, setInternalMuted] = useState(
+    () => readFeedMuted() ?? defaultMuted,
+  );
   const muted = mutedProp ?? internalMuted;
   const toggleMuted = useCallback(() => {
     const next = !muted;

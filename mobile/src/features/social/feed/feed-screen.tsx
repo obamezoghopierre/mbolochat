@@ -748,6 +748,8 @@ function FeedSurfaceView({
             onOpenReels={(post, mediaIndex) => setReelsFrom({ id: post.id, mediaIndex })}
             freshPosts={feed.freshPosts}
             onShowFresh={feed.refresh}
+            // Fil muet par défaut, comme Instagram ; les Reels gardent le son.
+            defaultMuted
             actions={pagerActions}
           />
         </FadeIn>
