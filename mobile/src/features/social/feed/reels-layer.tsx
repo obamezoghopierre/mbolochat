@@ -36,6 +36,7 @@ export function ReelsLayer({
   topInset,
   playbackActive,
   hideOverlays,
+  forceFullScreen = false,
   onClose,
 }: {
   tab: FeedTab;
@@ -49,6 +50,12 @@ export function ReelsLayer({
   topInset: number;
   playbackActive: boolean;
   hideOverlays: boolean;
+  /**
+   * Visionneuse unifiée (grille Découvrir) : photos et carrousels gardent
+   * le rail et la légende superposés, comme les vidéos — au lieu de la
+   * carte du fil.
+   */
+  forceFullScreen?: boolean;
   onClose: () => void;
 }) {
   const videos = useFeed(tab, { format: 'video' });
@@ -105,6 +112,7 @@ export function ReelsLayer({
         height={height}
         barInset={barInset}
         progressInset={progressInset}
+        forceFullScreen={forceFullScreen}
         playbackActive={playbackActive}
         refreshing={false}
         hasMore={videos.hasMore || videos.status === 'loading'}

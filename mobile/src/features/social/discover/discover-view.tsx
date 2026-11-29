@@ -17,7 +17,6 @@ import { ThemedView } from '@/components/themed-view';
 import { Radii, Spacing, TabBarHeight } from '@/constants/theme';
 import { CommentsSheet } from '@/features/social/feed/pager/comments-sheet';
 import { type FeedPagerActions } from '@/features/social/feed/pager/feed-pager';
-import { isPlayableVideo } from '@/features/social/feed/pager/feed-media';
 import { ReelsLayer } from '@/features/social/feed/reels-layer';
 import { DiscoverViewer } from '@/features/social/discover/discover-viewer';
 import {
@@ -100,8 +99,9 @@ export function DiscoverView({
   const [viewer, setViewer] = useState<{ index: number; gridIndex?: number } | null>(
     null,
   );
-  // Vidéo ouverte dans le lecteur Reels (comme le tap sur une vidéo du fil) ;
-  // les autres formats passent par la visionneuse.
+  // Média ouvert dans le lecteur plein écran (comme le tap sur une
+  // publication du fil) ; les textes, absents de la grille, gardent la
+  // visionneuse en repli.
   const [reels, setReels] = useState<{ index: number } | null>(null);
   const [commentsPost, setCommentsPost] = useState<FeedPost | null>(null);
   const { height: screenHeight } = useWindowDimensions();
@@ -134,16 +134,19 @@ export function DiscoverView({
     ? Math.min(viewer.index, Math.max(0, viewerItems.length - 1))
     : 0;
 
-  // Séquence de départ des Reels : la vidéo touchée puis les suivantes de
-  // la grille, comme `reelSeed` du fil ; la suite vient du fil vidéo.
+  // Séquence de départ : la vignette touchée puis les autres médias de la
+  // grille (photos, carrousels, vidéos — la visionneuse unique), comme
+  // `reelSeed` du fil ; la suite vient du fil vidéo de l'onglet Réels.
   const reelsPost = reels ? feed.items[reels.index] : null;
   const reelSeed = useMemo(() => {
-    if (!reels || !reelsPost || !isPlayableVideo(reelsPost)) {
+    if (!reels || !reelsPost || reelsPost.format === 'text') {
       return [];
     }
     return [
       reelsPost,
-      ...feed.items.slice(reels.index + 1).filter(isPlayableVideo),
+      ...feed.items
+        .slice(reels.index + 1)
+        .filter((post) => post.format !== 'text'),
     ];
   }, [feed.items, reels, reelsPost]);
   // Lecteur réellement ouvert : une « Pas intéressé » peut vider la graine.
@@ -205,13 +208,14 @@ export function DiscoverView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reelsOpen]);
 
-  // Ouvre la visionneuse sur la grille : callback stable pour que les
-  // vignettes mémorisées ne se rerendent pas sans raison. Une vidéo seule
-  // va dans le lecteur Reels, comme le tap sur une vidéo du fil.
+  // Ouvre la visionneuse unique sur la grille : callback stable pour que
+  // les vignettes mémorisées ne se rerendent pas sans raison. Tout média
+  // (photo, carrousel, vidéo) passe par le lecteur plein écran, comme le
+  // tap sur une publication du fil ; le texte garde l'ancienne visionneuse.
   const openGridPost = useCallback(
     (_post: FeedPost, index: number) => {
       const target = feed.items[index];
-      if (target && isPlayableVideo(target)) {
+      if (target && target.format !== 'text') {
         setViewer(null);
         setReels({ index });
       } else {
@@ -369,6 +373,8 @@ export function DiscoverView({
           topInset={insets.top}
           playbackActive={playbackActive && commentsPost === null}
           hideOverlays={commentsPost !== null}
+          // Visionneuse unique : photos et carrousels en plein écran aussi.
+          forceFullScreen
           onClose={closeReels}
         />
       ) : null}
