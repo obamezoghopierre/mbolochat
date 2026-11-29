@@ -29,7 +29,6 @@ import { ThemedText } from '@/components/themed-text';
 import {
   FeedSurface,
   Motion,
-  Radii,
   Spacing,
   TabBarHeight,
   TabBarSurface,
@@ -1163,18 +1162,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  // Calque transparent cerclé de bleu : le média reste visible dessous et le
-  // bouton ne se confond plus avec la pastille « Suivre » (rouge, plus bas).
+  // « + » nu sur le média : pas de fond ni de contour, comme les autres
+  // actions de l'en-tête.
   createFab: {
     position: 'absolute',
     width: 44,
     height: 44,
-    borderRadius: Radii.full,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: FeedSurface.accent,
   },
   footer: {
     position: 'absolute',
