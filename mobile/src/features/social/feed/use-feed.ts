@@ -4,7 +4,7 @@ import { applyReaction, mergeFeedPage, toggleRepost, toggleSave } from './feed-m
 import { ApiError, api } from '@/lib/api';
 import { connectSocket } from '@/lib/socket';
 import { fr } from '@/i18n/fr';
-import type { FeedPost, FeedTab, SocialReaction } from '@/lib/types';
+import type { FeedFreshPage, FeedPost, FeedTab, SocialReaction } from '@/lib/types';
 import { useAuth } from '@/lib/auth-context';
 import { readFeedSnapshot, saveFeedSnapshot } from './feed-snapshot';
 
@@ -168,7 +168,7 @@ export function useFeed(
   // que ce qui la dépasse. Sans cette base, un ancien post qui remonte dans
   // le classement serait pris pour une nouveauté.
   const [freshBaseline, setFreshBaseline] = useState<string | null>(null);
-  const [freshPosts, setFreshPosts] = useState<FeedPost[]>([]);
+  const [freshPosts, setFreshPosts] = useState<FeedFreshPage | null>(null);
   const inFlight = useRef(false);
   const reloadRequested = useRef(false);
   const loadRef = useRef<((options: { reset: boolean }) => Promise<void>) | null>(null);
@@ -368,34 +368,32 @@ export function useFeed(
 
   const refresh = useCallback(() => {
     setRefreshing(true);
-    setFreshPosts([]);
+    setFreshPosts(null);
     void load({ reset: true });
   }, [load]);
 
   /**
-   * « Nouvelles publications », comme Instagram : relit discrètement la
-   * première page et retient ce qui n'est pas encore affiché **et** postérieur
-   * à la base du dernier chargement — les posts frais servent à la pastille
-   * d'avatars. Un ancien post reclassé dans le top n'y figure pas : il n'est
-   * pas nouveau, il était déjà vu ou éligible au fil. Rien n'est inséré sous
-   * les yeux de la personne ; le bouton invite à remonter.
+   * « Nouvelles publications », comme Instagram : demande au serveur les
+   * publications créées depuis la base du dernier chargement — endpoint
+   * léger dédié, qui évite de reconstruire une session de fil complète à
+   * chaque sonde (toutes les 60 s). Rien n'est inséré sous les yeux de la
+   * personne ; le bouton invite à remonter.
    */
   const checkFresh = useCallback(async () => {
     if (!token || format || status !== 'ready' || inFlight.current) {
       return;
     }
+    // Fil restauré sans rechargement : la base est la plus récente
+    // publication déjà chargée, même règle que après un refresh.
+    const baseline = freshBaseline ?? newestPostDate(itemsRef.current);
+    if (!baseline) {
+      return;
+    }
     try {
-      const page = await api.feed(token, tab, undefined);
+      const page = await api.feedFresh(token, tab, baseline);
       const known = new Set(itemsRef.current.map((post) => post.id));
-      // Fil restauré sans rechargement : la base est la plus récente
-      // publication déjà chargée, même règle que après un refresh.
-      const baseline = freshBaseline ?? newestPostDate(itemsRef.current);
-      const fresh = baseline
-        ? page.items.filter(
-            (post) => !known.has(post.id) && post.createdAt > baseline,
-          )
-        : [];
-      setFreshPosts(fresh);
+      const fresh = page.posts.filter((post) => !known.has(post.id));
+      setFreshPosts(fresh.length > 0 ? { count: page.count, posts: fresh } : null);
     } catch {
       // Silencieux : ce n'est qu'une invitation.
     }

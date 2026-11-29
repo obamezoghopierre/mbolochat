@@ -1398,6 +1398,9 @@ export const publications = pgTable(
       table.authorId,
       table.createdAt,
     ),
+    // Fenêtre de candidate generation du fil et endpoint « nouvelles
+    // publications » : tous deux filtrent d'abord sur `created_at`.
+    index('publications_created_idx').on(table.createdAt),
     index('publications_quoted_idx').on(table.quotedPublicationId),
   ],
 );

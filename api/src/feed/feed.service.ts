@@ -57,6 +57,18 @@ export const FEED_SESSION_SIZE = 200;
 export const FEED_EXPLORATION_SIZE = 30;
 /** Durée de vie d'une session : au-delà, le fil est reconstruit. */
 export const FEED_SESSION_TTL_MS = 30 * 60 * 1000;
+/**
+ * Génération de candidats, façon Instagram : avant le classement, le pool est
+ * borné aux publications récentes ou déjà performantes. `hot_score` décroît
+ * avec l'âge — une publication ancienne à faible score ne peut de toute
+ * façon pas entrer dans une session de `FEED_SESSION_SIZE` lignes ;
+ * l'exclure évite de trier tout le catalogue à chaque construction.
+ */
+export const FEED_CANDIDATE_WINDOW_DAYS = 60;
+/** Plancher de `hot_score` pour qu'une publication hors fenêtre reste candidate. */
+export const FEED_CANDIDATE_HOT_FLOOR = 50_000;
+/** Nombre de publications récentes renvoyées par `GET /feed/fresh`. */
+const FEED_FRESH_LIMIT = 50;
 /** Fenêtre pendant laquelle une publication déjà vue ne revient pas. */
 const SEEN_WINDOW_HOURS = 24;
 /**
@@ -402,6 +414,79 @@ export class FeedService {
       followerCount: Number(row.follower_count ?? 0),
       mutualCount: Number(row.mutual_count ?? 0),
     }));
+  }
+
+  /**
+   * Publications récentes éligibles au fil, pour la pastille « Nouvelles
+   * publications » : le client sonde cet endpoint toutes les 60 s par onglet
+   * visible. Seuls l'identifiant et l'auteur sont renvoyés — la pastille
+   * n'affiche que des avatars, et reconstruire une session de fil complète
+   * (classement + hydratation) pour ce seul besoin coûterait une requête
+   * lourde par minute et par utilisateur.
+   */
+  async listFresh(
+    viewerId: string,
+    tab: FeedTab,
+    since: Date,
+    format?: FeedFormat,
+  ): Promise<{
+    count: number;
+    posts: Array<{ id: string; author: AuthorCard }>;
+  }> {
+    const conditions = [...this.baseConditions(viewerId)];
+    conditions.push(
+      sql`${publications.createdAt} > ${since.toISOString()}::timestamptz`,
+    );
+    if (tab === 'local') {
+      const [viewer] = await this.db
+        .select({ city: users.city })
+        .from(users)
+        .where(eq(users.id, viewerId));
+      if (!viewer?.city) {
+        return { count: 0, posts: [] };
+      }
+      conditions.push(eq(users.city, viewer.city));
+    } else if (tab === 'following') {
+      // Comme le fil Abonnements : les republications d'anciens posts ne sont
+      // pas des nouveautés (leur `created_at` est celui de l'original).
+      conditions.push(this.followsAuthor(viewerId));
+    }
+    if (format) {
+      conditions.push(...this.formatConditions(format));
+    }
+    const { rows } = await this.db.execute<{
+      id: string;
+      author_id: string;
+      username: string;
+      display_name: string;
+      avatar_url: string | null;
+      verified: boolean;
+      total: string;
+    }>(sql`
+      select publications.id,
+             users.id as author_id,
+             users.username,
+             users.display_name,
+             users.avatar_url,
+             users.verified,
+             count(*) over() as total
+      from publications
+      inner join users on users.id = publications.author_id
+      where ${sql.join(conditions, sql` and `)}
+      order by publications.created_at desc, publications.id desc
+      limit ${FEED_FRESH_LIMIT}
+    `);
+    const posts = rows.map((row) => ({
+      id: row.id,
+      author: {
+        id: row.author_id,
+        username: row.username,
+        displayName: row.display_name,
+        avatarUrl: row.avatar_url,
+        verified: row.verified,
+      } satisfies AuthorCard,
+    }));
+    return { count: rows.length > 0 ? Number(rows[0]!.total) : 0, posts };
   }
 
   /**
@@ -853,6 +938,10 @@ export class FeedService {
     if (format) {
       conditions.push(...this.formatConditions(format));
     }
+    // Candidate generation : récentes ou déjà performantes uniquement.
+    conditions.push(
+      sql`(${publications.createdAt} > now() - ${FEED_CANDIDATE_WINDOW_DAYS} * interval '1 day' or ${publications.hotScore} >= ${FEED_CANDIDATE_HOT_FLOOR})`,
+    );
 
     // Graine stable par construction : deux sessions ne mélangent pas les mêmes
     // contenus, mais une session donnée reste reproductible.

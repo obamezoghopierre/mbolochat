@@ -57,7 +57,13 @@ import { setPendingPostShare } from '@/lib/pending-post-share';
 import { sendPostToMany } from '@/lib/send-post-to-many';
 import { shareToNetwork } from '@/lib/share-to-network';
 import { useThemePreference } from '@/lib/theme-preference';
-import type { ConversationSummary, FeedPost, SocialReaction } from '@/lib/types';
+import type {
+  ConversationSummary,
+  FeedFreshPage,
+  FeedPost,
+  FreshPostRef,
+  SocialReaction,
+} from '@/lib/types';
 import { FeedActionRail, type FeedActions, type FeedActionState } from './action-rail';
 import { isPlayableVideo, isVideoPost, primaryMedia } from './feed-media';
 import { useTextPostTones } from './feed-tokens';
@@ -156,7 +162,7 @@ export function FeedPager({
    * photo ou vidéo, alors que son fil garde les cartes pour les photos.
    */
   forceFullScreen = false,
-  freshPosts = [],
+  freshPosts,
   onShowFresh,
   /**
    * Contrôle du son (surcouche) : lorsque `muted` est fourni, le pager ne
@@ -212,7 +218,7 @@ export function FeedPager({
   /** Voir le commentaire de `forceFullScreen` au-dessus des props. */
   forceFullScreen?: boolean;
   /** Publications arrivées depuis le chargement (pastille d'avatars). */
-  freshPosts?: FeedPost[];
+  freshPosts?: FeedFreshPage | null;
   /** Tap sur la pastille : remonter en haut et recharger. */
   onShowFresh?: () => void;
   /** Son actuel (contrôle externe). `undefined` = géré en interne. */
@@ -864,9 +870,9 @@ export function FeedPager({
       {/* « Nouvelles publications » : pile d'avatars d'auteurs en haut du
           fil libre, façon X — le survol des photos suffit, le compte reste
           dans le label d'accessibilité. */}
-      {flow && freshPosts.length > 0 && onShowFresh ? (
+      {flow && freshPosts && freshPosts.posts.length > 0 && onShowFresh ? (
         <FreshPostsPill
-          posts={freshPosts}
+          summary={freshPosts}
           onPress={() => {
             listRef.current?.scrollToOffset({ offset: 0, animated: true });
             onShowFresh();
@@ -1292,9 +1298,9 @@ function VideoPoster({ post, height }: { post: FeedPost; height: number }) {
 }
 
 /** Auteurs distincts des publications fraîches, dans l'ordre d'arrivée. */
-function freshUniqueAuthors(posts: FeedPost[]): FeedPost['author'][] {
+function freshUniqueAuthors(posts: FreshPostRef[]): FreshPostRef['author'][] {
   const seen = new Set<string>();
-  const authors: FeedPost['author'][] = [];
+  const authors: FreshPostRef['author'][] = [];
   for (const post of posts) {
     if (!seen.has(post.author.id)) {
       seen.add(post.author.id);
@@ -1311,12 +1317,18 @@ function freshUniqueAuthors(posts: FeedPost[]): FeedPost['author'][] {
  * scroll et redescend quand elle revient — même valeur partagée
  * `feedChromeHidden`, même timing, sur le thread UI.
  */
-function FreshPostsPill({ posts, onPress }: { posts: FeedPost[]; onPress: () => void }) {
+function FreshPostsPill({
+  summary,
+  onPress,
+}: {
+  summary: FeedFreshPage;
+  onPress: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const slideStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -FLOW_TOP_BAR * feedChromeHidden.value }],
   }));
-  const authors = freshUniqueAuthors(posts);
+  const authors = freshUniqueAuthors(summary.posts);
   const shown = authors.slice(0, FRESH_AVATARS_SHOWN);
   const overflow = authors.length - shown.length;
   return (
@@ -1327,7 +1339,7 @@ function FreshPostsPill({ posts, onPress }: { posts: FeedPost[]; onPress: () => 
         <Pressable
           onPress={onPress}
           accessibilityRole="button"
-          accessibilityLabel={fr.social.freshPosts(posts.length)}
+          accessibilityLabel={fr.social.freshPosts(summary.count)}
           style={({ pressed }) => [styles.freshPile, pressed && { opacity: 0.8 }]}>
           {shown.map((author, index) => (
             <Avatar

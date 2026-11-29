@@ -993,4 +993,74 @@ describe('Feed (e2e)', () => {
       expect(res.body[0].mutualCount).toBe(1);
     });
   });
+
+  describe('nouvelles publications', () => {
+    const fresh = (actor: { token: string }, query: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .get('/feed/fresh')
+        .query(query)
+        .set('Authorization', `Bearer ${actor.token}`);
+
+    it('ne renvoie que les publications créées après since, avec leur auteur', async () => {
+      const author = await register('Fraiche');
+      const viewer = await register('Lecture');
+      const before = new Date(Date.now() - 1000).toISOString();
+      const post = await publish(author);
+
+      const res = await fresh(viewer, { tab: 'for-you', since: before }).expect(200);
+      const found = res.body.posts.find(
+        (entry: { id: string }) => entry.id === post.id,
+      );
+      expect(found).toBeTruthy();
+      expect(found.author.id).toBe(author.id);
+      expect(res.body.count).toBeGreaterThanOrEqual(1);
+
+      // `since` postérieur à la publication : plus rien à signaler.
+      const after = new Date(Date.now() + 60_000).toISOString();
+      const none = await fresh(viewer, {
+        tab: 'for-you',
+        since: after,
+      }).expect(200);
+      expect(none.body.posts).toHaveLength(0);
+      expect(none.body.count).toBe(0);
+    });
+
+    it('filtre l’onglet Abonnements sur les comptes suivis', async () => {
+      const author = await register('Abonnee');
+      const viewer = await register('NonAbonne');
+      const before = new Date(Date.now() - 1000).toISOString();
+      const post = await publish(author);
+
+      const unseen = await fresh(viewer, {
+        tab: 'following',
+        since: before,
+      }).expect(200);
+      expect(
+        unseen.body.posts.map((entry: { id: string }) => entry.id),
+      ).not.toContain(post.id);
+
+      await request(app.getHttpServer())
+        .post(`/users/${author.id}/follow`)
+        .set('Authorization', `Bearer ${viewer.token}`)
+        .expect(201);
+
+      const seen = await fresh(viewer, {
+        tab: 'following',
+        since: before,
+      }).expect(200);
+      expect(
+        seen.body.posts.map((entry: { id: string }) => entry.id),
+      ).toContain(post.id);
+    });
+
+    it('rejette un since absent ou invalide et un onglet inconnu', async () => {
+      const viewer = await register('Sondeur');
+      await fresh(viewer, { tab: 'for-you' }).expect(400);
+      await fresh(viewer, { tab: 'for-you', since: 'pas-une-date' }).expect(400);
+      await fresh(viewer, {
+        tab: 'inconnu',
+        since: new Date().toISOString(),
+      }).expect(400);
+    });
+  });
 });

@@ -18,6 +18,11 @@ export type Database = NodePgDatabase<typeof schema>;
       useFactory: (config: ConfigService) => {
         const pool = new Pool({
           connectionString: config.get<string>('DATABASE_URL'),
+          // JIT : sur les requêtes OLTP à gros prédicat (classement du fil,
+          // ~100 fonctions), la compilation coûte ~500 ms pour ~90 ms
+          // d'exécution — mesuré par EXPLAIN ANALYZE. Elle n'amortit jamais
+          // son coût ici ; désactivée pour toutes les connexions du pool.
+          options: '-c jit=off',
         });
         const database = drizzle(pool, { schema });
         return database;

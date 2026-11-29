@@ -601,6 +601,18 @@ export interface FeedPage {
   nextCursor: string | null;
 }
 
+/** Référence légère d'une publication fraîche : la pastille n'affiche que l'auteur. */
+export interface FreshPostRef {
+  id: string;
+  author: SocialAuthor;
+}
+
+/** Réponse de `GET /feed/fresh` : publications créées après un instant donné. */
+export interface FeedFreshPage {
+  count: number;
+  posts: FreshPostRef[];
+}
+
 export type FeedTab = 'for-you' | 'following' | 'local';
 
 /** Kinds de réaction emoji sur un commentaire (alignés sur l'API). */

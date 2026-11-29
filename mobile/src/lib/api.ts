@@ -14,6 +14,7 @@ import type {
   ConversationSearchHit,
   ConversationSummary,
   DeviceSession,
+  FeedFreshPage,
   FeedPage,
   FeedTab,
   SaveCollection,
@@ -586,6 +587,15 @@ export const api = {
       query.set('format', format);
     }
     return request<FeedPage>(`/feed?${query.toString()}`, { token });
+  },
+
+  /**
+   * Publications créées après `since` (ISO) : sonde légère de la pastille
+   * « Nouvelles publications », sans session de fil ni hydratation média.
+   */
+  feedFresh(token: string, tab: FeedTab, since: string) {
+    const query = new URLSearchParams({ tab, since });
+    return request<FeedFreshPage>(`/feed/fresh?${query.toString()}`, { token });
   },
 
   /** Réaction à une publication (une seule par compte, type modifiable). */

@@ -48,6 +48,38 @@ export class FeedController {
     );
   }
 
+  /**
+   * Publications créées après `since`, pour la pastille « Nouvelles
+   * publications ». Endpoint léger dédié : le client le sonde régulièrement,
+   * reconstruire une session de fil à chaque fois serait trop coûteux.
+   */
+  @Get('fresh')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async fresh(
+    @CurrentUser() current: JwtPayload,
+    @Query('tab') tab: string | undefined,
+    @Query('since') since: string,
+    @Query('format') format?: string,
+  ) {
+    const selected = (tab ?? 'for-you') as FeedTab;
+    if (!FEED_TABS.includes(selected)) {
+      throw new BadRequestException('Onglet inconnu.');
+    }
+    if (format !== undefined && !(FEED_FORMATS as readonly string[]).includes(format)) {
+      throw new BadRequestException('Format inconnu.');
+    }
+    const sinceDate = since ? new Date(since) : null;
+    if (!sinceDate || Number.isNaN(sinceDate.getTime())) {
+      throw new BadRequestException('Paramètre since invalide.');
+    }
+    return this.feed.listFresh(
+      current.sub,
+      selected,
+      sinceDate,
+      format as (typeof FEED_FORMATS)[number] | undefined,
+    );
+  }
+
   /** « Suggestions pour toi » : comptes à suivre (amis d'amis, populaires). */
   @Get('suggested-accounts')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
