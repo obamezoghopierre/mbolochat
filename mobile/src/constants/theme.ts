@@ -28,6 +28,8 @@ export const Colors = {
     buttonGlass: 'rgba(255,255,255,0.38)',
     buttonGlassBorder: 'rgba(11,15,20,0.14)',
     buttonGlassHighlight: 'rgba(255,255,255,0.90)',
+    /** Balayage lumineux des squelettes de chargement (sur `backgroundSelected`). */
+    skeletonShimmer: 'rgba(255,255,255,0.6)',
   },
   dark: {
     text: '#F2F5F8',
@@ -45,6 +47,8 @@ export const Colors = {
     buttonGlass: 'rgba(255,255,255,0.10)',
     buttonGlassBorder: 'rgba(255,255,255,0.20)',
     buttonGlassHighlight: 'rgba(255,255,255,0.26)',
+    /** Balayage lumineux des squelettes de chargement (sur `backgroundSelected`). */
+    skeletonShimmer: 'rgba(255,255,255,0.08)',
   },
 } as const;
 
@@ -205,6 +209,10 @@ export const FeedSurface = {
   /** Fond des notifications temporaires posées sur le feed. */
   noticeInfo: 'rgba(20,22,26,0.92)',
   noticeError: 'rgba(180,28,40,0.94)',
+  /** Blocs du squelette de chargement du fil (surface sombre, thème indépendant). */
+  skeleton: '#161B24',
+  /** Balayage lumineux du squelette du fil et des Reels. */
+  skeletonShimmer: 'rgba(255,255,255,0.12)',
   /** Piste du tirer-pour-actualiser sur le média sombre. */
   refreshTrack: 'rgba(0,0,0,0.6)',
   /** Badge de compte vérifié, lisible sur le média sombre. */

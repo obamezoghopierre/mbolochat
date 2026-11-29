@@ -7,7 +7,8 @@ import * as SplashScreen from 'expo-splash-screen';
  *
  * - `preventAutoHideAsync` est appelé à l'import, avant le premier rendu ;
  * - `markLaunchReady` le cache en fondu dès que l'écran visible est prêt
- *   (premier post affiché, connexion, ou état vide/erreur du fil) ;
+ *   (fil dessiné — squelette de chargement compris —, connexion, ou état
+ *   vide/erreur) ;
  * - un plafond garantit qu'il ne reste jamais bloqué.
  */
 const LAUNCH_MAX_MS = 4000;
