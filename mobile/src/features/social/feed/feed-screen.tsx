@@ -42,6 +42,7 @@ import { COMMENTS_SHEET_SNAP_RATIO, CommentsSheet } from './pager/comments-sheet
 import { FLOW_TOP_BAR, FeedPager, type FeedPagerActions } from './pager/feed-pager';
 import { OnMediaShadow, useTextPostTones } from './pager/feed-tokens';
 import { useFeed } from './use-feed';
+import { apiReachable, subscribeApiHealth } from '@/lib/api-health';
 import { feedChromeHidden, resetFeedChromeTracking, showFeedChrome } from '@/lib/feed-chrome';
 import { markLaunchReady } from '@/lib/launch-gate';
 import { resolveMediaUrl } from '@/lib/media-url';
@@ -639,7 +640,14 @@ function FeedSurfaceView({
   // État réseau : le fil reste lisible hors ligne (contenu déjà chargé), mais
   // l'utilisateur doit savoir pourquoi rien de nouveau n'arrive.
   const network = useNetworkState();
-  const offline = network.isConnected === false;
+  // Joignabilité réelle de l'API : `expo-network` peut annoncer « hors
+  // ligne » à tort (VPN, réseau privé, validation « internet »), alors que
+  // les requêtes passent. La bannière ne s'affiche que si l'API est
+  // injoignable ou si le réseau est coupé sans preuve du contraire.
+  const [apiHealth, setApiHealth] = useState<boolean | null>(apiReachable());
+  useEffect(() => subscribeApiHealth(setApiHealth), []);
+  const offline =
+    apiHealth === false || (network.isConnected === false && apiHealth !== true);
   // La vidéo couvre tout l'écran, y compris sous la zone de gestes système —
   // comme un fil vidéo immersif. La barre d'onglets (transparente sur le fil)
   // flotte par-dessus : les overlays remontent de sa hauteur + l'inset pour ne

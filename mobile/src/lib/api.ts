@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 
 import { API_URL } from './config';
+import { reportApiReachable } from './api-health';
 import { refreshAccessToken } from './token-refresh';
 import type {
   AuthResult,
@@ -94,8 +95,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       credentials: 'include',
       signal: controller.signal,
     });
+    // Toute réponse HTTP, même en erreur, prouve que l'API est joignable.
+    reportApiReachable(true);
   } catch {
     clearTimeout(timeout);
+    reportApiReachable(false);
     throw new ApiError(
       0,
       `Impossible de contacter le serveur (${API_URL || 'même origine'}). Vérifie ta connexion et que l'API est démarrée.`,

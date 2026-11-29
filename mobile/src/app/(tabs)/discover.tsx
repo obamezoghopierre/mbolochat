@@ -58,6 +58,7 @@ import { useReportPublication } from '@/features/social/feed/use-report-publicat
 import { useTheme } from '@/hooks/use-theme';
 import { discoverFr } from '@/i18n/discover-fr';
 import { fr } from '@/i18n/fr';
+import { apiReachable, subscribeApiHealth } from '@/lib/api-health';
 import { useAuth } from '@/lib/auth-context';
 import type { FeedPost } from '@/lib/types';
 
@@ -121,7 +122,14 @@ export default function DiscoverScreen() {
   // Onglet de filtre actif sur les résultats.
   const [filter, setFilter] = useState<SearchFilter>('all');
   const searching = normalizeSearchQuery(query) !== '';
-  const offline = network.isConnected === false || network.isInternetReachable === false;
+  // Même logique que le fil : `expo-network` peut annoncer « hors ligne »
+  // à tort ; la bannière suit la joignabilité réelle de l'API.
+  const [apiHealth, setApiHealth] = useState<boolean | null>(apiReachable());
+  useEffect(() => subscribeApiHealth(setApiHealth), []);
+  const offline =
+    apiHealth === false ||
+    ((network.isConnected === false || network.isInternetReachable === false) &&
+      apiHealth !== true);
 
   // Première page de la grille gardée sur l'appareil : les vignettes
   // s'affichent tout de suite, le réseau les remplace en arrière-plan.
