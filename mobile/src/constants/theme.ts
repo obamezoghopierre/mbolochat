@@ -213,6 +213,8 @@ export const FeedSurface = {
   skeleton: '#232B36',
   /** Balayage lumineux du squelette du fil et des Reels. */
   skeletonShimmer: 'rgba(255,255,255,0.16)',
+  /** Égaliseur de la ligne « son » : même vert que la validation d'appel. */
+  eqGreen: '#0BC167',
   /** Piste du tirer-pour-actualiser sur le média sombre. */
   refreshTrack: 'rgba(0,0,0,0.6)',
   /** Badge de compte vérifié, lisible sur le média sombre. */
@@ -233,8 +235,6 @@ export const FeedMetrics = {
   touchTarget: 44,
   /** Avatar de l'auteur dans le bloc infos Reels. */
   authorAvatar: 32,
-  /** Disque de la ligne « son original ». */
-  soundDisc: 19,
   /** Carte de suggestion dans le fil libre. */
   suggestedCardWidth: 150,
   /** Icônes du rail d'action : taille généreuse (assez grandes pour être tactiles). */

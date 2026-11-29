@@ -924,7 +924,6 @@ export const fr = {
         : 'Voir les commentaires',
     /** Accessibilité : la carte texte entière ouvre le lecteur. */
     readPublication: (name: string) => `Lire la publication de ${name}`,
-    originalSound: 'Son original',
     viewsUnit: 'vues',
     notInterested: 'Pas intéressé',
     notInterestedDone: 'Moins de contenus comme celui-ci',
