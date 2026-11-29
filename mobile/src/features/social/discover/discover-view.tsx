@@ -2,7 +2,6 @@ import { Bookmark, Flag, EyeOff, Repeat2 } from 'lucide-react-native';
 import { useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { useNetworkState } from 'expo-network';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionSheet } from '@/components/action-sheet';
@@ -45,15 +44,12 @@ export function DiscoverView({
   const { token, user } = useAuth();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const network = useNetworkState();
-  // Même logique que le fil : `expo-network` peut annoncer « hors ligne »
-  // à tort ; la bannière suit la joignabilité réelle de l'API.
+  // Même logique que le fil : la bannière suit uniquement la joignabilité
+  // prouvée par les requêtes (`apiHealth`), pas `expo-network` qui annonce
+  // « hors ligne » à tort au démarrage.
   const [apiHealth, setApiHealth] = useState<boolean | null>(apiReachable());
   useEffect(() => subscribeApiHealth(setApiHealth), []);
-  const offline =
-    apiHealth === false ||
-    ((network.isConnected === false || network.isInternetReachable === false) &&
-      apiHealth !== true);
+  const offline = apiHealth === false;
 
   // Première page de la grille gardée sur l'appareil : les vignettes
   // s'affichent tout de suite, le réseau les remplace en arrière-plan.

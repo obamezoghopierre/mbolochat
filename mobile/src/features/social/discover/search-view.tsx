@@ -9,7 +9,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useNetworkState } from 'expo-network';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionSheet } from '@/components/action-sheet';
@@ -62,7 +61,6 @@ export function SearchView() {
   const { token, loading, user } = useAuth();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const network = useNetworkState();
   const params = useLocalSearchParams<{ q?: string | string[] }>();
   // `params.q` peut arriver en tableau quand le paramètre est dupliqué à la
   // navigation : une référence instable casserait la comparaison ci-dessous
@@ -97,14 +95,12 @@ export function SearchView() {
   // Onglet de filtre actif sur les résultats.
   const [filter, setFilter] = useState<SearchFilter>('all');
   const searching = normalizeSearchQuery(query) !== '';
-  // Même logique que le fil : `expo-network` peut annoncer « hors ligne »
-  // à tort ; la bannière suit la joignabilité réelle de l'API.
+  // Même logique que le fil : la bannière suit uniquement la joignabilité
+  // prouvée par les requêtes (`apiHealth`), pas `expo-network` qui annonce
+  // « hors ligne » à tort au démarrage.
   const [apiHealth, setApiHealth] = useState<boolean | null>(apiReachable());
   useEffect(() => subscribeApiHealth(setApiHealth), []);
-  const offline =
-    apiHealth === false ||
-    ((network.isConnected === false || network.isInternetReachable === false) &&
-      apiHealth !== true);
+  const offline = apiHealth === false;
 
   // L'API de la grille ne renvoie pas l'état du lecteur : les résultats
   // démarrent sans réaction ni signet, et la visionneuse récupère le détail

@@ -21,7 +21,6 @@ import ReAnimated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { useNetworkState } from 'expo-network';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FadeIn } from '@/components/fade-in';
@@ -600,16 +599,14 @@ function FeedSurfaceView({
     }
   }, [homeContentReady, onHomeReady]);
   // État réseau : le fil reste lisible hors ligne (contenu déjà chargé), mais
-  // l'utilisateur doit savoir pourquoi rien de nouveau n'arrive.
-  const network = useNetworkState();
-  // Joignabilité réelle de l'API : `expo-network` peut annoncer « hors
-  // ligne » à tort (VPN, réseau privé, validation « internet »), alors que
-  // les requêtes passent. La bannière ne s'affiche que si l'API est
-  // injoignable ou si le réseau est coupé sans preuve du contraire.
+  // l'utilisateur doit savoir pourquoi rien de nouveau n'arrive. La bannière
+  // suit uniquement la joignabilité prouvée par les requêtes (`apiHealth`) :
+  // `expo-network` annonce « hors ligne » à tort au démarrage (VPN, réseau
+  // privé, validation « internet »), ce qui faisait réapparaître la bannière
+  // pendant que le fil chargeait normalement.
   const [apiHealth, setApiHealth] = useState<boolean | null>(apiReachable());
   useEffect(() => subscribeApiHealth(setApiHealth), []);
-  const offline =
-    apiHealth === false || (network.isConnected === false && apiHealth !== true);
+  const offline = apiHealth === false;
   // La vidéo couvre tout l'écran, y compris sous la zone de gestes système —
   // comme un fil vidéo immersif. La barre d'onglets (transparente sur le fil)
   // flotte par-dessus : les overlays remontent de sa hauteur + l'inset pour ne
