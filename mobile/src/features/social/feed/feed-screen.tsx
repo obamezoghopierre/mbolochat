@@ -1,4 +1,4 @@
-import { ChevronLeft, Home, MapPin, Plus, Search, Users } from 'lucide-react-native';
+import { Home, MapPin, Plus, Search, Users } from 'lucide-react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -37,7 +37,7 @@ import {
 import { fr } from '@/i18n/fr';
 import type { FeedPost, FeedTab } from '@/lib/types';
 import { COMMENTS_SHEET_SNAP_RATIO, CommentsSheet } from './pager/comments-sheet';
-import { FLOW_TOP_BAR, FeedPager, type FeedPagerActions } from './pager/feed-pager';
+import { FLOW_TOP_BAR, FeedPager } from './pager/feed-pager';
 import { OnMediaShadow, useTextPostTones } from './pager/feed-tokens';
 import { useFeed } from './use-feed';
 import { apiReachable, subscribeApiHealth } from '@/lib/api-health';
@@ -50,7 +50,7 @@ import { useReportPublication } from './use-report-publication';
 import { useAuth } from '@/lib/auth-context';
 import { SuggestedAccountsCard } from './suggested-accounts-card';
 import { DiscoverView } from '../discover/discover-view';
-import { renderReelsEmpty } from './reels-view';
+import { ReelsLayer } from './reels-layer';
 import { FeedPostSkeleton } from './feed-skeleton';
 
 /** Onglets du haut : Local, Découvrir (grille Explorer), puis les fils chronologiques. */
@@ -253,7 +253,10 @@ export function FeedScreen() {
           <View key={entry.id} style={[styles.screen, { width }]}>
             {entry.id === 'discover' ? (
               discoverMounted ? (
-                <DiscoverView topPadding={insets.top + FLOW_TOP_BAR} />
+                <DiscoverView
+                  topPadding={insets.top + FLOW_TOP_BAR}
+                  onReelsOpenChange={setReelsOpen}
+                />
               ) : (
                 <View style={[styles.screen, { width }]} />
               )
@@ -807,145 +810,6 @@ function FeedSurfaceView({
   );
 }
 
-/**
- * Reels plein écran ouverts depuis une vidéo du fil, comme Instagram : la vidéo
- * touchée et celles qui la suivent dans le fil, puis le fil vidéo dédié de
- * l'onglet (`?format=video`), chargé au fur et à mesure. Les doublons avec le
- * fil d'accueil sont écartés.
- */
-function ReelsLayer({
-  tab,
-  seed,
-  homeActions,
-  onOpenComments,
-  height,
-  barInset,
-  progressInset,
-  topInset,
-  playbackActive,
-  hideOverlays,
-  onClose,
-}: {
-  tab: FeedTab;
-  seed: FeedPost[];
-  homeActions: FeedPagerActions;
-  onOpenComments: (post: FeedPost) => void;
-  height: number;
-  barInset: number;
-  /** Distance au bord bas de la ligne de progression (sans barre : l'inset système). */
-  progressInset: number;
-  topInset: number;
-  playbackActive: boolean;
-  hideOverlays: boolean;
-  onClose: () => void;
-}) {
-  const videos = useFeed(tab, { format: 'video' });
-  // La séquence de départ est figée à l'ouverture : la liste ne saute pas
-  // sous le doigt si le fil d'accueil se recharge pendant le visionnage.
-  const [seedIds] = useState(() => seed.map((post) => post.id));
-  const homeById = useMemo(() => new Map(seed.map((post) => [post.id, post])), [seed]);
-  const items = useMemo(() => {
-    const head = seedIds
-      .map((id) => homeById.get(id))
-      .filter((post): post is FeedPost => Boolean(post));
-    const taken = new Set(head.map((post) => post.id));
-    const more = videos.items.filter((post) => isPlayableVideo(post) && !taken.has(post.id));
-    return [...head, ...more];
-  }, [homeById, seedIds, videos.items]);
-  const loadMoreVideos = videos.loadMore;
-  useEffect(() => {
-    if (items.length === 0 && videos.status === 'ready' && videos.hasMore && !videos.loadingMore) {
-      loadMoreVideos();
-    }
-  }, [items.length, videos.hasMore, videos.loadingMore, videos.status, loadMoreVideos]);
-
-  // Une action part vers le fil qui détient la publication : le fil d'accueil
-  // pour la séquence de départ, le fil vidéo pour la suite.
-  const actions = useMemo<FeedPagerActions>(() => {
-    const home = (post: FeedPost) => homeById.has(post.id);
-    return {
-      ...homeActions,
-      toggleLike: (post) => (home(post) ? homeActions.toggleLike(post) : videos.toggleLike(post)),
-      setReaction: (post, kind) =>
-        home(post) ? homeActions.setReaction(post, kind) : videos.setReaction(post, kind),
-      dismiss: (post) => (home(post) ? homeActions.dismiss(post) : videos.dismiss(post)),
-      muteAuthor: (post) =>
-        home(post) ? homeActions.muteAuthor(post) : videos.muteAuthor(post),
-      toggleSave: (post) =>
-        home(post) ? homeActions.toggleSave(post) : videos.toggleSave(post),
-      toggleRepost: (post) =>
-        home(post) ? homeActions.toggleRepost(post) : videos.toggleRepost(post),
-      follow: (post) => (home(post) ? homeActions.follow(post) : videos.follow(post)),
-      unfollow: (post) => (home(post) ? homeActions.unfollow(post) : videos.unfollow(post)),
-      remove: (post) => (home(post) ? homeActions.remove(post) : videos.remove(post)),
-      replacePost: (post) =>
-        home(post) ? homeActions.replacePost(post) : videos.replacePost(post),
-      onOpenComments,
-    };
-  }, [homeActions, homeById, onOpenComments, videos]);
-
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <FeedPager
-        mode="pager"
-        items={items}
-        initialIndex={0}
-        height={height}
-        barInset={barInset}
-        progressInset={progressInset}
-        playbackActive={playbackActive}
-        refreshing={false}
-        hasMore={videos.hasMore || videos.status === 'loading'}
-        hideOverlays={hideOverlays}
-        onLoadMore={videos.loadMore}
-        onRefresh={() => undefined}
-        actions={actions}
-      />
-      {items.length === 0 ? (
-        <View
-          style={[
-            styles.emptyFill,
-            styles.reelsEmpty,
-            { paddingBottom: barInset },
-          ]}>
-          {renderReelsEmpty(videos)}
-        </View>
-      ) : null}
-      {items.length > 0 && videos.loadingMore ? (
-        <View style={[styles.footer, { bottom: barInset + Spacing.five }]}>
-          <ActivityIndicator color={FeedSurface.onMedia} />
-        </View>
-      ) : null}
-      {items.length > 0 && videos.status === 'error' ? (
-        <Pressable
-          onPress={videos.loadMore}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.retry,
-            styles.reelsRetry,
-            { bottom: barInset + Spacing.five },
-            pressed && styles.pressed,
-          ]}>
-          <ThemedText style={styles.retryText}>{fr.social.feedRetry}</ThemedText>
-        </Pressable>
-      ) : null}
-      {hideOverlays ? null : (
-        <Pressable
-          onPress={onClose}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel={fr.social.reelsClose}
-          style={({ pressed }) => [
-            styles.reelsBack,
-            { top: topInset + Spacing.two },
-            pressed && styles.pressed,
-          ]}>
-          <Icon icon={ChevronLeft} size={28} color={FeedSurface.onMedia} />
-        </Pressable>
-      )}
-    </View>
-  );
-}
 
 /**
  * Précharge le premier média du fil (image, ou poster d'une vidéo) dans le
