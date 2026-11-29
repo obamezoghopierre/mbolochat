@@ -804,8 +804,17 @@ export const fr = {
       count > 1 ? `↑ ${count} nouvelles publications` : '↑ Nouvelle publication',
     suggestedTitle: 'Suggestions pour toi',
     suggestedDismiss: 'Ne plus suggérer',
-    suggestedMutual: (count: number) =>
-      count > 1 ? `Suivi par ${count} de tes abonnements` : 'Suivi par un de tes abonnements',
+    /** « Suivi par alice, bob +3 » — la raison affichée par Instagram. */
+    suggestedFollowedBy: (names: string[], extra: number) => {
+      const base =
+        names.length === 1
+          ? `Suivi par ${names[0]}`
+          : `Suivi par ${names.join(', ')}`;
+      return extra > 0 ? `${base} +${extra}` : base;
+    },
+    /** « 3 amis en commun » — le libellé des visages Facebook. */
+    suggestedFriends: (count: number) =>
+      count > 1 ? `${count} amis en commun` : '1 ami en commun',
     suggestedPopular: 'Populaire sur MboloChat',
     suggestedFollowing: 'Abonné',
     postOptionsTitle: (name: string) => `Publication de ${name}`,

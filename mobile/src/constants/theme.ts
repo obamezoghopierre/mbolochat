@@ -236,7 +236,9 @@ export const FeedMetrics = {
   /** Avatar de l'auteur dans le bloc infos Reels. */
   authorAvatar: 32,
   /** Carte de suggestion dans le fil libre. */
-  suggestedCardWidth: 150,
+  suggestedCardWidth: 190,
+  /** Visage d'un ami en commun dans la carte de suggestion (3 max, qui se chevauchent). */
+  mutualAvatar: 26,
   /** Icônes du rail d'action : taille généreuse (assez grandes pour être tactiles). */
   actionIcon: 30,
   actionGap: Spacing.threeHalf,

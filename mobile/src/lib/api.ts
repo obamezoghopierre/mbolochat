@@ -194,6 +194,8 @@ export interface SuggestedAccount {
   followerCount: number;
   /** Nombre de tes abonnements qui suivent ce compte. */
   mutualCount: number;
+  /** Amis en commun (3 max), pour les visages et la raison « Suivi par … ». */
+  mutuals: { name: string; avatarUrl: string | null }[];
 }
 
 export const api = {
@@ -527,6 +529,14 @@ export const api = {
   /** « Suggestions pour toi » : comptes à suivre. */
   suggestedAccounts(token: string, limit = 12) {
     return request<SuggestedAccount[]>(`/feed/suggested-accounts?limit=${limit}`, { token });
+  },
+
+  /** « Ne plus suggérer » : exclut le compte des prochaines suggestions. */
+  dismissSuggestedAccount(token: string, accountId: string) {
+    return request<{ ok: true }>(`/feed/suggested-accounts/${accountId}/dismiss`, {
+      method: 'POST',
+      token,
+    });
   },
 
   /** Épingle / désépingle une publication en tête de son profil. */

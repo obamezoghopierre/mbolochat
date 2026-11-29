@@ -60,10 +60,29 @@ export function SuggestedAccountsCard({ token }: { token: string }) {
           const followState = followStates.get(account.id) ?? 'none';
           const isFollowed = followState === 'accepted';
           const followDisabled = followState !== 'none';
+          // `?? []` : une API pas encore redémarrée peut répondre sans
+          // `mutuals` — on retombe sur le libellé « Populaire ».
+          const mutuals = account.mutuals ?? [];
+          const mutualNames = mutuals.map((mutual) => mutual.name);
+          // Comme Facebook : 1-2 amis en commun → leurs prénoms, au-delà →
+          // « N amis en commun » sous les visages qui se chevauchent.
+          const reason =
+            account.mutualCount > 0 &&
+            mutualNames.length > 0 &&
+            account.mutualCount <= 2
+              ? fr.social.suggestedFollowedBy(mutualNames, 0)
+              : account.mutualCount > 0
+                ? fr.social.suggestedFriends(account.mutualCount)
+                : fr.social.suggestedPopular;
           return (
             <View key={account.id} style={[styles.item, { borderColor: tones.cardBorder }]}>
               <Pressable
-                onPress={() => setItems((current) => (current ?? []).filter((x) => x.id !== account.id))}
+                onPress={() => {
+                  // « Ne plus suggérer » est mémorisé côté serveur : le
+                  // compte ne réapparaîtra pas aux prochains chargements.
+                  void api.dismissSuggestedAccount(token, account.id).catch(() => {});
+                  setItems((current) => (current ?? []).filter((x) => x.id !== account.id));
+                }}
                 hitSlop={Spacing.four}
                 accessibilityRole="button"
                 accessibilityLabel={fr.social.suggestedDismiss}
@@ -83,10 +102,28 @@ export function SuggestedAccountsCard({ token }: { token: string }) {
                     <Icon icon={BadgeCheck} size={13} color={tones.verified} strokeWidth={2.4} />
                   ) : null}
                 </View>
+                {mutuals.length > 0 ? (
+                  <View style={styles.mutualFaces}>
+                    {mutuals.slice(0, 3).map((mutual, index) => (
+                      <View
+                        key={`${mutual.name}-${index}`}
+                        style={[
+                          styles.mutualFace,
+                          { borderColor: tones.surface },
+                          index > 0 && styles.mutualFaceOverlap,
+                        ]}>
+                        <Avatar
+                          name={mutual.name}
+                          uri={resolveMediaUrl(mutual.avatarUrl)}
+                          size={FeedMetrics.mutualAvatar}
+                          shape="rounded"
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
                 <ThemedText type="caption" numberOfLines={1} style={{ color: tones.textSoft }}>
-                  {account.mutualCount > 0
-                    ? fr.social.suggestedMutual(account.mutualCount)
-                    : fr.social.suggestedPopular}
+                  {reason}
                 </ThemedText>
               </Pressable>
               <Pressable
@@ -94,16 +131,17 @@ export function SuggestedAccountsCard({ token }: { token: string }) {
                 disabled={followDisabled}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: followDisabled }}
-                style={[
+                style={({ pressed }) => [
                   styles.follow,
                   followState !== 'none'
                     ? { backgroundColor: tones.badge }
                     : { backgroundColor: FeedSurface.follow },
+                  pressed && styles.followPressed,
                 ]}>
                 <ThemedText
                   style={[
                     styles.followText,
-                    { color: followState === 'none' ? tones.onFollow : tones.text },
+                    { color: followState === 'none' ? FeedSurface.onFollow : tones.text },
                   ]}>
                   {followState === 'pending'
                     ? fr.social.requested
@@ -141,13 +179,23 @@ const styles = StyleSheet.create({
   dismiss: { position: 'absolute', right: Spacing.two, top: Spacing.two, zIndex: 1 },
   identity: { alignItems: 'center', gap: Spacing.half, width: '100%' },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.half, marginTop: Spacing.one, maxWidth: '100%' },
-  name: { ...Type.caption, fontWeight: '700', flexShrink: 1 },
-  follow: {
-    alignSelf: 'stretch',
-    minHeight: FeedMetrics.touchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: Radii.sm,
+  // Visages des amis en commun, façon Facebook : vignettes arrondies qui se
+  // chevauchent, cerclées de la couleur de la carte pour détacher le collage.
+  mutualFaces: { flexDirection: 'row', marginTop: Spacing.one },
+  mutualFace: {
+    borderRadius: Radii.md,
+    borderWidth: StyleSheet.hairlineWidth * 2,
   },
+  mutualFaceOverlap: { marginLeft: -Spacing.two },
+  name: { ...Type.caption, fontWeight: '700', flexShrink: 1 },
+  // Pilule compacte centrée, comme le « Follow » d'Instagram dans les
+  // suggestions : jaune au repos, grisée une fois le suivi fait.
+  follow: {
+    alignSelf: 'center',
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    borderRadius: Radii.full,
+  },
+  followPressed: { opacity: 0.75 },
   followText: { ...Type.caption, fontWeight: '700' },
 });
