@@ -13,8 +13,8 @@ import { OnMediaShadow, feedText } from './feed-tokens';
 import { renderTokens } from './rich-text';
 import type { FeedPost } from '@/lib/types';
 
-/** Longueur de légende affichée avant « voir plus ». */
-const CAPTION_PREVIEW = 80;
+/** Longueur de légende à partir de laquelle « voir plus » est proposé. */
+const CAPTION_PREVIEW = 55;
 
 /** Avatar de l'auteur, posé sur la vidéo. */
 const AUTHOR_AVATAR = FeedMetrics.authorAvatar;
@@ -53,7 +53,6 @@ export const PostInfoBlock = memo(function PostInfoBlock({
 
   const caption = (post.caption ?? '').trim();
   const isLong = caption.length > CAPTION_PREVIEW;
-  const shown = expanded || !isLong ? caption : `${caption.slice(0, CAPTION_PREVIEW).trimEnd()}…`;
 
   const toggleCaption = useCallback(() => setExpanded((value) => !value), []);
 
@@ -137,15 +136,23 @@ export const PostInfoBlock = memo(function PostInfoBlock({
           onPress={toggleCaption}
           accessibilityRole="button"
           accessibilityLabel={isLong ? (expanded ? fr.social.seeLess : fr.social.seeMore) : undefined}
-          accessibilityState={{ expanded }}>
-          <ThemedText style={[feedText.caption, OnMediaShadow]}>
-            {renderTokens(shown, [feedText.caption, styles.token])}
-            {isLong ? (
+          accessibilityState={{ expanded }}
+          style={styles.captionRow}>
+          {/* Une seule ligne : le texte tronque avec « … » et « voir plus »
+              reste visible en fin de ligne (hors zone de troncature). */}
+          <ThemedText
+            numberOfLines={expanded ? undefined : 1}
+            style={[feedText.caption, OnMediaShadow, styles.captionText]}>
+            {renderTokens(caption, [feedText.caption, styles.token])}
+            {expanded && isLong ? (
               <ThemedText style={feedText.captionToggle}>
-                {expanded ? ` ${fr.social.seeLess}` : ` ${fr.social.seeMore}`}
+                {` ${fr.social.seeLess}`}
               </ThemedText>
             ) : null}
           </ThemedText>
+          {expanded || !isLong ? null : (
+            <ThemedText style={[feedText.caption, OnMediaShadow]}>{` ${fr.social.seeMore}`}</ThemedText>
+          )}
         </Pressable>
       ) : null}
 
@@ -247,7 +254,7 @@ function EqBar({
 
 const styles = StyleSheet.create({
   root: {
-    gap: Spacing.two,
+    gap: Spacing.half,
     alignItems: 'flex-start',
   },
   authorRow: {
@@ -287,6 +294,13 @@ const styles = StyleSheet.create({
   token: {
     ...feedText.caption,
     fontWeight: '700',
+  },
+  captionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  captionText: {
+    flexShrink: 1,
   },
   soundRow: {
     flexDirection: 'row',

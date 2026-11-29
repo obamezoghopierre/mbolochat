@@ -18,9 +18,9 @@ export const OnMediaShadow = {
 
 export const feedText = {
   authorName: { ...Type.body, fontWeight: '700' as const, color: FeedSurface.onMedia },
-  caption: { ...Type.body, color: FeedSurface.onMedia },
+  caption: { ...Type.caption, color: FeedSurface.onMedia },
   captionToggle: {
-    ...Type.body,
+    ...Type.caption,
     fontWeight: '700' as const,
     color: FeedSurface.onMediaFaint,
   },
