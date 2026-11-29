@@ -60,6 +60,7 @@ import type {
   ConversationSummary,
   FeedFreshPage,
   FeedPost,
+  FeedWhyReason,
   FreshPostRef,
   SocialReaction,
 } from '@/lib/types';
@@ -276,7 +277,7 @@ export function FeedPager({
   /** Menu ⋯ de l'en-tête de publication (options façon Instagram). */
   const [menuTarget, setMenuTarget] = useState<FeedPost | null>(null);
   /** « Pourquoi je vois cette publication ? » : feuille d'explication. */
-  const [whyOpen, setWhyOpen] = useState(false);
+  const [whyTarget, setWhyTarget] = useState<FeedPost | null>(null);
   /** « À propos de ce compte » : identifiant du compte affiché. */
   const [aboutTarget, setAboutTarget] = useState<string | null>(null);
   /** Publication à ranger dans une collection (« Enregistrer dans… »). */
@@ -575,7 +576,7 @@ export function FeedPager({
             share: () => setShareTarget(menuTarget),
             unfollow: () => void unfollowAuthor(menuTarget),
             about: () => setAboutTarget(menuTarget.author.id),
-            why: () => setWhyOpen(true),
+            why: () => setWhyTarget(menuTarget),
             toggleComments: () => void setAuthorOption(menuTarget, 'commentsDisabled'),
             toggleLikes: () => void setAuthorOption(menuTarget, 'hideLikeCount'),
             togglePin: () => void togglePin(menuTarget),
@@ -1017,17 +1018,32 @@ export function FeedPager({
         onClose={() => setMenuTarget(null)}
       />
 
-      {/* Explication du classement, façon « Why you're seeing this post ». */}
+      {/* Explication du classement, façon « Why you're seeing this post » :
+          les signaux réels renvoyés par l'API, sinon la forme générique. */}
       <ActionSheet
-        visible={whyOpen}
+        visible={whyTarget !== null}
         title={fr.social.whySeeingThis}
         header={
-          <ThemedText type="small" themeColor="textSecondary" style={styles.whyBody}>
-            {fr.social.whySeeingThisBody}
-          </ThemedText>
+          whyTarget?.why && whyTarget.why.length > 0 ? (
+            <View style={styles.whyList}>
+              {whyTarget.why.map((reason) => (
+                <ThemedText
+                  key={reason}
+                  type="small"
+                  themeColor="textSecondary"
+                  style={styles.whyItem}>
+                  {WHY_REASON_LABELS[reason]}
+                </ThemedText>
+              ))}
+            </View>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.whyBody}>
+              {fr.social.whySeeingThisBody}
+            </ThemedText>
+          )
         }
         actions={[]}
-        onClose={() => setWhyOpen(false)}
+        onClose={() => setWhyTarget(null)}
       />
 
       <PostQrSheet post={qrTarget} onClose={() => setQrTarget(null)} />
@@ -1063,6 +1079,14 @@ export function FeedPager({
     </View>
   );
 }
+
+/** Codes de raison de l'API → libellé français de la feuille « Pourquoi ». */
+const WHY_REASON_LABELS: Record<FeedWhyReason, string> = {
+  following: fr.social.whyReasonFollowing,
+  reacted: fr.social.whyReasonReacted,
+  commented: fr.social.whyReasonCommented,
+  popular: fr.social.whyReasonPopular,
+};
 
 /** Nombre de bandes du dégradé sous les onglets. */
 const TOP_SCRIM_BANDS = 12;
@@ -1519,5 +1543,13 @@ const styles = StyleSheet.create({
   whyBody: {
     paddingHorizontal: Spacing.four,
     paddingBottom: Spacing.three,
+  },
+  whyList: {
+    paddingHorizontal: Spacing.four,
+    paddingBottom: Spacing.three,
+    gap: Spacing.two,
+  },
+  whyItem: {
+    paddingVertical: Spacing.one,
   },
 });

@@ -810,6 +810,11 @@ export const fr = {
     aboutAccount: 'À propos de ce compte',
     /** Option « ⋯ » du fil, comme Instagram : explique le classement. */
     whySeeingThis: 'Pourquoi je vois cette publication ?',
+    /** Raisons précises renvoyées par l'API, façon Instagram. */
+    whyReasonFollowing: 'Tu suis cet auteur',
+    whyReasonReacted: 'Tu as réagi à une publication de cet auteur',
+    whyReasonCommented: 'Tu as commenté une publication de cet auteur',
+    whyReasonPopular: 'Cette publication est populaire',
     whySeeingThisBody:
       'Le fil te propose des publications selon tes abonnements, tes réactions et commentaires récents, et la popularité des contenus.',
     aboutIntro: 'Pour t’aider à savoir à qui tu as affaire, voici quelques informations sur ce compte.',

@@ -69,6 +69,18 @@ export const FEED_CANDIDATE_WINDOW_DAYS = 60;
 export const FEED_CANDIDATE_HOT_FLOOR = 50_000;
 /** Nombre de publications récentes renvoyées par `GET /feed/fresh`. */
 const FEED_FRESH_LIMIT = 50;
+/**
+ * Plancher de `hot_score` derrière la raison « populaire » de
+ * « Pourquoi je vois cette publication ? ». À ~1 M, une publication doit
+ * déjà porter un engagement réel (des dizaines de réactions sur la journée)
+ * pour être présentée comme populaire, pas juste récente.
+ */
+export const FEED_WHY_POPULAR_SCORE = 1_000_000;
+/**
+ * Raisons de classement exposées au client, façon « Why you're seeing this
+ * post » d'Instagram : la feuille traduit chaque code en phrase.
+ */
+export type FeedWhyReason = 'following' | 'reacted' | 'commented' | 'popular';
 /** Fenêtre pendant laquelle une publication déjà vue ne revient pas. */
 const SEEN_WINDOW_HOURS = 24;
 /**
@@ -96,6 +108,12 @@ export interface FeedItem extends PublicationView {
    * réagi (le client affiche alors seulement le nombre de J'aime).
    */
   likedBy?: AuthorCard | null;
+  /**
+   * Signaux qui ont placé la publication dans le fil classé, pour
+   * « Pourquoi je vois cette publication ? ». Présent sur les onglets à
+   * session (Pour toi, Local, Reels), absent du fil chronologique.
+   */
+  why?: FeedWhyReason[];
 }
 
 export interface FeedPage {
@@ -180,6 +198,9 @@ type PublicationRow = {
   viewCount: number;
   reaction: 'like' | 'love' | 'fire' | 'clap' | null;
   followingAuthor: unknown;
+  reactedToAuthor: unknown;
+  commentedOnAuthor: unknown;
+  hotScore: number;
   saved: string | null;
   reposted: string | null;
   repostedAt?: Date | null;
@@ -1065,7 +1086,7 @@ export class FeedService {
     const ordered = ids
       .map((id) => byId.get(id))
       .filter((row): row is PublicationRow => row !== undefined);
-    return this.toItems(ordered, viewerId);
+    return this.toItems(ordered, viewerId, { why: true });
   }
 
   /** Colonnes communes aux deux chemins. */
@@ -1108,6 +1129,9 @@ export class FeedService {
       viewCount: publications.viewCount,
       reaction: publicationReactions.kind,
       followingAuthor: this.followsAuthor(viewerId),
+      reactedToAuthor: this.reactedToAuthor(viewerId),
+      commentedOnAuthor: this.commentedOnAuthor(viewerId),
+      hotScore: publications.hotScore,
       saved: publicationSaves.userId,
       reposted: publicationReposts.userId,
       quotedId: publications.quotedPublicationId,
@@ -1194,6 +1218,30 @@ export class FeedService {
     )`;
   }
 
+  /** Le visiteur a réagi à une publication de cet auteur sur 30 jours. */
+  private reactedToAuthor(viewerId: string) {
+    return sql`exists (
+      select 1
+      from publication_reactions r
+      inner join publications pr on pr.id = r.publication_id
+      where r.user_id = ${viewerId}
+        and pr.author_id = ${publications.authorId}
+        and pr.created_at > now() - interval '30 days'
+    )`;
+  }
+
+  /** Le visiteur a commenté une publication de cet auteur sur 30 jours. */
+  private commentedOnAuthor(viewerId: string) {
+    return sql`exists (
+      select 1
+      from comments c
+      inner join publications pc on pc.id = c.publication_id
+      where c.author_id = ${viewerId}
+        and pc.author_id = ${publications.authorId}
+        and c.created_at > now() - interval '30 days'
+    )`;
+  }
+
   /**
    * Score de classement effectif : portée matérialisée × affinité.
    *
@@ -1206,22 +1254,8 @@ export class FeedService {
     const affinity = sql`(
       1
       + case when ${this.followsAuthor(viewerId)} then 0.6 else 0 end
-      + case when exists (
-          select 1
-          from publication_reactions r
-          inner join publications pr on pr.id = r.publication_id
-          where r.user_id = ${viewerId}
-            and pr.author_id = ${publications.authorId}
-            and pr.created_at > now() - interval '30 days'
-        ) then 0.25 else 0 end
-      + case when exists (
-          select 1
-          from comments c
-          inner join publications pc on pc.id = c.publication_id
-          where c.author_id = ${viewerId}
-            and pc.author_id = ${publications.authorId}
-            and c.created_at > now() - interval '30 days'
-        ) then 0.15 else 0 end
+      + case when ${this.reactedToAuthor(viewerId)} then 0.25 else 0 end
+      + case when ${this.commentedOnAuthor(viewerId)} then 0.15 else 0 end
     )`;
     return sql`${publications.hotScore} * ${affinity}`;
   }
@@ -1230,6 +1264,7 @@ export class FeedService {
   private async toItems(
     rows: PublicationRow[],
     viewerId: string,
+    options: { why?: boolean } = {},
   ): Promise<FeedItem[]> {
     if (rows.length === 0) {
       return [];
@@ -1326,6 +1361,20 @@ export class FeedService {
             }
           : null,
       likedBy: likers.get(row.id) ?? null,
+      // Raisons du classement, façon « Why you're seeing this post » :
+      // signaux d'affinité d'abord, « populaire » en appoint.
+      ...(options.why
+        ? {
+            why: [
+              ...(row.followingAuthor ? (['following'] as const) : []),
+              ...(row.reactedToAuthor ? (['reacted'] as const) : []),
+              ...(row.commentedOnAuthor ? (['commented'] as const) : []),
+              ...(row.hotScore >= FEED_WHY_POPULAR_SCORE
+                ? (['popular'] as const)
+                : []),
+            ] as FeedWhyReason[],
+          }
+        : {}),
     }));
   }
 }

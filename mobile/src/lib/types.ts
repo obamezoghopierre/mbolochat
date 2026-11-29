@@ -585,7 +585,15 @@ export interface FeedPost {
    * `null` si aucun compte suivi n'a réagi (on affiche alors le nombre seul).
    */
   likedBy?: SocialAuthor | null;
+  /**
+   * Signaux qui ont placé la publication dans le fil classé (onglets à
+   * session), pour « Pourquoi je vois cette publication ? ».
+   */
+  why?: FeedWhyReason[];
 }
+
+/** Codes de raison de classement renvoyés par l'API. */
+export type FeedWhyReason = 'following' | 'reacted' | 'commented' | 'popular';
 
 /** Collection d'enregistrements (privée), comme Instagram. */
 export interface SaveCollection {
