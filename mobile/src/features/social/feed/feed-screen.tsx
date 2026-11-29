@@ -399,17 +399,24 @@ function FeedTopBar({
     [updateMetrics],
   );
 
-  const measureTab = useCallback((id: TopTab, x: number, width: number) => {
-    tabLayouts.current.set(id, { x, width });
-    if (tabLayouts.current.size === TABS.length) {
-      setTabCenters(
-        TABS.map((entry) => {
-          const layout = tabLayouts.current.get(entry.id);
-          return layout ? layout.x + layout.width / 2 : 0;
-        }),
-      );
-    }
-  }, []);
+  const measureTab = useCallback(
+    (id: TopTab, x: number, width: number) => {
+      tabLayouts.current.set(id, { x, width });
+      if (tabLayouts.current.size === TABS.length) {
+        setTabCenters(
+          TABS.map((entry) => {
+            const layout = tabLayouts.current.get(entry.id);
+            return layout ? layout.x + layout.width / 2 : 0;
+          }),
+        );
+        // Tous les onglets sont mesurés : on centre l'actif tout de suite —
+        // les appels précédents (montage, onLayout de la bande) tombaient
+        // avant les mesures et ne faisaient rien.
+        centerTab(tab, false);
+      }
+    },
+    [centerTab, tab],
+  );
 
   // Indicateur unique glissant d'un onglet à l'autre : scrollX du pager (en
   // pixels) → position entre les centres mesurés. `clamp` évite le dépassement
