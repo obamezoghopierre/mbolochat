@@ -724,8 +724,11 @@ function FeedSurfaceView({
       {feed.items.length === 0 ? (
         // Centré entre la barre du haut et la barre d'onglets flottante :
         // sans ces marges, le bas (suggestions) passe sous la navigation.
-        <View
-          style={[
+        // ScrollView : quand le message vide + la carte suggestions dépassent
+        // la hauteur, le contenu défile au lieu d'être rogné en haut/bas.
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={[
             styles.emptyFill,
             { paddingTop: topInset + FLOW_TOP_BAR, paddingBottom: barInset },
           ]}>
@@ -736,7 +739,7 @@ function FeedSurfaceView({
               <SuggestedAccountsCard token={token} />
             </View>
           ) : null}
-        </View>
+        </ScrollView>
       ) : (
         // Le fil se pose en fondu sur le squelette : le passage des blocs gris
         // aux vraies cartes ne fait pas de saut visuel.
@@ -912,7 +915,9 @@ const styles = StyleSheet.create({
   },
   emptySuggestions: { alignSelf: 'stretch', marginTop: Spacing.four },
   emptyFill: {
-    flex: 1,
+    // flexGrow (et non flex) : dans un contentContainer de ScrollView, le
+    // contenu reste centré quand il tient, et grandit/défile sinon.
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
