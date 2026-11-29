@@ -229,6 +229,10 @@ function ReelsPager({
           items={items}
           height={height}
           barInset={bottomInset}
+          // Ligne de progression juste au-dessus de la zone de gestes
+          // (inset système), comme les Reels d'Instagram ; le rail et les
+          // infos restent ancrés au-dessus de la même zone (géré par le pager).
+          progressInset={insets.bottom}
           playbackActive={playbackActive}
           refreshing={videos.refreshing}
           hasMore={videos.hasMore}

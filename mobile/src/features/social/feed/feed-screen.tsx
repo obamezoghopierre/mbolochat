@@ -759,9 +759,10 @@ function FeedSurfaceView({
           homeActions={pagerActions}
           onOpenComments={onOpenComments}
           height={height}
-          // Barre du bas masquée en Reels : les infos et le rail descendent
-          // au-dessus de la seule zone système, et la ligne de progression s'y
-          // plaque.
+          // Barre du bas masquée en Reels : la ligne de progression se plaque
+          // juste au-dessus de la zone de gestes, comme les Reels
+          // d'Instagram ; les infos et le rail restent au-dessus de la même
+          // zone.
           barInset={insets.bottom + Spacing.four}
           progressInset={insets.bottom}
           topInset={topInset}

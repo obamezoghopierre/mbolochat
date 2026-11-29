@@ -183,9 +183,10 @@ export function FeedPager({
    */
   barInset: number;
   /**
-   * Distance au bord bas où se pose la ligne de progression des vidéos : juste
-   * au-dessus de la barre d'onglets quand il y en a une, au ras de la zone
-   * système sinon. Le bloc infos et le rail s'ancrent juste au-dessus.
+   * Distance au bord bas de l'écran où se pose la ligne de progression des
+   * vidéos : `0` la colle au bord (Reels, comme Instagram), la hauteur de la
+   * barre d'onglets la loge dans sa bande vide (fil immersif). Le bloc infos
+   * et le rail s'ancrent juste au-dessus, jamais dans la zone système.
    * Par défaut, `barInset`.
    */
   progressInset?: number;
@@ -752,9 +753,12 @@ export function FeedPager({
               : () => void actions.follow(item),
           };
           // Le bloc infos et le rail partagent la même ancre basse : juste
-          // au-dessus de la ligne de progression, elle-même plaquée sur la
-          // barre d'onglets. Rien ne passe donc jamais dessous la barre.
-          const paddingBottom = progressBottom + Spacing.three;
+          // au-dessus de la ligne de progression. La ligne peut être collée
+          // au bord bas (`progressInset` < inset système) : les overlays ne
+          // descendent jamais dans la zone geste, elle reste au-dessus de
+          // l'inset système quoi qu'il arrive.
+          const paddingBottom =
+            Math.max(progressBottom, insets.bottom) + Spacing.three;
 
           return (
             <>
