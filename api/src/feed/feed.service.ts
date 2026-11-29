@@ -57,6 +57,30 @@ export const FEED_SESSION_SIZE = 200;
 export const FEED_EXPLORATION_SIZE = 30;
 /** Durée de vie d'une session : au-delà, le fil est reconstruit. */
 export const FEED_SESSION_TTL_MS = 30 * 60 * 1000;
+/**
+ * Génération de candidats, façon Instagram : avant le classement, le pool est
+ * borné aux publications récentes ou déjà performantes. `hot_score` décroît
+ * avec l'âge — une publication ancienne à faible score ne peut de toute
+ * façon pas entrer dans une session de `FEED_SESSION_SIZE` lignes ;
+ * l'exclure évite de trier tout le catalogue à chaque construction.
+ */
+export const FEED_CANDIDATE_WINDOW_DAYS = 60;
+/** Plancher de `hot_score` pour qu'une publication hors fenêtre reste candidate. */
+export const FEED_CANDIDATE_HOT_FLOOR = 50_000;
+/** Nombre de publications récentes renvoyées par `GET /feed/fresh`. */
+const FEED_FRESH_LIMIT = 50;
+/**
+ * Plancher de `hot_score` derrière la raison « populaire » de
+ * « Pourquoi je vois cette publication ? ». À ~1 M, une publication doit
+ * déjà porter un engagement réel (des dizaines de réactions sur la journée)
+ * pour être présentée comme populaire, pas juste récente.
+ */
+export const FEED_WHY_POPULAR_SCORE = 1_000_000;
+/**
+ * Raisons de classement exposées au client, façon « Why you're seeing this
+ * post » d'Instagram : la feuille traduit chaque code en phrase.
+ */
+export type FeedWhyReason = 'following' | 'reacted' | 'commented' | 'popular';
 /** Fenêtre pendant laquelle une publication déjà vue ne revient pas. */
 const SEEN_WINDOW_HOURS = 24;
 /**
@@ -84,6 +108,12 @@ export interface FeedItem extends PublicationView {
    * réagi (le client affiche alors seulement le nombre de J'aime).
    */
   likedBy?: AuthorCard | null;
+  /**
+   * Signaux qui ont placé la publication dans le fil classé, pour
+   * « Pourquoi je vois cette publication ? ». Présent sur les onglets à
+   * session (Pour toi, Local, Reels), absent du fil chronologique.
+   */
+  why?: FeedWhyReason[];
 }
 
 export interface FeedPage {
@@ -168,6 +198,9 @@ type PublicationRow = {
   viewCount: number;
   reaction: 'like' | 'love' | 'fire' | 'clap' | null;
   followingAuthor: unknown;
+  reactedToAuthor: unknown;
+  commentedOnAuthor: unknown;
+  hotScore: number;
   saved: string | null;
   reposted: string | null;
   repostedAt?: Date | null;
@@ -402,6 +435,79 @@ export class FeedService {
       followerCount: Number(row.follower_count ?? 0),
       mutualCount: Number(row.mutual_count ?? 0),
     }));
+  }
+
+  /**
+   * Publications récentes éligibles au fil, pour la pastille « Nouvelles
+   * publications » : le client sonde cet endpoint toutes les 60 s par onglet
+   * visible. Seuls l'identifiant et l'auteur sont renvoyés — la pastille
+   * n'affiche que des avatars, et reconstruire une session de fil complète
+   * (classement + hydratation) pour ce seul besoin coûterait une requête
+   * lourde par minute et par utilisateur.
+   */
+  async listFresh(
+    viewerId: string,
+    tab: FeedTab,
+    since: Date,
+    format?: FeedFormat,
+  ): Promise<{
+    count: number;
+    posts: Array<{ id: string; author: AuthorCard }>;
+  }> {
+    const conditions = [...this.baseConditions(viewerId)];
+    conditions.push(
+      sql`${publications.createdAt} > ${since.toISOString()}::timestamptz`,
+    );
+    if (tab === 'local') {
+      const [viewer] = await this.db
+        .select({ city: users.city })
+        .from(users)
+        .where(eq(users.id, viewerId));
+      if (!viewer?.city) {
+        return { count: 0, posts: [] };
+      }
+      conditions.push(eq(users.city, viewer.city));
+    } else if (tab === 'following') {
+      // Comme le fil Abonnements : les republications d'anciens posts ne sont
+      // pas des nouveautés (leur `created_at` est celui de l'original).
+      conditions.push(this.followsAuthor(viewerId));
+    }
+    if (format) {
+      conditions.push(...this.formatConditions(format));
+    }
+    const { rows } = await this.db.execute<{
+      id: string;
+      author_id: string;
+      username: string;
+      display_name: string;
+      avatar_url: string | null;
+      verified: boolean;
+      total: string;
+    }>(sql`
+      select publications.id,
+             users.id as author_id,
+             users.username,
+             users.display_name,
+             users.avatar_url,
+             users.verified,
+             count(*) over() as total
+      from publications
+      inner join users on users.id = publications.author_id
+      where ${sql.join(conditions, sql` and `)}
+      order by publications.created_at desc, publications.id desc
+      limit ${FEED_FRESH_LIMIT}
+    `);
+    const posts = rows.map((row) => ({
+      id: row.id,
+      author: {
+        id: row.author_id,
+        username: row.username,
+        displayName: row.display_name,
+        avatarUrl: row.avatar_url,
+        verified: row.verified,
+      } satisfies AuthorCard,
+    }));
+    return { count: rows.length > 0 ? Number(rows[0]!.total) : 0, posts };
   }
 
   /**
@@ -853,6 +959,10 @@ export class FeedService {
     if (format) {
       conditions.push(...this.formatConditions(format));
     }
+    // Candidate generation : récentes ou déjà performantes uniquement.
+    conditions.push(
+      sql`(${publications.createdAt} > now() - ${FEED_CANDIDATE_WINDOW_DAYS} * interval '1 day' or ${publications.hotScore} >= ${FEED_CANDIDATE_HOT_FLOOR})`,
+    );
 
     // Graine stable par construction : deux sessions ne mélangent pas les mêmes
     // contenus, mais une session donnée reste reproductible.
@@ -976,7 +1086,7 @@ export class FeedService {
     const ordered = ids
       .map((id) => byId.get(id))
       .filter((row): row is PublicationRow => row !== undefined);
-    return this.toItems(ordered, viewerId);
+    return this.toItems(ordered, viewerId, { why: true });
   }
 
   /** Colonnes communes aux deux chemins. */
@@ -1019,6 +1129,9 @@ export class FeedService {
       viewCount: publications.viewCount,
       reaction: publicationReactions.kind,
       followingAuthor: this.followsAuthor(viewerId),
+      reactedToAuthor: this.reactedToAuthor(viewerId),
+      commentedOnAuthor: this.commentedOnAuthor(viewerId),
+      hotScore: publications.hotScore,
       saved: publicationSaves.userId,
       reposted: publicationReposts.userId,
       quotedId: publications.quotedPublicationId,
@@ -1105,6 +1218,30 @@ export class FeedService {
     )`;
   }
 
+  /** Le visiteur a réagi à une publication de cet auteur sur 30 jours. */
+  private reactedToAuthor(viewerId: string) {
+    return sql`exists (
+      select 1
+      from publication_reactions r
+      inner join publications pr on pr.id = r.publication_id
+      where r.user_id = ${viewerId}
+        and pr.author_id = ${publications.authorId}
+        and pr.created_at > now() - interval '30 days'
+    )`;
+  }
+
+  /** Le visiteur a commenté une publication de cet auteur sur 30 jours. */
+  private commentedOnAuthor(viewerId: string) {
+    return sql`exists (
+      select 1
+      from comments c
+      inner join publications pc on pc.id = c.publication_id
+      where c.author_id = ${viewerId}
+        and pc.author_id = ${publications.authorId}
+        and c.created_at > now() - interval '30 days'
+    )`;
+  }
+
   /**
    * Score de classement effectif : portée matérialisée × affinité.
    *
@@ -1117,22 +1254,8 @@ export class FeedService {
     const affinity = sql`(
       1
       + case when ${this.followsAuthor(viewerId)} then 0.6 else 0 end
-      + case when exists (
-          select 1
-          from publication_reactions r
-          inner join publications pr on pr.id = r.publication_id
-          where r.user_id = ${viewerId}
-            and pr.author_id = ${publications.authorId}
-            and pr.created_at > now() - interval '30 days'
-        ) then 0.25 else 0 end
-      + case when exists (
-          select 1
-          from comments c
-          inner join publications pc on pc.id = c.publication_id
-          where c.author_id = ${viewerId}
-            and pc.author_id = ${publications.authorId}
-            and c.created_at > now() - interval '30 days'
-        ) then 0.15 else 0 end
+      + case when ${this.reactedToAuthor(viewerId)} then 0.25 else 0 end
+      + case when ${this.commentedOnAuthor(viewerId)} then 0.15 else 0 end
     )`;
     return sql`${publications.hotScore} * ${affinity}`;
   }
@@ -1141,6 +1264,7 @@ export class FeedService {
   private async toItems(
     rows: PublicationRow[],
     viewerId: string,
+    options: { why?: boolean } = {},
   ): Promise<FeedItem[]> {
     if (rows.length === 0) {
       return [];
@@ -1237,6 +1361,20 @@ export class FeedService {
             }
           : null,
       likedBy: likers.get(row.id) ?? null,
+      // Raisons du classement, façon « Why you're seeing this post » :
+      // signaux d'affinité d'abord, « populaire » en appoint.
+      ...(options.why
+        ? {
+            why: [
+              ...(row.followingAuthor ? (['following'] as const) : []),
+              ...(row.reactedToAuthor ? (['reacted'] as const) : []),
+              ...(row.commentedOnAuthor ? (['commented'] as const) : []),
+              ...(row.hotScore >= FEED_WHY_POPULAR_SCORE
+                ? (['popular'] as const)
+                : []),
+            ] as FeedWhyReason[],
+          }
+        : {}),
     }));
   }
 }

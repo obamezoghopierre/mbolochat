@@ -1,6 +1,7 @@
 import BottomSheet, {
   BottomSheetBackdrop,
   type BottomSheetBackdropProps,
+  type BottomSheetBackgroundProps,
   BottomSheetFlatList,
   useScrollEventsHandlersDefault,
   type ScrollEventsHandlersHookType,
@@ -28,8 +29,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { Avatar } from '@/components/avatar';
+import { Glass } from '@/components/glass';
 import { ThemedText } from '@/components/themed-text';
-import { Radii, Spacing } from '@/constants/theme';
+import { Motion, Radii, Scrim, Spacing } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 import { CommentRow } from '@/features/social/publication/comment-row';
 import { useCommentLiveEvents } from '@/features/social/publication/use-comment-live';
@@ -63,8 +65,13 @@ import type {
 /** Hauteur de la feuille : le post réduit reste lisible au-dessus. */
 export const COMMENTS_SHEET_SNAP_RATIO = 0.75;
 
-/** Marge minimale sous le composeur quand la barre système ne remonte pas `insets.bottom`. */
-const COMPOSER_SYSTEM_BAR_FALLBACK = 48;
+/**
+ * Marge minimale sous le composeur quand la barre système ne remonte pas
+ * `insets.bottom` (certains appareils à trois boutons rapportent 0). Même
+ * plancher que `useBottomInset`, pour que le composeur ne diffère pas d'un
+ * doigt entre les écrans.
+ */
+const COMPOSER_SYSTEM_BAR_FALLBACK = Spacing.threeHalf;
 
 const EMOJIS = ['👍', '❤️', '😂', '🎉', '🙏', '🔥', '😮', '👏'];
 /** Réactions rapides au-dessus de la saisie, comme Instagram : un tap les insère. */
@@ -111,6 +118,10 @@ export function CommentsSheet({
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const [current, setCurrent] = useState<FeedPost>(post);
+  // Hauteur réelle du composeur (varie avec le panneau d'expressions, le
+  // mode réponse) : la pastille se pose juste au-dessus, jamais à une valeur
+  // fixe qui suppose une hauteur constante.
+  const [composerHeight, setComposerHeight] = useState(0);
   const [comments, setComments] = useState<PublicationComment[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -203,7 +214,8 @@ export function CommentsSheet({
     };
   }, []);
 
-  // Tap sur le feed réduit derrière la feuille : elle se ferme.
+  // Tap sur le feed réduit derrière la feuille : elle se ferme. Le voile
+  // reprend le `Scrim` des autres feuilles pour une ouverture uniforme.
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop
@@ -211,10 +223,41 @@ export function CommentsSheet({
         disappearsOnIndex={-1}
         appearsOnIndex={0}
         pressBehavior="close"
-        opacity={0.3}
+        opacity={1}
+        style={{ backgroundColor: Scrim }}
       />
     ),
     [],
+  );
+
+  // Même surface « verre » que `components/bottom-sheet` : la feuille des
+  // commentaires ne doit pas se distinguer des autres feuilles de l'app.
+  const renderBackground = useCallback(
+    (props: BottomSheetBackgroundProps) => (
+      <Glass
+        {...props}
+        variant="regular"
+        fallbackColor={theme.background}
+        style={[
+          props.style,
+          {
+            borderTopLeftRadius: Radii.sheet,
+            borderTopRightRadius: Radii.sheet,
+          },
+        ]}
+      />
+    ),
+    [theme.background],
+  );
+
+  // Poignée identique à celle des autres feuilles : barre de 40×4.
+  const renderHandle = useCallback(
+    () => (
+      <View style={styles.sheetHandleZone}>
+        <View style={[styles.sheetHandle, { backgroundColor: theme.border }]} />
+      </View>
+    ),
+    [theme.border],
   );
 
   const load = useCallback(async () => {
@@ -938,12 +981,9 @@ export function CommentsSheet({
       enableDynamicSizing={false}
       onClose={onClose}
       backdropComponent={renderBackdrop}
-      backgroundStyle={{
-        backgroundColor: theme.backgroundElement,
-        borderTopLeftRadius: Radii.sheet,
-        borderTopRightRadius: Radii.sheet,
-      }}
-      handleIndicatorStyle={{ backgroundColor: theme.textSecondary }}
+      backgroundComponent={renderBackground}
+      handleComponent={renderHandle}
+      animationConfigs={Motion.spring}
       containerStyle={{ transform: [{ translateY: -keyboardHeight }] }}
       keyboardBehavior="interactive"
       keyboardBlurBehavior="restore"
@@ -1126,7 +1166,10 @@ export function CommentsSheet({
         <Pressable
           onPress={scrollToNewest}
           accessibilityRole="button"
-          style={[styles.newPill, { backgroundColor: theme.accent }]}
+          style={[
+            styles.newPill,
+            { backgroundColor: theme.accent, bottom: composerHeight + Spacing.two },
+          ]}
           hitSlop={6}>
           <ThemedText type="caption" style={{ color: theme.onAccent, fontWeight: '700' }}>
             {fr.social.newComments(newCount)}
@@ -1175,6 +1218,7 @@ export function CommentsSheet({
       {current.commentsDisabled && !isPublicationAuthor ? (
         /* L'auteur a coupé les commentaires : pas de barre de saisie. */
         <View
+          onLayout={(event) => setComposerHeight(event.nativeEvent.layout.height)}
           style={[
             styles.composerShell,
             styles.commentsOff,
@@ -1190,6 +1234,7 @@ export function CommentsSheet({
         </View>
       ) : (
       <View
+        onLayout={(event) => setComposerHeight(event.nativeEvent.layout.height)}
         style={[
           styles.composerShell,
           {
@@ -1431,6 +1476,17 @@ function AttachmentPreview({
 }
 
 const styles = StyleSheet.create({
+  // Poignée identique à `components/bottom-sheet` : barre centrée 40×4.
+  sheetHandleZone: {
+    alignItems: 'center',
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.threeHalf,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: Radii.full,
+  },
   exprTabs: {
     flexDirection: 'row',
     gap: Spacing.two,
@@ -1477,7 +1533,6 @@ const styles = StyleSheet.create({
   newPill: {
     position: 'absolute',
     alignSelf: 'center',
-    bottom: 76,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     borderRadius: Radii.full,

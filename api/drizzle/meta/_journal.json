@@ -428,6 +428,34 @@
       "when": 1795591640690,
       "tag": "0060_feed_comment_consistency",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1795591700690,
+      "tag": "0061_publication_topics",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1795591760690,
+      "tag": "0062_backfill_publication_hashtags",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1795591820690,
+      "tag": "0063_user_interests",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1795909639445,
+      "tag": "0064_marvelous_adam_warlock",
+      "breakpoints": true
     }
   ]
 }

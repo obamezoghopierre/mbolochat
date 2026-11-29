@@ -1,12 +1,12 @@
 import { AtSign, Check, Link2, Lock, Mail, MessageCircle as WhatsAppIcon, MessageSquare, QrCode, Send, UserPlus, X as XIcon } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { FontWeight, Radii, ShareSheetMetrics, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { conversationTitle } from '@/lib/format';
@@ -30,8 +30,12 @@ const SOCIAL_NETWORKS: { key: SocialNetwork; label: string; icon: typeof Link2 }
   { key: 'email', label: 'E-mail', icon: Mail },
 ];
 
-/** Discussions proposées dans la feuille de partage, les plus récentes d'abord. */
-const MAX_TARGETS = 12;
+/**
+ * Discussions affichées sans recherche, les plus récentes d'abord. Au-delà,
+ * la recherche filtre sur toutes les conversations chargées plutôt que de
+ * couper silencieusement la liste.
+ */
+const VISIBLE_TARGETS = 12;
 
 /** Action complémentaire de la rangée (modération : signalements, etc.). */
 export interface ShareSheetAction {
@@ -52,20 +56,16 @@ export function ShareTargetsRow({
   token,
   currentUserId,
   onPick,
-  onCopyLink,
   onShare,
   onShareTo,
   onShowQr,
   extraActions,
-  moreActions,
   onSendMany,
   onSocial,
 }: {
   token: string;
   currentUserId: string | null;
   onPick: (conversation: ConversationSummary) => void;
-  /** « Copier le lien » : affiché en fin de rangée quand fourni. */
-  onCopyLink?: () => void;
   /** « Partager… » (feuille système) : affiché en fin de rangée. */
   onShare?: () => void;
   /** « Partager à » : ouvre le sélecteur d'amis pour un envoi en MP. */
@@ -74,11 +74,6 @@ export function ShareTargetsRow({
   onShowQr?: () => void;
   /** Actions ajoutées en fin de rangée de partage (Republier, Citer). */
   extraActions?: ShareSheetAction[];
-  /**
-   * Options de la publication (pas intéressé, masquer, modifier, supprimer,
-   * signaler), en liste sous les partages — séparées comme sur Instagram.
-   */
-  moreActions?: ShareSheetAction[];
   /**
    * Envoi groupé, comme Instagram : plusieurs discussions cochées et un
    * message facultatif. Seules les discussions non chiffrées y participent ;
@@ -90,6 +85,11 @@ export function ShareTargetsRow({
 }) {
   const theme = useTheme();
   const [conversations, setConversations] = useState<ConversationSummary[] | null>(null);
+  // `null` : chargement en cours. Une liste vide après erreur est distinguée
+  // de « aucune conversation » pour proposer de réessayer plutôt que de
+  // laisser croire qu'il n'y a personne à qui envoyer.
+  const [loadError, setLoadError] = useState(false);
+  const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
@@ -124,39 +124,94 @@ export function ShareTargetsRow({
     }
   };
 
-  useEffect(() => {
+  const loadConversations = useCallback(() => {
     let active = true;
     api
       .listConversations(token)
       .then((list) => {
-        if (active) setConversations(list.slice(0, MAX_TARGETS));
+        if (!active) return;
+        // L'état est mis à jour dans le callback asynchrone, jamais
+        // synchroniquement depuis l'effet qui déclenche le chargement.
+        setLoadError(false);
+        setConversations(list);
       })
       .catch(() => {
-        if (active) setConversations([]);
+        if (!active) return;
+        setConversations([]);
+        setLoadError(true);
       });
     return () => {
       active = false;
     };
   }, [token]);
 
+  useEffect(() => loadConversations(), [loadConversations]);
+
+  const filtered = useMemo(() => {
+    if (!conversations) {
+      return null;
+    }
+    const trimmed = query.trim().toLowerCase();
+    const matching = trimmed
+      ? conversations.filter((conversation) =>
+          conversationTitle(conversation, currentUserId ?? '')
+            .toLowerCase()
+            .includes(trimmed),
+        )
+      : conversations;
+    // Au-delà de la limite d'affichage, la recherche reste le seul moyen
+    // d'atteindre les conversations plus anciennes : elle filtre la liste
+    // complète chargée, jamais seulement les 12 déjà visibles.
+    return trimmed ? matching : matching.slice(0, VISIBLE_TARGETS);
+  }, [conversations, currentUserId, query]);
+
   const hasActions =
-    !!onCopyLink ||
     !!onShare ||
     !!onShareTo ||
     !!onShowQr ||
-    !!extraActions?.length ||
-    !!moreActions?.length;
-  if ((!conversations || conversations.length === 0) && !hasActions) {
+    !!extraActions?.length;
+  // `conversations === null` : chargement en cours, on ne masque rien encore
+  // pour ne pas disparaître puis réapparaître. Une fois chargé, un vrai vide
+  // (ni conversation ni erreur) peut masquer la rangée sans autre action.
+  if (conversations && conversations.length === 0 && !loadError && !hasActions) {
     return null;
   }
 
   return (
     <View style={styles.wrap}>
-      {conversations && conversations.length > 0 ? (
-        <>
+      {loadError ? (
+        <View style={styles.loadError}>
           <ThemedText type="caption" themeColor="textSecondary">
-            {fr.social.sendToLabel}
+            {fr.social.shareConversationsLoadError}
           </ThemedText>
+          <Pressable
+            onPress={loadConversations}
+            accessibilityRole="button"
+            hitSlop={Spacing.two}>
+            <ThemedText
+              type="caption"
+              style={{ color: theme.accent, fontWeight: FontWeight.semibold }}>
+              {fr.common.retry}
+            </ThemedText>
+          </Pressable>
+        </View>
+      ) : conversations && conversations.length > 0 ? (
+        <>
+          <View style={styles.sendToHeader}>
+            <ThemedText type="caption" themeColor="textSecondary">
+              {fr.social.sendToLabel}
+            </ThemedText>
+            {conversations.length > VISIBLE_TARGETS ? (
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder={fr.social.shareFilterPlaceholder}
+                placeholderTextColor={theme.textSecondary}
+                style={[styles.filterInput, { color: theme.text, backgroundColor: theme.backgroundSelected }]}
+                accessibilityLabel={fr.social.shareFilterPlaceholder}
+              />
+            ) : null}
+          </View>
           {/* Rangée scrollable horizontalement, comme les destinataires IG :
               les discussions dépassent la largeur au lieu d'être tronquées. */}
           <ScrollView
@@ -164,16 +219,22 @@ export function ShareTargetsRow({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.row}
             keyboardShouldPersistTaps="handled">
-            {conversations.map((conversation) => (
-              <ShareTarget
-                key={conversation.id}
-                conversation={conversation}
-                currentUserId={currentUserId}
-                selected={selected.includes(conversation.id)}
-                encrypted={Boolean(conversation.e2eeSince)}
-                onPress={() => toggle(conversation)}
-              />
-            ))}
+            {(filtered ?? []).length === 0 ? (
+              <ThemedText type="caption" themeColor="textSecondary" style={styles.noMatch}>
+                {fr.social.shareFilterEmpty}
+              </ThemedText>
+            ) : (
+              (filtered ?? []).map((conversation) => (
+                <ShareTarget
+                  key={conversation.id}
+                  conversation={conversation}
+                  currentUserId={currentUserId}
+                  selected={selected.includes(conversation.id)}
+                  encrypted={Boolean(conversation.e2eeSince)}
+                  onPress={() => toggle(conversation)}
+                />
+              ))
+            )}
           </ScrollView>
           {selected.length > 0 ? (
             <View style={styles.sendRow}>
@@ -220,13 +281,6 @@ export function ShareTargetsRow({
               danger={action.danger}
             />
           ))}
-          {onCopyLink ? (
-            <ShareActionTarget
-              icon={Link2}
-              label={fr.social.copyLink}
-              onPress={onCopyLink}
-            />
-          ) : null}
           {onSocial
             ? SOCIAL_NETWORKS.map((network) => (
                 <ShareActionTarget
@@ -255,27 +309,6 @@ export function ShareTargetsRow({
             />
           ) : null}
         </ScrollView>
-      ) : null}
-      {moreActions && moreActions.length > 0 ? (
-        <View style={[styles.more, { borderTopColor: theme.border }]}>
-          {moreActions.map((action) => {
-            const tint = action.danger ? theme.danger : theme.text;
-            return (
-              <Pressable
-                key={action.key}
-                onPress={action.onPress}
-                accessibilityRole="button"
-                accessibilityLabel={action.label}
-                style={({ pressed }) => [
-                  styles.moreRow,
-                  pressed && { backgroundColor: theme.backgroundSelected },
-                ]}>
-                <Icon icon={action.icon} size={20} color={tint} />
-                <ThemedText style={{ color: tint }}>{action.label}</ThemedText>
-              </Pressable>
-            );
-          })}
-        </View>
       ) : null}
     </View>
   );
@@ -413,6 +446,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  sendToHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  filterInput: {
+    ...Type.caption,
+    flex: 1,
+    maxWidth: ShareSheetMetrics.filterWidth,
+    borderRadius: Radii.full,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.half,
+  },
+  noMatch: {
+    paddingVertical: Spacing.three,
+  },
+  loadError: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: Spacing.one,
+  },
   sendRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -431,18 +487,5 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
     minWidth: 96,
     alignItems: 'center',
-  },
-  more: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    marginTop: Spacing.two,
-    marginHorizontal: -Spacing.three,
-    paddingTop: Spacing.one,
-  },
-  moreRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    minHeight: 48,
-    paddingHorizontal: Spacing.three,
   },
 });

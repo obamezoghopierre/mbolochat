@@ -633,8 +633,9 @@ export const fr = {
     photosEmptyHint: 'Les photos partagées dans vos discussions apparaîtront ici.',
   },
   tabs: {
-    feed: 'Fil',
+    feed: 'Accueil',
     discover: 'Découvrir',
+    reels: 'Reels',
     create: 'Créer',
     notifications: 'Activité',
     chats: 'Messages',
@@ -643,10 +644,10 @@ export const fr = {
   },
   social: {
     feedTabs: {
-      forYou: 'Pour toi',
+      forYou: 'Quoi de neuf',
       following: 'Abonnements',
       local: 'Local',
-      reels: 'Reels',
+      discover: 'Découvrir',
     },
     feedLoading: 'Chargement du fil…',
     discoverPlaceholder: 'Rechercher un compte, un contenu, un hashtag',
@@ -667,6 +668,7 @@ export const fr = {
     searchRecent: 'Recherches récentes',
     searchSuggestions: 'Suggestions',
     searchClearAll: 'Effacer tout',
+    searchLoading: 'Chargement des résultats…',
     searchRemove: (query: string) => `Retirer « ${query} » de l'historique`,
     searchNoHistory: 'Aucune recherche récente.',
     /** État du bouton « Suivre » dans les résultats de comptes. */
@@ -808,6 +810,15 @@ export const fr = {
     suggestedFollowing: 'Abonné',
     postOptionsTitle: (name: string) => `Publication de ${name}`,
     aboutAccount: 'À propos de ce compte',
+    /** Option « ⋯ » du fil, comme Instagram : explique le classement. */
+    whySeeingThis: 'Pourquoi je vois cette publication ?',
+    /** Raisons précises renvoyées par l'API, façon Instagram. */
+    whyReasonFollowing: 'Tu suis cet auteur',
+    whyReasonReacted: 'Tu as réagi à une publication de cet auteur',
+    whyReasonCommented: 'Tu as commenté une publication de cet auteur',
+    whyReasonPopular: 'Cette publication est populaire',
+    whySeeingThisBody:
+      'Le fil te propose des publications selon tes abonnements, tes réactions et commentaires récents, et la popularité des contenus.',
     aboutIntro: 'Pour t’aider à savoir à qui tu as affaire, voici quelques informations sur ce compte.',
     aboutJoined: 'Date d’inscription',
     aboutPlace: 'Lieu',
@@ -867,6 +878,9 @@ export const fr = {
     shareToHint: 'Choisis un ami à qui envoyer cette publication.',
     shareSending: 'Envoi en cours…',
     shareSearchPlaceholder: 'Rechercher un ami',
+    shareFilterPlaceholder: 'Rechercher…',
+    shareFilterEmpty: 'Aucune discussion ne correspond.',
+    shareConversationsLoadError: 'Impossible de charger les discussions.',
     qrCodeLabel: 'QR code',
     qrCodeHint: 'Fais scanner ce code pour ouvrir la publication.',
     deletePublication: 'Supprimer',

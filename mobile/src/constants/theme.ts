@@ -28,6 +28,8 @@ export const Colors = {
     buttonGlass: 'rgba(255,255,255,0.38)',
     buttonGlassBorder: 'rgba(11,15,20,0.14)',
     buttonGlassHighlight: 'rgba(255,255,255,0.90)',
+    /** Balayage lumineux des squelettes de chargement (sur `backgroundSelected`). */
+    skeletonShimmer: 'rgba(255,255,255,0.6)',
   },
   dark: {
     text: '#F2F5F8',
@@ -45,6 +47,8 @@ export const Colors = {
     buttonGlass: 'rgba(255,255,255,0.10)',
     buttonGlassBorder: 'rgba(255,255,255,0.20)',
     buttonGlassHighlight: 'rgba(255,255,255,0.26)',
+    /** Balayage lumineux des squelettes de chargement (sur `backgroundSelected`). */
+    skeletonShimmer: 'rgba(255,255,255,0.08)',
   },
 } as const;
 
@@ -130,6 +134,11 @@ export const Type = {
   pageNavLabel: { fontSize: 32, lineHeight: 36, fontWeight: '600' },
 } satisfies Record<string, TextStyle>;
 
+/** Graisses de texte : semi-gras pour les libellés d'action et les titres courts. */
+export const FontWeight = {
+  semibold: '600',
+} as const;
+
 /** Durées courtes : jamais d'animation linéaire. */
 export const Motion = {
   fast: 150,
@@ -200,6 +209,10 @@ export const FeedSurface = {
   /** Fond des notifications temporaires posées sur le feed. */
   noticeInfo: 'rgba(20,22,26,0.92)',
   noticeError: 'rgba(180,28,40,0.94)',
+  /** Blocs du squelette de chargement du fil (surface sombre, thème indépendant). */
+  skeleton: '#161B24',
+  /** Balayage lumineux du squelette du fil et des Reels. */
+  skeletonShimmer: 'rgba(255,255,255,0.12)',
   /** Piste du tirer-pour-actualiser sur le média sombre. */
   refreshTrack: 'rgba(0,0,0,0.6)',
   /** Badge de compte vérifié, lisible sur le média sombre. */
@@ -261,6 +274,12 @@ export const DiscoverMetrics = {
   renderBatch: 4,
   /** « Charger plus » quand il reste moins de N écrans de contenu. */
   endReachScreens: 1.5,
+} as const;
+
+/** Mesures de la feuille de partage (rangée « Envoyer à »). */
+export const ShareSheetMetrics = {
+  /** Largeur maximale du champ de filtrage des discussions. */
+  filterWidth: 160,
 } as const;
 
 /**
@@ -354,39 +373,24 @@ export const MediaSurface = {
 } as const;
 
 /**
- * Squelettes de chargement : blocs neutres traversés par une bande claire,
- * comme les écrans en attente de Facebook et Instagram.
+ * Mesures des squelettes de liste (activité).
  *
- * La teinte du bloc vient toujours de la surface qui le porte (`tones.badge`
- * sur les cartes du fil, `theme.backgroundSelected` sur les écrans) : seule la
- * bande du balayage a besoin d'une valeur par thème.
+ * Les squelettes du fil, des Reels et de la grille Découvrir ont les leurs
+ * dans leurs fichiers respectifs, aux mesures réelles du contenu qu'ils
+ * remplacent (`FeedMetrics`, `DiscoverMetrics`) ; `SkeletonBox` porte le
+ * balayage et prend ses teintes dans le thème.
  */
-export const SkeletonSurface = {
-  band: { light: 'rgba(255,255,255,0.70)', dark: 'rgba(255,255,255,0.10)' },
-  /** Durée d'un balayage complet, en millisecondes. */
-  sweepMs: 1200,
-  /** Décalage entre deux blocs voisins : le balayage part en cascade. */
-  staggerMs: 70,
-} as const;
-
-/** Mesures des squelettes : carte du fil, page plein écran, ligne de liste. */
 export const SkeletonMetrics = {
-  /** En-tête de carte : avatar rond, à la taille de celui d'une publication. */
-  feedAvatar: 36,
+  /** Avatar d'une ligne d'activité, à la taille de celui de la vraie ligne. */
+  rowAvatar: 40,
   /** Hauteur des lignes de texte fantômes. */
   lineHeight: 10,
-  /** Largeurs relatives des deux lignes d'identité (nom, méta). */
+  /** Largeurs relatives des deux lignes d'une ligne (action, horodatage). */
   identityLineWidths: [0.45, 0.25] as const,
-  /** Média d'une carte : hauteur = largeur × ratio (4:5, comme Instagram). */
-  feedMediaRatio: 1.25,
-  /** Cartes fantômes du fil : la seconde dépasse sous le pli, comme le vrai fil. */
-  feedCards: 2,
-  /** Pastilles du pied de carte (J'aime, commentaire, partage). */
-  feedAction: 20,
-  /** Avatar d'une ligne de liste (activité). */
-  rowAvatar: 40,
   /** Lignes fantômes d'une liste en attente. */
   rows: 9,
+  /** Décalage du balayage entre deux blocs voisins : la vague descend la liste. */
+  staggerMs: 70,
 } as const;
 
 /**

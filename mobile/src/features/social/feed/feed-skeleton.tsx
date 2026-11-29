@@ -1,211 +1,280 @@
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { SkeletonBlock } from '@/components/skeleton';
+import { SkeletonBox } from '@/components/skeleton';
 import {
   FeedMetrics,
   FeedSurface,
+  Gutter,
   Radii,
-  SkeletonMetrics,
-  SkeletonSurface,
   Spacing,
 } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
-import { useTextPostTones } from './pager/feed-tokens';
-
-/** Pastilles du pied d'une carte fantôme (J'aime, commentaire, partage). */
-const FOOTER_ACTIONS = 3;
-
-/** Crans de cascade d'une carte : la suivante reprend là où celle-ci s'arrête. */
-const CARD_STEPS = FOOTER_ACTIONS + 3;
-
-/** Décalage du balayage d'un bloc sur le suivant : la vague descend la carte. */
-function stagger(step: number): number {
-  return step * SkeletonSurface.staggerMs;
-}
 
 /**
- * Fil en attente : deux cartes au format d'une publication Instagram (identité
- * de l'auteur, média 4:5, barre d'actions), posées sous la barre d'onglets.
+ * Squelettes de chargement du fil et des Reels, sur le modèle des
+ * placeholders d'Instagram et Facebook : la forme du contenu final est
+ * reproduite (en-tête, média, légende, rail d'actions) pour que l'attente
+ * paraisse courte et que rien ne saute à l'arrivée des publications.
  *
- * C'est le premier écran utile au démarrage à froid, et il occupe exactement la
- * place que prendront les vraies cartes : rien ne saute quand le réseau
- * répond. Le balayage tourne sur le thread UI, donc l'attente ne coûte aucun
- * rendu React.
+ * Le balayage est porté par `SkeletonBox` ; ici on ne fait qu'assembler les
+ * blocs aux mesures réelles (`FeedMetrics`). Accessibilité : le squelette est
+ * annoncé comme un chargement et ses blocs sont masqués aux lecteurs
+ * d'écran.
  */
-export function FeedSkeleton({ top, bottom }: { top: number; bottom: number }) {
-  const tones = useTextPostTones();
-  const { width } = useWindowDimensions();
-  const cardWidth = Math.max(0, width - Spacing.three * 2);
-  const mediaHeight = Math.round(cardWidth * SkeletonMetrics.feedMediaRatio);
-  const [nameLine, metaLine] = SkeletonMetrics.identityLineWidths;
 
+/** Teintes du squelette : surface sombre fixe du fil, indépendante du thème. */
+const skeletonColors = {
+  baseColor: FeedSurface.skeleton,
+  shimmerColor: FeedSurface.skeletonShimmer,
+} as const;
+
+/** Enveloppe accessible : annonce « Chargement… », cache les blocs internes. */
+function SkeletonFrame({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
     <View
-      style={[
-        styles.fill,
-        { backgroundColor: tones.surface, paddingTop: top, paddingBottom: bottom },
-      ]}
+      style={styles.frame}
       accessible
-      accessibilityLabel={fr.social.feedLoading}
-      pointerEvents="none">
-      {Array.from({ length: SkeletonMetrics.feedCards }, (_, card) => {
-        const offset = card * CARD_STEPS;
-        return (
-          <View key={card} style={styles.card}>
-            <View style={styles.header}>
-              <SkeletonBlock
-                width={SkeletonMetrics.feedAvatar}
-                height={SkeletonMetrics.feedAvatar}
-                radius={Radii.full}
-                color={tones.badge}
-                delay={stagger(offset)}
-              />
-              <View style={styles.identity}>
-                <SkeletonBlock
-                  width={Math.round(cardWidth * nameLine)}
-                  height={SkeletonMetrics.lineHeight}
-                  color={tones.badge}
-                  delay={stagger(offset + 1)}
-                />
-                <SkeletonBlock
-                  width={Math.round(cardWidth * metaLine)}
-                  height={SkeletonMetrics.lineHeight}
-                  color={tones.badge}
-                  delay={stagger(offset + 2)}
-                />
-              </View>
-            </View>
-
-            <SkeletonBlock
-              width={cardWidth}
-              height={mediaHeight}
-              color={tones.badge}
-              delay={stagger(offset + 3)}
-            />
-
-            <View style={styles.footer}>
-              <View style={styles.actions}>
-                {Array.from({ length: FOOTER_ACTIONS }, (_, action) => (
-                  <SkeletonBlock
-                    key={action}
-                    width={SkeletonMetrics.feedAction}
-                    height={SkeletonMetrics.feedAction}
-                    radius={Radii.full}
-                    color={tones.badge}
-                    delay={stagger(offset + 4)}
-                  />
-                ))}
-              </View>
-              <SkeletonBlock
-                width={Math.round(cardWidth * nameLine)}
-                height={SkeletonMetrics.lineHeight}
-                color={tones.badge}
-                delay={stagger(offset + 5)}
-              />
-            </View>
-          </View>
-        );
-      })}
+      accessibilityLabel={label}
+      accessibilityRole="progressbar">
+      <View
+        style={styles.frame}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants">
+        {children}
+      </View>
     </View>
   );
 }
 
 /**
- * Page plein écran en attente (Reels) : la surface du média et les repères du
- * rail, sur le fond noir du fil. Elle couvre l'écran comme la vidéo à venir.
- *
- * Les Reels restent sombres dans les deux thèmes : les teintes viennent de
- * `FeedSurface`, jamais de la carte claire du fil.
+ * Publication du fil en chargement : en-tête (avatar, nom, date, « Suivre »),
+ * média pleine largeur, légende et rail d'actions à droite.
  */
-export function ReelsSkeleton() {
-  const { width, height } = useWindowDimensions();
-  const [nameLine, metaLine] = SkeletonMetrics.identityLineWidths;
-
+export function FeedPostSkeleton({
+  label = fr.social.feedLoading,
+}: {
+  label?: string;
+}) {
   return (
-    <View
-      style={styles.reels}
-      accessible
-      accessibilityLabel={fr.social.feedLoading}
-      pointerEvents="none">
-      <SkeletonBlock width={width} height={height} radius={0} color={FeedSurface.glass} />
-
-      {/* Repères de la surcouche : identité en bas à gauche, rail à droite. */}
-      <View style={styles.reelsInfo}>
-        <SkeletonBlock
-          width={Math.round(width * nameLine)}
-          height={SkeletonMetrics.lineHeight}
-          color={FeedSurface.glass}
-          delay={stagger(1)}
+    <SkeletonFrame label={label}>
+      {/* En-tête : avatar + nom/date + pastille « Suivre ». */}
+      <View style={styles.header}>
+        <SkeletonBox
+          width={FeedMetrics.avatar}
+          height={FeedMetrics.avatar}
+          radius={Radii.full}
+          {...skeletonColors}
         />
-        <SkeletonBlock
-          width={Math.round(width * metaLine)}
-          height={SkeletonMetrics.lineHeight}
-          color={FeedSurface.glass}
-          delay={stagger(2)}
+        <View style={styles.headerText}>
+          <SkeletonBox width="38%" height={Spacing.three} radius={Radii.xs} delay={90} {...skeletonColors} />
+          <SkeletonBox width="24%" height={Spacing.two} radius={Radii.xs} delay={140} {...skeletonColors} />
+        </View>
+        <SkeletonBox
+          width={Spacing.six}
+          height={Spacing.four}
+          radius={Radii.full}
+          delay={190}
+          {...skeletonColors}
         />
       </View>
+
+      {/* Média : occupe l'espace restant, rail d'actions superposé à droite. */}
+      <View style={styles.mediaZone}>
+        <SkeletonBox
+          style={StyleSheet.absoluteFill}
+          radius={0}
+          {...skeletonColors}
+        />
+        <View style={styles.rail}>
+          {[0, 1, 2].map((index) => (
+            <SkeletonBox
+              key={index}
+              width={FeedMetrics.actionIcon}
+              height={FeedMetrics.actionIcon}
+              radius={Radii.full}
+              delay={240 + index * 60}
+              {...skeletonColors}
+            />
+          ))}
+        </View>
+      </View>
+
+      {/* Pied complet d'une publication : barre d'actions horizontale,
+          mentions J'aime, légende, aperçu des commentaires et date — la
+          structure exacte d'une carte de fil Facebook/Instagram. */}
+      <View style={styles.footer}>
+        <View style={styles.actionRow}>
+          {[0, 1, 2].map((index) => (
+            <SkeletonBox
+              key={index}
+              width={FeedMetrics.actionIcon}
+              height={FeedMetrics.actionIcon}
+              radius={Radii.sm}
+              delay={280 + index * 50}
+              {...skeletonColors}
+            />
+          ))}
+          <View style={styles.actionSpacer} />
+          <SkeletonBox
+            width={FeedMetrics.actionIcon}
+            height={FeedMetrics.actionIcon}
+            radius={Radii.sm}
+            delay={430}
+            {...skeletonColors}
+          />
+        </View>
+        <SkeletonBox width="30%" height={Spacing.three} radius={Radii.xs} delay={460} {...skeletonColors} />
+        <SkeletonBox width="92%" height={Spacing.three} radius={Radii.xs} delay={500} {...skeletonColors} />
+        <SkeletonBox width="58%" height={Spacing.three} radius={Radii.xs} delay={540} {...skeletonColors} />
+        <SkeletonBox width="44%" height={Spacing.two} radius={Radii.xs} delay={580} {...skeletonColors} />
+        <SkeletonBox width="22%" height={Spacing.two} radius={Radii.xs} delay={620} {...skeletonColors} />
+      </View>
+    </SkeletonFrame>
+  );
+}
+
+/**
+ * Vidéo du fil Reels en chargement : plein écran, rail d'actions à droite,
+ * bloc auteur + légende en bas à gauche, fine barre de progression.
+ */
+export function ReelsPostSkeleton({
+  label = fr.social.feedLoading,
+}: {
+  label?: string;
+}) {
+  return (
+    <SkeletonFrame label={label}>
+      <SkeletonBox
+        style={StyleSheet.absoluteFill}
+        radius={0}
+        {...skeletonColors}
+      />
+
+      {/* Rail d'actions : comme sur une vidéo réelle. */}
       <View style={styles.reelsRail}>
-        {Array.from({ length: FOOTER_ACTIONS + 1 }, (_, action) => (
-          <SkeletonBlock
-            key={action}
+        {[0, 1, 2, 3].map((index) => (
+          <SkeletonBox
+            key={index}
             width={FeedMetrics.actionIcon}
             height={FeedMetrics.actionIcon}
             radius={Radii.full}
-            color={FeedSurface.glass}
-            delay={stagger(action + 3)}
+            delay={120 + index * 60}
+            {...skeletonColors}
           />
         ))}
       </View>
-    </View>
+
+      {/* Auteur + légende + pastille son, en bas à gauche. */}
+      <View style={styles.reelsInfo}>
+        <View style={styles.reelsAuthor}>
+          <SkeletonBox
+            width={FeedMetrics.authorAvatar}
+            height={FeedMetrics.authorAvatar}
+            radius={Radii.full}
+            delay={200}
+            {...skeletonColors}
+          />
+          <SkeletonBox
+            width={Spacing.six}
+            height={Spacing.three}
+            radius={Radii.full}
+            delay={250}
+            {...skeletonColors}
+          />
+        </View>
+        <SkeletonBox width="72%" height={Spacing.three} radius={Radii.xs} delay={300} {...skeletonColors} />
+        <SkeletonBox width="48%" height={Spacing.three} radius={Radii.xs} delay={350} {...skeletonColors} />
+        <SkeletonBox
+          width={Spacing.six}
+          height={Spacing.four}
+          radius={Radii.full}
+          delay={400}
+          {...skeletonColors}
+        />
+      </View>
+
+      {/* Ligne de progression, collée au bord bas. */}
+      <SkeletonBox
+        style={styles.progress}
+        height={FeedMetrics.progressHeight}
+        radius={0}
+        delay={450}
+        {...skeletonColors}
+      />
+    </SkeletonFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: {
+  frame: {
     flex: 1,
-    overflow: 'hidden',
-    gap: Spacing.four,
-  },
-  card: {
-    gap: Spacing.two,
+    backgroundColor: FeedSurface.background,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
+    paddingHorizontal: Gutter,
+    paddingTop: Spacing.two,
   },
-  identity: {
+  headerText: {
+    flex: 1,
     gap: Spacing.one,
   },
-  footer: {
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
+  mediaZone: {
+    flex: 1,
   },
-  actions: {
+  rail: {
+    position: 'absolute',
+    right: Spacing.two,
+    bottom: Spacing.four,
+    gap: FeedMetrics.actionGap,
+    alignItems: 'center',
+  },
+  footer: {
+    gap: Spacing.one,
+    paddingHorizontal: Gutter,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.two,
+  },
+  actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.threeHalf,
+    gap: FeedMetrics.actionGap,
+    paddingBottom: Spacing.one,
   },
-  // La page en attente des Reels couvre son conteneur, comme la vidéo à venir.
-  reels: {
-    ...StyleSheet.absoluteFill,
-    overflow: 'hidden',
-    backgroundColor: FeedSurface.background,
-  },
-  // Repères posés sur la surface en attente : même ancrage que les blocs du
-  // fil plein écran, pour que rien ne bouge à l'arrivée de la vidéo.
-  reelsInfo: {
-    position: 'absolute',
-    left: Spacing.three,
-    bottom: Spacing.six,
-    gap: Spacing.two,
+  actionSpacer: {
+    flex: 1,
   },
   reelsRail: {
     position: 'absolute',
-    right: Spacing.two,
+    right: Gutter,
     bottom: Spacing.six,
+    gap: FeedMetrics.actionGap,
     alignItems: 'center',
-    gap: Spacing.threeHalf,
+  },
+  reelsInfo: {
+    position: 'absolute',
+    left: Gutter,
+    right: FeedMetrics.railWidth + Gutter,
+    bottom: Spacing.five,
+    gap: Spacing.two,
+  },
+  reelsAuthor: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  progress: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
 });

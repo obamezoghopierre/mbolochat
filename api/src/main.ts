@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { json, urlencoded } from 'express';
+import compression from 'compression';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import helmet from 'helmet';
 import type { NextFunction, Request, Response } from 'express';
@@ -35,6 +36,9 @@ async function bootstrap() {
   });
   app.use(json({ limit: '3mb' }));
   app.use(urlencoded({ extended: true, limit: '3mb' }));
+  // Le fil et les listes JSON compressent bien (souvent >10:1) : sur réseau
+  // mobile, c'est la différence entre une page qui attend et une page prête.
+  app.use(compression());
   // Sans ceci, SIGTERM ne déclencherait pas onApplicationShutdown : la
   // dernière présence ne serait pas écrite en base avant l'arrêt.
   app.enableShutdownHooks();

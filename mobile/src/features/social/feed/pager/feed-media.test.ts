@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   compactCount,
   extraMediaCount,
+  hasPlayableVideo,
   isPlayableVideo,
   isVideoPost,
   primaryMedia,
@@ -126,6 +127,27 @@ describe('isPlayableVideo', () => {
     expect(isPlayableVideo(post())).toBe(false);
     expect(
       isPlayableVideo(post({ media: [media({ kind: 'video', url: null })] })),
+    ).toBe(false);
+  });
+});
+
+describe('hasPlayableVideo', () => {
+  it('détecte une vidéo seule ou une diapositive vidéo de carrousel', () => {
+    expect(
+      hasPlayableVideo(post({ media: [media({ kind: 'video', width: 1920, height: 1080 })] })),
+    ).toBe(true);
+    expect(
+      hasPlayableVideo(
+        post({ media: [media({ kind: 'image' }), media({ assetId: 'b', kind: 'video' })] }),
+      ),
+    ).toBe(true);
+  });
+
+  it('refuse une publication sans vidéo ou sans URL de vidéo', () => {
+    expect(hasPlayableVideo(post({ media: [media({ kind: 'image' })] }))).toBe(false);
+    expect(hasPlayableVideo(post())).toBe(false);
+    expect(
+      hasPlayableVideo(post({ media: [media({ kind: 'video', url: null })] })),
     ).toBe(false);
   });
 });

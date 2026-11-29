@@ -20,16 +20,9 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
-
 import { EmptyState } from '@/components/empty-state';
 import { Icon } from '@/components/icon';
+import { SkeletonBox } from '@/components/skeleton';
 import { ThemedText } from '@/components/themed-text';
 import { DiscoverMetrics, MediaSurface, Radii, Spacing } from '@/constants/theme';
 import { HeartBurstOverlay } from '../feed/pager/heart-burst';
@@ -238,7 +231,7 @@ export const DiscoverExploreGrid = forwardRef<
         />
       }
       ListHeaderComponent={
-        skeleton ? <GridSkeleton tileWidth={tileWidth} /> : null
+        skeleton ? <GridSkeleton tileWidth={tileWidth} /> : undefined
       }
       ListEmptyComponent={
         status === 'ready' ? (
@@ -247,7 +240,7 @@ export const DiscoverExploreGrid = forwardRef<
             title={discoverFr.emptyAllTitle}
             description={discoverFr.emptyAllBody}
           />
-        ) : null
+        ) : undefined
       }
       ListFooterComponent={
         <View style={styles.sentinel}>
@@ -408,6 +401,12 @@ export const PublicationTile = memo(function PublicationTile({
   // Longue-pression : menu rapide sur la vignette, comme l'écran
   // publication d'Instagram. Le point de l'appui sert d'ancre visuelle.
   const handleLongPress = () => {
+    // Un appui précédent a pu programmer l'ouverture du visionneuse :
+    // sans annulation, il s'ouvrirait sous le menu rapide.
+    if (openTimer.current) {
+      clearTimeout(openTimer.current);
+      openTimer.current = undefined;
+    }
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
     onLongPress?.(publication, index, pointRef.current ?? { x: 0, y: 0 });
   };
@@ -491,39 +490,14 @@ function formatTileDuration(durationMs: number): string {
 
 /** Vignette du squelette : balayage lumineux, comme Instagram. */
 function ShimmerTile({ width, height, delay }: { width: number; height: number; delay: number }) {
-  const theme = useTheme();
-  const progress = useSharedValue(0);
-  useEffect(
-    () => {
-      progress.value = withRepeat(
-        withDelay(delay, withTiming(1, { duration: 1300 })),
-        -1,
-        false,
-        () => {
-          progress.value = withTiming(0, { duration: 0 });
-        },
-      );
-    },
-    [progress, delay],
-  );
-  const overlay = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    transform: [{ translateX: progress.value * (width + 120) - 60 }],
-  }));
   return (
-    <View
-      style={{
-        width,
-        height,
-        backgroundColor: theme.backgroundSelected,
-        borderRadius: Radii.sm,
-        overflow: 'hidden',
-      }}>
-      <Animated.View
-        pointerEvents="none"
-        style={[styles.shimmerOverlay, overlay]}
-      />
-    </View>
+    <SkeletonBox
+      width={width}
+      height={height}
+      radius={Radii.sm}
+      delay={delay}
+      shimmerColor={MediaSurface.shimmer}
+    />
   );
 }
 
@@ -602,11 +576,6 @@ const styles = StyleSheet.create({
   },
   skeleton: {
     paddingVertical: Spacing.one,
-  },
-  shimmerOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: MediaSurface.shimmer,
-    borderRadius: Radii.sm,
   },
   centeredBlock: {
     flex: 1,

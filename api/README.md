@@ -50,7 +50,8 @@ $ npm run start:prod
 # unit tests
 $ npm run test
 
-# e2e tests
+# e2e tests — écrivent dans une base dédiée <nom>_test (créée au besoin),
+# jamais dans la base de développement pointée par DATABASE_URL
 $ npm run test:e2e
 
 # test coverage

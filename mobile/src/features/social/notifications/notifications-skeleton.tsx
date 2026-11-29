@@ -1,8 +1,7 @@
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
-import { SkeletonBlock } from '@/components/skeleton';
-import { Radii, SkeletonMetrics, SkeletonSurface, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { SkeletonBox } from '@/components/skeleton';
+import { Radii, SkeletonMetrics, Spacing } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 
 /**
@@ -13,39 +12,39 @@ import { fr } from '@/i18n/fr';
  * ce squelette ne sert qu'au tout premier lancement d'un compte.
  */
 export function NotificationsSkeleton() {
-  const theme = useTheme();
   const { width } = useWindowDimensions();
   const rowWidth = Math.max(0, width - Spacing.three * 2);
   const textWidth = rowWidth - SkeletonMetrics.rowAvatar - Spacing.threeHalf;
   const [mainLine, metaLine] = SkeletonMetrics.identityLineWidths;
-  const at = (step: number) => step * SkeletonSurface.staggerMs;
+  // Le balayage part en cascade : chaque bloc est décalé d'un cran.
+  const at = (step: number) => step * SkeletonMetrics.staggerMs;
 
   return (
     <View
       style={styles.fill}
       accessible
       accessibilityLabel={fr.social.feedLoading}
+      accessibilityRole="progressbar"
       pointerEvents="none">
       {Array.from({ length: SkeletonMetrics.rows }, (_, row) => (
         <View key={row} style={styles.row}>
-          <SkeletonBlock
+          <SkeletonBox
             width={SkeletonMetrics.rowAvatar}
             height={SkeletonMetrics.rowAvatar}
             radius={Radii.full}
-            color={theme.backgroundSelected}
             delay={at(row)}
           />
           <View style={styles.body}>
-            <SkeletonBlock
+            <SkeletonBox
               width={Math.round(textWidth * mainLine)}
               height={SkeletonMetrics.lineHeight}
-              color={theme.backgroundSelected}
+              radius={Radii.xs}
               delay={at(row + 1)}
             />
-            <SkeletonBlock
+            <SkeletonBox
               width={Math.round(textWidth * metaLine)}
               height={SkeletonMetrics.lineHeight}
-              color={theme.backgroundSelected}
+              radius={Radii.xs}
               delay={at(row + 2)}
             />
           </View>

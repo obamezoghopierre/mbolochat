@@ -1,0 +1,1 @@
+CREATE INDEX "publications_created_idx" ON "publications" USING btree ("created_at");

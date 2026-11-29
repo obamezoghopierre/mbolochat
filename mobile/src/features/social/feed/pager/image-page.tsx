@@ -91,24 +91,37 @@ export function ImagePage({
   muted: boolean;
   onToggleMuted: () => void;
   /**
-   * Vidéo verticale seule dans le fil d'accueil : un tap ouvre le plein écran
-   * Reels, comme Instagram. Sans ce rappel, le tap coupe ou remet le son.
+   * Vidéo dans le fil d'accueil : un tap sur une diapositive vidéo ouvre le
+   * plein écran Reels sur cette vidéo, comme Instagram. Reçoit l'index de la
+   * diapositive dans le carrousel. Sans ce rappel, le tap coupe ou remet le son.
    */
-  onOpenReels?: () => void;
+  onOpenReels?: (mediaIndex: number) => void;
 }) {
   const tones = useTextPostTones();
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const interactive = !chrome.hideOverlays;
+  // Plein écran (Découvrir, écran de publication) : `FeedPager` superpose déjà
+  // `PostInfoBlock` et `FeedActionRail` sur le média, comme pour les vidéos.
+  // L'en-tête et le pied de la carte classique ne s'affichent donc pas :
+  // sinon la légende et les actions apparaîtraient deux fois.
+  const fullScreen = Boolean(chrome.fullScreen);
   const author = post.author;
 
   // L'API renvoie des chemins signés relatifs : `<Image>` exige une URL absolue.
+  // `sourceIndex` garde la position dans `post.media` : le tap sur une vidéo
+  // doit désigner la diapositive d'origine, pas l'entrée filtrée.
   const media = useMemo(
     () =>
       (post.media ?? [])
-        .filter((entry) => entry.kind === 'image' || entry.kind === 'video')
-        .map((entry) => ({
+        .map((entry, sourceIndex) => ({ entry, sourceIndex }))
+        .filter(
+          ({ entry }) =>
+            (entry.kind === 'image' || entry.kind === 'video') && Boolean(entry.url),
+        )
+        .map(({ entry, sourceIndex }) => ({
           ...entry,
+          sourceIndex,
           url: resolveMediaUrl(entry.url),
           posterUrl: resolveMediaUrl(entry.posterUrl),
         }))
@@ -119,7 +132,8 @@ export function ImagePage({
   const [index, setIndex] = useState(0);
 
   // Ratio du carrousel : celui de la première photo, borné comme Instagram.
-  // Toutes les photos d'un carrousel partagent ce cadre.
+  // Toutes les photos d'un carrousel partagent ce cadre — comme Instagram,
+  // qui rogne chaque diapositive (vidéo comprise) au ratio de la première.
   const first = media[0];
   const rawAspect =
     first?.width && first?.height ? first.width / first.height : MIN_ASPECT;
@@ -138,16 +152,21 @@ export function ImagePage({
   // Fil libre : la liste réserve déjà la place des barres, la carte n'a
   // qu'un petit écart et prend sa hauteur naturelle.
   const flow = Boolean(chrome.flow);
-  const topReserved = flow ? Spacing.two : insets.top + TOP_BAR_HEIGHT;
-  const bottomReserved = flow ? Spacing.four : chrome.barInset + Spacing.two;
-  const available = flow
-    ? Number.POSITIVE_INFINITY
-    : chrome.height -
-    topReserved -
-    bottomReserved -
-    (topHeight ?? TOP_ESTIMATE) -
-    (interactive ? (footerHeight ?? FOOTER_ESTIMATE) : 0) -
-    COLUMN_GAP * 2;
+  const topReserved = flow || fullScreen ? Spacing.two : insets.top + TOP_BAR_HEIGHT;
+  const bottomReserved = flow || fullScreen ? Spacing.four : chrome.barInset + Spacing.two;
+  const available =
+    flow
+      ? Number.POSITIVE_INFINITY
+      : fullScreen
+        // Plein écran : pas d'en-tête ni de pied à réserver, la photo peut
+        // occuper tout l'espace utile (comme une vidéo).
+        ? chrome.height - topReserved - bottomReserved
+        : chrome.height -
+          topReserved -
+          bottomReserved -
+          (topHeight ?? TOP_ESTIMATE) -
+          (interactive ? (footerHeight ?? FOOTER_ESTIMATE) : 0) -
+          COLUMN_GAP * 2;
   // Le cadre garde toujours le ratio du média (borné 4:5 – 1.91:1), comme
   // Instagram : quand la hauteur manque, il rétrécit en largeur et se centre,
   // au lieu de rogner la photo dans un cadre plus plat.
@@ -166,7 +185,7 @@ export function ImagePage({
       return;
     }
     if (onOpenReels) {
-      onOpenReels();
+      onOpenReels(media[index]?.sourceIndex ?? index);
     } else {
       onToggleMuted();
     }
@@ -324,7 +343,9 @@ export function ImagePage({
       ]}>
       <View style={styles.column}>
         {/* En-tête : republication, avatar rond, nom + badge + date, lieu,
-            « Suivre » en texte et menu ⋯. */}
+            « Suivre » en texte et menu ⋯. Absent en plein écran : le pager
+            superpose `PostInfoBlock` à la place. */}
+        {fullScreen ? null : (
         <View
           style={styles.top}
           onLayout={(event) => measure(setTopHeight, topHeight)(event.nativeEvent.layout.height)}>
@@ -420,6 +441,7 @@ export function ImagePage({
             </Pressable>
           ) : null}
         </View>
+        )}
 
         {/* Photo pleine largeur au ratio d'origine (borné). */}
         <GestureDetector gesture={gestures}>
@@ -500,27 +522,18 @@ export function ImagePage({
         </GestureDetector>
 
         {/* Pied : actions, points du carrousel au centre, « Aimé par »,
-            commentaires. Masqué sous la feuille de commentaires. */}
-        {interactive ? (
+            commentaires. Masqué sous la feuille de commentaires, et absent en
+            plein écran : le pager superpose `FeedActionRail` à la place — les
+            points du carrousel restent affichés par le badge « 2/5 » du média
+            (voir plus bas), comme sur les Reels. */}
+        {interactive && !fullScreen ? (
           <View
             style={styles.footer}
             onLayout={(event) =>
               measure(setFooterHeight, footerHeight)(event.nativeEvent.layout.height)
             }>
-            <PostActionBar
-              post={post}
-              reacted={state.reacted}
-              saved={state.saved}
-              reposted={state.reposted}
-              likeScale={likeScale}
-              onToggleLike={actions.onToggleLike}
-              onPickReaction={actions.onPickReaction}
-              onOpenComments={actions.onOpenComments}
-              onToggleSave={actions.onToggleSave}
-                onPickCollection={actions.onPickCollection}
-              onToggleRepost={actions.onToggleRepost}
-              onShare={actions.onShare}
-            />
+            {/* Points du carrousel entre la photo et la barre d'actions,
+                comme Instagram — pas après la barre. */}
             {total > 1 ? (
               <View
                 style={styles.dots}
@@ -542,6 +555,20 @@ export function ImagePage({
                 ))}
               </View>
             ) : null}
+            <PostActionBar
+              post={post}
+              reacted={state.reacted}
+              saved={state.saved}
+              reposted={state.reposted}
+              likeScale={likeScale}
+              onToggleLike={actions.onToggleLike}
+              onPickReaction={actions.onPickReaction}
+              onOpenComments={actions.onOpenComments}
+              onToggleSave={actions.onToggleSave}
+              onPickCollection={actions.onPickCollection}
+              onToggleRepost={actions.onToggleRepost}
+              onShare={actions.onShare}
+            />
             <LikedByLine post={post} color={tones.text} />
             {post.counters.comments > 0 ? (
               <Pressable
@@ -719,7 +746,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     gap: Spacing.one,
-    marginTop: -Spacing.one,
   },
   dot: {
     width: 6,

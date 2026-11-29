@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { Volume2, VolumeX, X } from 'lucide-react-native';
+import { ChevronLeft, Volume2, VolumeX } from 'lucide-react-native';
 import { AppState, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +29,7 @@ import {
   TopScrim,
   type FeedPagerActions,
 } from '../feed/pager/feed-pager';
-import { isVideoPost } from '../feed/pager/feed-media';
+import { isPlayableVideo } from '../feed/pager/feed-media';
 import { OnMediaShadow } from '../feed/pager/feed-tokens';
 import { useReportPublication } from '../feed/use-report-publication';
 import { useAuth } from '@/lib/auth-context';
@@ -138,6 +138,10 @@ export function DiscoverViewer({
             dismiss();
           } else {
             translateY.value = withSpring(0, Motion.spring);
+            // L'assombrissement suit le doigt : il doit se lever avec la
+            // feuille, sinon l'écran reste voilé après un geste annulé.
+            // eslint-disable-next-line react-hooks/immutability
+            dim.value = withTiming(0, { duration: Motion.base });
           }
         }),
     [handleDismiss, translateY, dim, sheetHeight, reduced],
@@ -261,17 +265,26 @@ export function DiscoverViewer({
 
   if (items.length === 0) {
     return (
-      <View style={[styles.layer, { paddingTop: insets.top + Spacing.five }]}>
-        <View style={styles.empty}>
+      <View style={styles.layer}>
+        {/* Même barre haute que la visionneuse : retour en haut à gauche. */}
+        <View
+          pointerEvents="box-none"
+          style={[styles.topBar, { top: insets.top + Spacing.one }]}>
+          <View style={styles.topBarInner}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={fr.social.viewerClose}
+              onPress={onClose}
+              hitSlop={Spacing.two}
+              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
+              <Icon icon={ChevronLeft} size={Spacing.five} color={FeedSurface.onMedia} />
+            </Pressable>
+          </View>
+        </View>
+        <View style={[styles.empty, { paddingTop: insets.top + Spacing.five }]}>
           <ThemedText type="body" style={[styles.emptyText, OnMediaShadow]}>
             {fr.social.viewerEmpty}
           </ThemedText>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onClose}
-            style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
-            <Icon icon={X} size={Spacing.five} color={FeedSurface.onMedia} />
-          </Pressable>
         </View>
       </View>
     );
@@ -302,6 +315,10 @@ export function DiscoverViewer({
           height={height}
           barInset={insets.bottom + Spacing.four}
           progressInset={insets.bottom}
+          // Grille Découvrir, comme l'écran Explorer d'Instagram : toute
+          // publication garde le rail vertical et la légende superposée,
+          // photo ou vidéo — pas la carte empilée du fil.
+          forceFullScreen
           playbackActive={screenFocused && appActive}
           refreshing={false}
           hasMore={hasMore}
@@ -326,19 +343,27 @@ export function DiscoverViewer({
           />
         </GestureDetector>
 
-        {/* Barre du haut : fermeture, comme l'écran publication d'Instagram. */}
+        {/* Barre du haut : retour à gauche, comme dans le fil ; le son reste à droite. */}
         <View
           pointerEvents="box-none"
           style={[styles.topBar, { top: insets.top + Spacing.one }]}>
           <View style={styles.topBarInner}>
-            {isVideoPost(items[activeIndex] ?? items[0]) ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={fr.social.viewerClose}
+              onPress={onClose}
+              hitSlop={Spacing.threeHalf}
+              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
+              <Icon icon={ChevronLeft} size={Spacing.five} color={FeedSurface.onMedia} />
+            </Pressable>
+            {isPlayableVideo(items[activeIndex] ?? items[0]) ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
                   muted ? fr.social.unmuteReel : fr.social.muteReel
                 }
                 onPress={() => setMuted((value) => !value)}
-                hitSlop={12}
+                hitSlop={Spacing.threeHalf}
                 style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
                 <Icon
                   icon={muted ? VolumeX : Volume2}
@@ -347,14 +372,6 @@ export function DiscoverViewer({
                 />
               </Pressable>
             ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={fr.social.viewerClose}
-              onPress={onClose}
-              hitSlop={12}
-              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
-              <Icon icon={X} size={Spacing.five} color={FeedSurface.onMedia} />
-            </Pressable>
           </View>
         </View>
 
@@ -423,7 +440,7 @@ const styles = StyleSheet.create({
   topBarInner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     gap: Spacing.two,
     paddingHorizontal: Spacing.three,
   },

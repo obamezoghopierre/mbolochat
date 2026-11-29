@@ -1,6 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -543,6 +543,50 @@ describe('Feed (e2e)', () => {
     expect(row.hotScore).toBeGreaterThan(0);
   });
 
+  it('classe un contenu regardé jusqu’au bout devant un contenu zappé', async () => {
+    const ranking = app.get(RankingService);
+    const author = await register('Watchtime');
+    const watched = await publish(author);
+    const zapped = await publish(author);
+    // Même âge et mêmes compteurs : seul le visionnage les distingue.
+    const createdAt = new Date(Date.now() - 60 * 60 * 1000);
+    for (const post of [watched, zapped]) {
+      await db
+        .update(publications)
+        .set({ createdAt, hotScore: 0 })
+        .where(eq(publications.id, post.id));
+    }
+    const viewers = [
+      await register('Spectatrice'),
+      await register('Spectateur'),
+      await register('Curieuse'),
+    ];
+    await db.insert(publicationViews).values([
+      ...viewers.map((viewer) => ({
+        publicationId: watched.id,
+        userId: viewer.id,
+        watchMs: 20_000,
+        completed: true,
+      })),
+      ...viewers.map((viewer) => ({
+        publicationId: zapped.id,
+        userId: viewer.id,
+        watchMs: 1_200,
+        completed: false,
+      })),
+    ]);
+
+    await ranking.recomputeHotScores({ batchSize: 10_000 });
+    const rows = await db
+      .select({ id: publications.id, hotScore: publications.hotScore })
+      .from(publications)
+      .where(inArray(publications.id, [watched.id, zapped.id]));
+    const score = (id: string) => rows.find((row) => row.id === id)!.hotScore;
+    expect(score(watched.id)).toBeGreaterThan(score(zapped.id));
+    // Les swipes rapides pénalisent sans jamais annuler le score.
+    expect(score(zapped.id)).toBeGreaterThan(0);
+  });
+
   it('purge les sessions de fil et de commentaires expirées', async () => {
     const ranking = app.get(RankingService);
     const author = await register('Purge');
@@ -947,6 +991,76 @@ describe('Feed (e2e)', () => {
       expect(ids).not.toContain(friend.id);
       expect(ids[0]).toBe(friendOfFriend.id);
       expect(res.body[0].mutualCount).toBe(1);
+    });
+  });
+
+  describe('nouvelles publications', () => {
+    const fresh = (actor: { token: string }, query: Record<string, unknown>) =>
+      request(app.getHttpServer())
+        .get('/feed/fresh')
+        .query(query)
+        .set('Authorization', `Bearer ${actor.token}`);
+
+    it('ne renvoie que les publications créées après since, avec leur auteur', async () => {
+      const author = await register('Fraiche');
+      const viewer = await register('Lecture');
+      const before = new Date(Date.now() - 1000).toISOString();
+      const post = await publish(author);
+
+      const res = await fresh(viewer, { tab: 'for-you', since: before }).expect(200);
+      const found = res.body.posts.find(
+        (entry: { id: string }) => entry.id === post.id,
+      );
+      expect(found).toBeTruthy();
+      expect(found.author.id).toBe(author.id);
+      expect(res.body.count).toBeGreaterThanOrEqual(1);
+
+      // `since` postérieur à la publication : plus rien à signaler.
+      const after = new Date(Date.now() + 60_000).toISOString();
+      const none = await fresh(viewer, {
+        tab: 'for-you',
+        since: after,
+      }).expect(200);
+      expect(none.body.posts).toHaveLength(0);
+      expect(none.body.count).toBe(0);
+    });
+
+    it('filtre l’onglet Abonnements sur les comptes suivis', async () => {
+      const author = await register('Abonnee');
+      const viewer = await register('NonAbonne');
+      const before = new Date(Date.now() - 1000).toISOString();
+      const post = await publish(author);
+
+      const unseen = await fresh(viewer, {
+        tab: 'following',
+        since: before,
+      }).expect(200);
+      expect(
+        unseen.body.posts.map((entry: { id: string }) => entry.id),
+      ).not.toContain(post.id);
+
+      await request(app.getHttpServer())
+        .post(`/users/${author.id}/follow`)
+        .set('Authorization', `Bearer ${viewer.token}`)
+        .expect(201);
+
+      const seen = await fresh(viewer, {
+        tab: 'following',
+        since: before,
+      }).expect(200);
+      expect(
+        seen.body.posts.map((entry: { id: string }) => entry.id),
+      ).toContain(post.id);
+    });
+
+    it('rejette un since absent ou invalide et un onglet inconnu', async () => {
+      const viewer = await register('Sondeur');
+      await fresh(viewer, { tab: 'for-you' }).expect(400);
+      await fresh(viewer, { tab: 'for-you', since: 'pas-une-date' }).expect(400);
+      await fresh(viewer, {
+        tab: 'inconnu',
+        since: new Date().toISOString(),
+      }).expect(400);
     });
   });
 });

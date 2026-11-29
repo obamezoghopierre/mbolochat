@@ -2,7 +2,6 @@ import * as Haptics from 'expo-haptics';
 import { NetworkStateType, useNetworkState } from 'expo-network';
 import {
   Bookmark,
-  CircleUser,
   HeartOff,
   MessageCircleOff,
   Pin,
@@ -10,7 +9,6 @@ import {
   Flame,
   Info,
   Link2,
-  QrCode,
   Share2,
   UserMinus,
   Heart,
@@ -18,6 +16,7 @@ import {
   Quote,
   Repeat2,
   ShieldAlert,
+  Sparkles,
   Star,
   Trash2,
   UserX,
@@ -57,13 +56,20 @@ import { setPendingPostShare } from '@/lib/pending-post-share';
 import { sendPostToMany } from '@/lib/send-post-to-many';
 import { shareToNetwork } from '@/lib/share-to-network';
 import { useThemePreference } from '@/lib/theme-preference';
-import type { ConversationSummary, FeedPost, SocialReaction } from '@/lib/types';
+import type {
+  ConversationSummary,
+  FeedFreshPage,
+  FeedPost,
+  FeedWhyReason,
+  FreshPostRef,
+  SocialReaction,
+} from '@/lib/types';
 import { FeedActionRail, type FeedActions, type FeedActionState } from './action-rail';
-import { isVideoPost, primaryMedia } from './feed-media';
+import { hasPlayableVideo, isPlayableVideo, primaryMedia } from './feed-media';
 import { useTextPostTones } from './feed-tokens';
 import { videoPosterUrl, videoSourceUrl } from './video-source';
 import { ImagePage } from './image-page';
-import { isPageActive, videoPageMode } from './preload';
+import { isPageActive, planPrefetch, videoPageMode } from './preload';
 import { PostInfoBlock } from './post-info';
 import { PostQrSheet } from './post-qr-sheet';
 import { SuggestedAccountsCard } from '../suggested-accounts-card';
@@ -146,7 +152,17 @@ export function FeedPager({
   mode = 'pager',
   initialIndex = 0,
   onOpenReels,
-  freshPosts = [],
+  /**
+   * Visionneuse plein écran (grille Découvrir, écran de publication) : chaque
+   * page garde le rail vertical et la légende superposée façon Reels, même
+   * pour une photo. Dans le fil normal, seule une vidéo seule a ce
+   * traitement (`isPlayableVideo`) ; une photo s'y affiche en carte, avec son
+   * pied horizontal. Instagram applique la même distinction : sa grille
+   * Explorer ouvre toute publication en plein écran avec rail vertical,
+   * photo ou vidéo, alors que son fil garde les cartes pour les photos.
+   */
+  forceFullScreen = false,
+  freshPosts,
   onShowFresh,
   /**
    * Contrôle du son (surcouche) : lorsque `muted` est fourni, le pager ne
@@ -197,10 +213,15 @@ export function FeedPager({
   mode?: 'flow' | 'pager';
   /** Page affichée à l'ouverture (Reels ouverts depuis une carte). */
   initialIndex?: number;
-  /** Fil libre : ouvre le plein écran Reels sur cette vidéo. */
-  onOpenReels?: (post: FeedPost) => void;
+  /**
+   * Fil libre : ouvre le plein écran Reels sur la vidéo touchée.
+   * `mediaIndex` désigne la diapositive dans `post.media` (carrousel).
+   */
+  onOpenReels?: (post: FeedPost, mediaIndex?: number) => void;
+  /** Voir le commentaire de `forceFullScreen` au-dessus des props. */
+  forceFullScreen?: boolean;
   /** Publications arrivées depuis le chargement (pastille d'avatars). */
-  freshPosts?: FeedPost[];
+  freshPosts?: FeedFreshPage | null;
   /** Tap sur la pastille : remonter en haut et recharger. */
   onShowFresh?: () => void;
   /** Son actuel (contrôle externe). `undefined` = géré en interne. */
@@ -214,10 +235,12 @@ export function FeedPager({
   const flow = mode === 'flow';
   const progressBottom = progressInset ?? barInset;
   const insets = useSafeAreaInsets();
-  // Sur réseau mobile, on ne précharge pas la vidéo voisine : le lecteur de la
-  // page active suffit, et deux flux simultanés coûtent cher en données.
+  // Sur réseau mobile, une seule vidéo d'avance est préchargée, en variante
+  // basse qualité (voir `planPrefetch`) : deux flux simultanés coûteraient trop
+  // cher en données. Sur Wi-Fi : deux vidéos d'avance et la précédente.
   const network = useNetworkState();
   const preloadNeighbors = network.type !== NetworkStateType.CELLULAR;
+  const prefetchNetwork = network.type === NetworkStateType.CELLULAR ? 'cellular' : 'unmetered';
   // En 3G/4G on préfère la variante basse qualité : moins de buffering, moins
   // de données. Le Wi-Fi et l'Ethernet prennent le flux principal.
   const preferLowQuality = network.type === NetworkStateType.CELLULAR;
@@ -256,6 +279,8 @@ export function FeedPager({
   const [repostTarget, setRepostTarget] = useState<FeedPost | null>(null);
   /** Menu ⋯ de l'en-tête de publication (options façon Instagram). */
   const [menuTarget, setMenuTarget] = useState<FeedPost | null>(null);
+  /** « Pourquoi je vois cette publication ? » : feuille d'explication. */
+  const [whyTarget, setWhyTarget] = useState<FeedPost | null>(null);
   /** « À propos de ce compte » : identifiant du compte affiché. */
   const [aboutTarget, setAboutTarget] = useState<string | null>(null);
   /** Publication à ranger dans une collection (« Enregistrer dans… »). */
@@ -284,7 +309,7 @@ export function FeedPager({
   // restent sur fond sombre.
   // Fil libre : tout est en carte, donc clair en thème clair.
   const feedPageIsLight =
-    scheme === 'light' && (flow || (!!activeItem && !isVideoPost(activeItem)));
+    scheme === 'light' && (flow || (!!activeItem && !isPlayableVideo(activeItem)));
   // Seul le fil visible publie sa teinte : le fil d'accueil et les Reels
   // ouverts par-dessus sont montés ensemble.
   useEffect(() => {
@@ -335,6 +360,35 @@ export function FeedPager({
     () => ({ itemVisiblePercentThreshold: flow ? 50 : 60 }),
     [flow],
   );
+
+  // Préchargement autour de la page active, hors de la liste : `windowSize` ne
+  // monte que les voisines directes, alors qu'on veut deux vidéos d'avance sur
+  // Wi-Fi et des posters plus loin. Des lecteurs détachés (jamais de `VideoView`)
+  // remplissent le cache disque ; les posters passent par `Image.prefetch`.
+  const prefetchPlan = useMemo(
+    () =>
+      flow
+        ? { videos: [], posters: [] }
+        : planPrefetch(
+            activeIndex,
+            items.length,
+            prefetchNetwork,
+            (index) => {
+              const post = items[index];
+              return post !== undefined && isPlayableVideo(post);
+            },
+            playbackActive,
+          ),
+    [activeIndex, flow, items, playbackActive, prefetchNetwork],
+  );
+  useEffect(() => {
+    for (const index of prefetchPlan.posters) {
+      const poster = items[index] ? videoPosterUrl(items[index]) : null;
+      if (poster) {
+        void Image.prefetch(poster).catch(() => undefined);
+      }
+    }
+  }, [items, prefetchPlan.posters]);
 
   const lastActiveNotified = useRef(initialIndex);
   const onViewableItemsChanged = useCallback(
@@ -523,19 +577,22 @@ export function FeedPager({
             save: () => void actions.toggleSave(menuTarget),
             copyLink: () => void copyLink(menuTarget),
             share: () => setShareTarget(menuTarget),
-            qr: () => setQrTarget(menuTarget),
-            profile: () => openProfile(menuTarget),
             unfollow: () => void unfollowAuthor(menuTarget),
             about: () => setAboutTarget(menuTarget.author.id),
+            why: () => setWhyTarget(menuTarget),
             toggleComments: () => void setAuthorOption(menuTarget, 'commentsDisabled'),
             toggleLikes: () => void setAuthorOption(menuTarget, 'hideLikeCount'),
             togglePin: () => void togglePin(menuTarget),
-            rest: moderationActions(menuTarget, actions, user?.id ?? null, () =>
+            moderation: moderationActions(menuTarget, actions, user?.id ?? null, () =>
               setMenuTarget(null),
             ),
+            report:
+              menuTarget.author.id === user?.id
+                ? null
+                : reportAction(menuTarget, actions, () => setMenuTarget(null)),
           })
         : [],
-    [actions, copyLink, menuTarget, openProfile, setAuthorOption, togglePin, unfollowAuthor, user?.id],
+    [actions, copyLink, menuTarget, setAuthorOption, togglePin, unfollowAuthor, user?.id],
   );
   /* eslint-enable react-hooks/refs */
 
@@ -621,11 +678,30 @@ export function FeedPager({
         renderItem={({ item, index }) => {
           const distance = index - activeIndex;
           const isActive = isPageActive(index, activeIndex, playbackActive);
+          const doubleTap = (point?: { x: number; y: number } | null) =>
+            handleDoubleTap(item, point ?? null);
+          const videoMode = videoPageMode(distance, preloadNeighbors);
+          // Fil libre uniquement : le plein écran est préchargé par la couche commune.
+          const sourceUrl =
+            flow && videoMode === 'prefetch' ? videoSourceUrl(item, preferLowQuality) : null;
+          // Publication texte ou photo : carte au format Instagram avec son
+          // propre pied (barre d'actions horizontale), sans rail vertical ni
+          // bloc infos. Seules les vidéos verticales seules restent en plein écran
+          // (Reels) — sauf dans une visionneuse plein écran (`forceFullScreen`,
+          // grille Découvrir ou écran de publication) : là, comme sur l'écran
+          // Explorer d'Instagram, toute publication garde le rail vertical et la
+          // légende superposée, photo ou vidéo.
+          const isCardPost = flow || (!forceFullScreen && !isPlayableVideo(item));
           const chrome = {
             height,
             barInset,
             progressInset: progressBottom,
             isActive,
+            // Vrai seulement si le post reste en plein écran malgré
+            // `forceFullScreen` (donc jamais pour une carte, cf. `isCardPost`
+            // ci-dessus) : `ImagePage` s'en sert pour masquer son en-tête et son
+            // pied, remplacés par `PostInfoBlock` et `FeedActionRail`.
+            fullScreen: forceFullScreen && !isCardPost,
             // 0 sur les autres pages : seule celle du post touché rejoue.
             burstKey: burst.id === item.id ? burst.key : 0,
             burstPoint: burst.id === item.id ? burst.point : null,
@@ -633,15 +709,6 @@ export function FeedPager({
             hideOverlays,
             flow,
           };
-          const doubleTap = (point?: { x: number; y: number } | null) =>
-            handleDoubleTap(item, point ?? null);
-          const videoMode = videoPageMode(distance, preloadNeighbors);
-          const sourceUrl =
-            videoMode === 'prefetch' ? videoSourceUrl(item, preferLowQuality) : null;
-          // Publication texte ou photo : carte au format Instagram avec son
-          // propre pied (barre d'actions horizontale), sans rail vertical ni
-          // bloc infos. Seules les vidéos verticales seules restent en plein écran (Reels).
-          const isCardPost = flow || !isVideoPost(item);
           const railState: FeedActionState = {
             reacted: item.viewer.reaction !== null,
             saved: Boolean(item.viewer.saved),
@@ -692,7 +759,7 @@ export function FeedPager({
           return (
             <>
             <View style={[flow ? styles.flowItem : styles.page, flow ? null : { height }, { width: '100%' }]}>
-              {!flow && isVideoPost(item) ? (
+              {!flow && isPlayableVideo(item) ? (
                 videoMode === 'play' ? (
                   <VideoPage
                     post={item}
@@ -704,22 +771,17 @@ export function FeedPager({
                     onToggleSound={toggleMuted}
                     onScrubStateChange={setScrubbing}
                   />
-                ) : videoMode === 'prefetch' ? (
-                  // Voisine : lecteur détaché (aucune vue) pour remplir le
-                  // cache, plus son poster affiché en attendant.
-                  <>
-                    {sourceUrl ? <VideoPrefetch url={sourceUrl} /> : null}
-                    <VideoPoster post={item} height={height} />
-                  </>
                 ) : (
-                  // Réseau mobile : la voisine affiche son poster, sans lecteur.
+                  // Voisine : son poster seul. Le cache vidéo est rempli par la
+                  // couche de préchargement en bas du pager, hors de la liste,
+                  // pour qu'une même vidéo n'ait jamais deux lecteurs détachés.
                   <VideoPoster post={item} height={height} />
                 )
               ) : primaryMedia(item) ? (
                 <>
-                {/* Vidéo seule affichée en carte (carrée ou paysage) : même
-                    préchargement détaché que les Reels voisins. */}
-                {sourceUrl && primaryMedia(item)?.kind === 'video' ? (
+                {/* Vidéo seule affichée en carte (carrée ou paysage) : préchargée
+                    dans le fil libre ; en plein écran, par la couche commune. */}
+                {flow && sourceUrl && primaryMedia(item)?.kind === 'video' ? (
                   <VideoPrefetch url={sourceUrl} />
                 ) : null}
                 <ImagePage
@@ -732,7 +794,9 @@ export function FeedPager({
                   muted={muted}
                   onToggleMuted={toggleMuted}
                   onOpenReels={
-                    flow && onOpenReels && isVideoPost(item) ? () => onOpenReels(item) : undefined
+                    flow && onOpenReels && hasPlayableVideo(item)
+                      ? (mediaIndex) => onOpenReels(item, mediaIndex)
+                      : undefined
                   }
                 />
                 </>
@@ -806,12 +870,19 @@ export function FeedPager({
         </View>
       ) : null}
 
+      {/* Préchauffe le cache disque des vidéos voisines (aucune vue native). */}
+      {prefetchPlan.videos.map((target) => {
+        const post = items[target.index];
+        const url = post ? videoSourceUrl(post, target.low) : null;
+        return url ? <VideoPrefetch key={`${post.id}:${target.low ? 'low' : 'main'}`} url={url} /> : null;
+      })}
+
       {/* « Nouvelles publications » : pile d'avatars d'auteurs en haut du
           fil libre, façon X — le survol des photos suffit, le compte reste
           dans le label d'accessibilité. */}
-      {flow && freshPosts.length > 0 && onShowFresh ? (
+      {flow && freshPosts && freshPosts.posts.length > 0 && onShowFresh ? (
         <FreshPostsPill
-          posts={freshPosts}
+          summary={freshPosts}
           onPress={() => {
             listRef.current?.scrollToOffset({ offset: 0, animated: true });
             onShowFresh();
@@ -856,10 +927,6 @@ export function FeedPager({
               token={token}
               currentUserId={user?.id ?? null}
               onPick={sendPostToConversation}
-              onCopyLink={() => {
-                setShareTarget(null);
-                void copyLink(shareTarget);
-              }}
               onShare={() => {
                 setShareTarget(null);
                 void share(shareTarget);
@@ -940,13 +1007,6 @@ export function FeedPager({
                     ]
                   : []
               }
-              moreActions={
-                shareTarget
-                  ? moderationActions(shareTarget, actions, user?.id ?? null, () =>
-                      setShareTarget(null),
-                    )
-                  : []
-              }
             />
           ) : null
         }
@@ -961,6 +1021,34 @@ export function FeedPager({
         title={menuTarget ? fr.social.postOptionsTitle(menuTarget.author.displayName) : undefined}
         actions={menuActions}
         onClose={() => setMenuTarget(null)}
+      />
+
+      {/* Explication du classement, façon « Why you're seeing this post » :
+          les signaux réels renvoyés par l'API, sinon la forme générique. */}
+      <ActionSheet
+        visible={whyTarget !== null}
+        title={fr.social.whySeeingThis}
+        header={
+          whyTarget?.why && whyTarget.why.length > 0 ? (
+            <View style={styles.whyList}>
+              {whyTarget.why.map((reason) => (
+                <ThemedText
+                  key={reason}
+                  type="small"
+                  themeColor="textSecondary"
+                  style={styles.whyItem}>
+                  {WHY_REASON_LABELS[reason]}
+                </ThemedText>
+              ))}
+            </View>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.whyBody}>
+              {fr.social.whySeeingThisBody}
+            </ThemedText>
+          )
+        }
+        actions={[]}
+        onClose={() => setWhyTarget(null)}
       />
 
       <PostQrSheet post={qrTarget} onClose={() => setQrTarget(null)} />
@@ -996,6 +1084,14 @@ export function FeedPager({
     </View>
   );
 }
+
+/** Codes de raison de l'API → libellé français de la feuille « Pourquoi ». */
+const WHY_REASON_LABELS: Record<FeedWhyReason, string> = {
+  following: fr.social.whyReasonFollowing,
+  reacted: fr.social.whyReasonReacted,
+  commented: fr.social.whyReasonCommented,
+  popular: fr.social.whyReasonPopular,
+};
 
 /** Nombre de bandes du dégradé sous les onglets. */
 const TOP_SCRIM_BANDS = 12;
@@ -1072,21 +1168,39 @@ function moderationActions(
       onPress: run(() => actions.remove(target)),
     });
   }
-  list.push({
-    key: 'report',
-    label: fr.social.reportPublication,
-    icon: ShieldAlert,
-    danger: true,
-    onPress: run(() => actions.report(target)),
-  });
   return list;
 }
 
 /**
- * Menu ⋯ d'une publication, comme Instagram : Enregistrer, Partager, lien et
- * QR en tête ; puis profil / ne plus suivre / à propos du compte ; puis les
- * options de modération (pas intéressé, masquer, modifier, supprimer,
- * signaler).
+ * « Signaler » : uniquement sur la publication d'autrui, comme Instagram —
+ * on ne signale pas sa propre publication. Toujours en dernier, en rouge.
+ */
+function reportAction(
+  target: FeedPost,
+  actions: FeedPagerActions,
+  close: () => void,
+): ShareSheetAction {
+  return {
+    key: 'report',
+    label: fr.social.reportPublication,
+    icon: ShieldAlert,
+    danger: true,
+    onPress: () => {
+      close();
+      void actions.report(target);
+    },
+  };
+}
+
+/**
+ * Menu ⋯ d'une publication, organisé comme celui d'Instagram :
+ * Enregistrer, Copier le lien, Partager vers… en tête ; puis, pour la
+ * publication d'autrui, « Pourquoi je vois cette publication ? », les
+ * options de modération (pas intéressé, masquer l'auteur), ne plus suivre,
+ * à propos du compte et Signaler en dernier. Pour sa propre publication :
+ * les réglages d'auteur (épingler, J’aime, commentaires) puis modifier et
+ * supprimer — jamais Signaler. Ni « Voir le profil » (l'auteur du header
+ * est déjà tappable) ni QR code (il vit dans la feuille de partage).
  */
 function postMenuActions(
   target: FeedPost,
@@ -1095,14 +1209,16 @@ function postMenuActions(
     save: () => void;
     copyLink: () => void;
     share: () => void;
-    qr: () => void;
-    profile: () => void;
     unfollow: () => void;
     about: () => void;
+    why: () => void;
     toggleComments: () => void;
     toggleLikes: () => void;
     togglePin: () => void;
-    rest: ShareSheetAction[];
+    /** Pas intéressé / masquer l'auteur, ou modifier / supprimer si auteur. */
+    moderation: ShareSheetAction[];
+    /** « Signaler », null sur sa propre publication. */
+    report: ShareSheetAction | null;
   },
 ): SheetAction[] {
   const saved = target.viewer.saved === true;
@@ -1114,10 +1230,20 @@ function postMenuActions(
       selected: saved,
       onPress: handlers.save,
     },
-    { key: 'share', label: fr.social.shareLabel, icon: Share2, onPress: handlers.share },
     { key: 'link', label: fr.social.copyLink, icon: Link2, onPress: handlers.copyLink },
-    { key: 'qr', label: fr.social.qrCodeLabel, icon: QrCode, onPress: handlers.qr },
+    { key: 'share', label: fr.social.shareLabel, icon: Share2, onPress: handlers.share },
   ];
+  const pushModeration = () => {
+    for (const action of handlers.moderation) {
+      list.push({
+        key: action.key,
+        label: action.label,
+        icon: action.icon,
+        destructive: action.danger,
+        onPress: action.onPress,
+      });
+    }
+  };
   if (handlers.own) {
     // Réglages de l'auteur, comme Instagram.
     list.push({
@@ -1138,17 +1264,26 @@ function postMenuActions(
       icon: MessageCircleOff,
       onPress: handlers.toggleComments,
     });
-  }
-  if (!handlers.own) {
-    list.push({ key: 'profile', label: fr.social.viewProfile, icon: CircleUser, onPress: handlers.profile });
+    pushModeration();
+  } else {
+    // « Pourquoi je vois cette publication ? », comme Instagram.
+    list.push({ key: 'why', label: fr.social.whySeeingThis, icon: Sparkles, onPress: handlers.why });
+    pushModeration();
+    list.push({ key: 'about', label: fr.social.aboutAccount, icon: Info, onPress: handlers.about });
+    // Options destructives regroupées en fin de feuille, comme Instagram :
+    // se désabonner puis signaler, toutes deux en rouge.
     if (target.viewer.followingAuthor) {
       list.push({ key: 'unfollow', label: fr.social.unfollow, icon: UserMinus, destructive: true, onPress: handlers.unfollow });
     }
-    list.push({ key: 'about', label: fr.social.aboutAccount, icon: Info, onPress: handlers.about });
-  }
-  // Les options existantes (déjà fermantes) : ActionSheet ferme aussi.
-  for (const action of handlers.rest) {
-    list.push({ key: action.key, label: action.label, icon: action.icon, destructive: action.danger, onPress: action.onPress });
+    if (handlers.report) {
+      list.push({
+        key: handlers.report.key,
+        label: handlers.report.label,
+        icon: handlers.report.icon,
+        destructive: true,
+        onPress: handlers.report.onPress,
+      });
+    }
   }
   return list;
 }
@@ -1237,9 +1372,9 @@ function VideoPoster({ post, height }: { post: FeedPost; height: number }) {
 }
 
 /** Auteurs distincts des publications fraîches, dans l'ordre d'arrivée. */
-function freshUniqueAuthors(posts: FeedPost[]): FeedPost['author'][] {
+function freshUniqueAuthors(posts: FreshPostRef[]): FreshPostRef['author'][] {
   const seen = new Set<string>();
-  const authors: FeedPost['author'][] = [];
+  const authors: FreshPostRef['author'][] = [];
   for (const post of posts) {
     if (!seen.has(post.author.id)) {
       seen.add(post.author.id);
@@ -1256,12 +1391,18 @@ function freshUniqueAuthors(posts: FeedPost[]): FeedPost['author'][] {
  * scroll et redescend quand elle revient — même valeur partagée
  * `feedChromeHidden`, même timing, sur le thread UI.
  */
-function FreshPostsPill({ posts, onPress }: { posts: FeedPost[]; onPress: () => void }) {
+function FreshPostsPill({
+  summary,
+  onPress,
+}: {
+  summary: FeedFreshPage;
+  onPress: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const slideStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -FLOW_TOP_BAR * feedChromeHidden.value }],
   }));
-  const authors = freshUniqueAuthors(posts);
+  const authors = freshUniqueAuthors(summary.posts);
   const shown = authors.slice(0, FRESH_AVATARS_SHOWN);
   const overflow = authors.length - shown.length;
   return (
@@ -1272,7 +1413,7 @@ function FreshPostsPill({ posts, onPress }: { posts: FeedPost[]; onPress: () => 
         <Pressable
           onPress={onPress}
           accessibilityRole="button"
-          accessibilityLabel={fr.social.freshPosts(posts.length)}
+          accessibilityLabel={fr.social.freshPosts(summary.count)}
           style={({ pressed }) => [styles.freshPile, pressed && { opacity: 0.8 }]}>
           {shown.map((author, index) => (
             <Avatar
@@ -1403,5 +1544,17 @@ const styles = StyleSheet.create({
   toastAction: {
     color: FeedSurface.follow,
     fontWeight: '700',
+  },
+  whyBody: {
+    paddingHorizontal: Spacing.four,
+    paddingBottom: Spacing.three,
+  },
+  whyList: {
+    paddingHorizontal: Spacing.four,
+    paddingBottom: Spacing.three,
+    gap: Spacing.two,
+  },
+  whyItem: {
+    paddingVertical: Spacing.one,
   },
 });

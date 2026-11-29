@@ -3,6 +3,7 @@ import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 
 import { API_URL } from './config';
+import { reportApiReachable } from './api-health';
 import { refreshAccessToken } from './token-refresh';
 import type {
   AuthResult,
@@ -14,6 +15,7 @@ import type {
   ConversationSearchHit,
   ConversationSummary,
   DeviceSession,
+  FeedFreshPage,
   FeedPage,
   FeedTab,
   SaveCollection,
@@ -93,8 +95,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       credentials: 'include',
       signal: controller.signal,
     });
+    // Toute réponse HTTP, même en erreur, prouve que l'API est joignable.
+    reportApiReachable(true);
   } catch {
     clearTimeout(timeout);
+    reportApiReachable(false);
     throw new ApiError(
       0,
       `Impossible de contacter le serveur (${API_URL || 'même origine'}). Vérifie ta connexion et que l'API est démarrée.`,
@@ -574,7 +579,7 @@ export const api = {
   },
 
   /**
-   * Fil social : Pour toi, Abonnements ou Local, avec curseur. `format`
+   * Fil social : Quoi de neuf, Abonnements ou Local, avec curseur. `format`
    * filtre côté serveur (`video` = fil dédié des Reels).
    */
   feed(token: string, tab: FeedTab, cursor?: string, format?: 'video') {
@@ -586,6 +591,15 @@ export const api = {
       query.set('format', format);
     }
     return request<FeedPage>(`/feed?${query.toString()}`, { token });
+  },
+
+  /**
+   * Publications créées après `since` (ISO) : sonde légère de la pastille
+   * « Nouvelles publications », sans session de fil ni hydratation média.
+   */
+  feedFresh(token: string, tab: FeedTab, since: string) {
+    const query = new URLSearchParams({ tab, since });
+    return request<FeedFreshPage>(`/feed/fresh?${query.toString()}`, { token });
   },
 
   /** Réaction à une publication (une seule par compte, type modifiable). */
