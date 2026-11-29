@@ -5,15 +5,22 @@ import {
   markReadLocally,
   mergeNotificationPage,
 } from './notifications-model';
+import { readNotificationCache, writeNotificationCache } from './notifications-cache';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { SocialNotification } from '@/lib/types';
 
 export function useNotifications() {
   const { token } = useAuth();
-  const [items, setItems] = useState<SocialNotification[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  // Page préchargée par le fil : l'onglet s'ouvre déjà rempli, et la requête
+  // de montage ne fait que rafraîchir la liste en silence — aucun écran de
+  // chargement, comme les onglets voisins de Facebook.
+  const snapshot = token ? readNotificationCache(token) : null;
+  const [items, setItems] = useState<SocialNotification[]>(snapshot?.items ?? []);
+  const [cursor, setCursor] = useState<string | null>(snapshot?.nextCursor ?? null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
+    snapshot ? 'ready' : 'loading',
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +46,10 @@ export function useNotifications() {
         setCursor(page.nextCursor);
         setError(null);
         setStatus('ready');
+        if (options.reset) {
+          // La première page sert aussi d'amorce au prochain démarrage.
+          writeNotificationCache(token, page);
+        }
       } catch {
         setError('Impossible de charger ton activité. Vérifie ta connexion.');
         setStatus((current) => (current === 'ready' ? 'ready' : 'error'));

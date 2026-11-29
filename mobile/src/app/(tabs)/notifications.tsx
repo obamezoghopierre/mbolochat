@@ -19,6 +19,7 @@ import {
   countUnread,
   notificationLabel,
 } from '@/features/social/notifications/notifications-model';
+import { NotificationsSkeleton } from '@/features/social/notifications/notifications-skeleton';
 import { useNotifications } from '@/features/social/notifications/use-notifications';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
@@ -48,11 +49,9 @@ export default function NotificationsScreen() {
 
   const empty = () => {
     if (activity.status === 'loading') {
-      return (
-        <View style={styles.centered}>
-          <ActivityIndicator color={theme.accent} />
-        </View>
-      );
+      // Première ouverture sans page préchargée : les lignes d'activité sont
+      // déjà dessinées, le réseau n'a plus qu'à les remplir.
+      return <NotificationsSkeleton />;
     }
     if (activity.status === 'error') {
       return (

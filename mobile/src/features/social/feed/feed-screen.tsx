@@ -24,6 +24,7 @@ import ReAnimated, {
 import { useNetworkState } from 'expo-network';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FadeIn } from '@/components/fade-in';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import {
@@ -38,6 +39,7 @@ import {
 } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 import type { FeedPost, FeedTab } from '@/lib/types';
+import { FeedSkeleton, ReelsSkeleton } from './feed-skeleton';
 import { COMMENTS_SHEET_SNAP_RATIO, CommentsSheet } from './pager/comments-sheet';
 import { FLOW_TOP_BAR, FeedPager, type FeedPagerActions } from './pager/feed-pager';
 import { OnMediaShadow, useTextPostTones } from './pager/feed-tokens';
@@ -610,9 +612,8 @@ function FeedSurfaceView({
   const [screenHeight, setScreenHeight] = useState(0);
   const feed = useFeed(tab, { deferNetwork });
 
-  // Démarrage : l'écran de lancement natif disparaît quand le fil d'accueil
-  // a quelque chose à montrer (posts, état vide ou erreur), jamais avant. Le
-  // premier média est préchargé pour s'afficher sans « pop » au fondu.
+  // Premier média du fil préchargé : il s'affiche sans « pop » au fondu des
+  // cartes, et le contenu est réputé posé pour les onglets voisins.
   const firstPost = feed.items[0];
   const [launchMediaReady, setLaunchMediaReady] = useState(false);
   useEffect(() => {
@@ -629,11 +630,22 @@ function FeedSurfaceView({
       cancelled = true;
     };
   }, [firstPost, launchMediaReady, onHomeReady]);
+  // L'écran de lancement natif s'efface dès que le fil a quelque chose à
+  // montrer, squelette compris : au démarrage à froid, la place des cartes
+  // apparaît tout de suite, comme chez Instagram — jamais de logo
+  // intermédiaire ni de page noire.
+  const feedScreensReady = screenHeight > 0;
+  useEffect(() => {
+    if (onHomeReady && feedScreensReady) {
+      markLaunchReady();
+    }
+  }, [feedScreensReady, onHomeReady]);
+  // Le premier contenu réellement posé libère les onglets voisins : leur
+  // préchargement ne doit pas passer devant la requête du fil d'accueil.
   const homeContentReady =
-    feed.status !== 'loading' && screenHeight > 0 && (!firstPost || launchMediaReady);
+    feed.status !== 'loading' && feedScreensReady && (!firstPost || launchMediaReady);
   useEffect(() => {
     if (onHomeReady && homeContentReady) {
-      markLaunchReady();
       onHomeReady();
     }
   }, [homeContentReady, onHomeReady]);
@@ -735,38 +747,48 @@ function FeedSurfaceView({
       style={styles.container}
       onLayout={(event) => setScreenHeight(event.nativeEvent.layout.height)}>
       {feed.items.length === 0 ? (
-        // Centré entre la barre du haut et la barre d'onglets flottante :
-        // sans ces marges, le bas (suggestions) passe sous la navigation.
-        <View
-          style={[
-            styles.emptyFill,
-            { paddingTop: topInset + FLOW_TOP_BAR, paddingBottom: barInset },
-          ]}>
-          {renderEmpty(feed, tab)}
-          {/* Fil vide (nouveau compte) : des comptes à suivre pour démarrer. */}
-          {feed.status === 'ready' && token ? (
-            <View style={styles.emptySuggestions}>
-              <SuggestedAccountsCard token={token} />
-            </View>
-          ) : null}
-        </View>
+        feed.status === 'loading' ? (
+          // Premier chargement (aucun instantané sur l'appareil) : la place des
+          // cartes est déjà dessinée, le réseau n'a plus qu'à la remplir.
+          <FeedSkeleton top={topInset + FLOW_TOP_BAR} bottom={barInset} />
+        ) : (
+          // Centré entre la barre du haut et la barre d'onglets flottante :
+          // sans ces marges, le bas (suggestions) passe sous la navigation.
+          <View
+            style={[
+              styles.emptyFill,
+              { paddingTop: topInset + FLOW_TOP_BAR, paddingBottom: barInset },
+            ]}>
+            {renderEmpty(feed, tab)}
+            {/* Fil vide (nouveau compte) : des comptes à suivre pour démarrer. */}
+            {feed.status === 'ready' && token ? (
+              <View style={styles.emptySuggestions}>
+                <SuggestedAccountsCard token={token} />
+              </View>
+            ) : null}
+          </View>
+        )
       ) : (
-        <FeedPager
-          mode="flow"
-          items={feed.items}
-          height={height}
-          barInset={barInset}
-          playbackActive={playbackActive && !reelsVisible}
-          refreshing={feed.refreshing}
-          hasMore={feed.hasMore}
-          hideOverlays={hideOverlays}
-          onLoadMore={feed.loadMore}
-          onRefresh={feed.refresh}
-          onOpenReels={(post) => setReelsFrom(post.id)}
-          freshPosts={feed.freshPosts}
-          onShowFresh={feed.refresh}
-          actions={pagerActions}
-        />
+        // Le fil se pose en fondu sur le squelette : le passage du gris aux
+        // cartes ne fait pas de saut visuel.
+        <FadeIn style={styles.container}>
+          <FeedPager
+            mode="flow"
+            items={feed.items}
+            height={height}
+            barInset={barInset}
+            playbackActive={playbackActive && !reelsVisible}
+            refreshing={feed.refreshing}
+            hasMore={feed.hasMore}
+            hideOverlays={hideOverlays}
+            onLoadMore={feed.loadMore}
+            onRefresh={feed.refresh}
+            onOpenReels={(post) => setReelsFrom(post.id)}
+            freshPosts={feed.freshPosts}
+            onShowFresh={feed.refresh}
+            actions={pagerActions}
+          />
+        </FadeIn>
       )}
 
       {reelsVisible ? (
@@ -881,19 +903,25 @@ function ReelsTabView({
   return (
     <View style={styles.container} onLayout={(event) => setHeight(event.nativeEvent.layout.height)}>
       {height > 0 && items.length > 0 ? (
-        <FeedPager
-          mode="pager"
-          items={items}
-          height={height}
-          barInset={TabBarHeight + insets.bottom}
-          playbackActive={playbackActive}
-          refreshing={videos.refreshing}
-          hasMore={videos.hasMore}
-          hideOverlays={hideOverlays}
-          onLoadMore={videos.loadMore}
-          onRefresh={videos.refresh}
-          actions={actions}
-        />
+        <FadeIn style={styles.container}>
+          <FeedPager
+            mode="pager"
+            items={items}
+            height={height}
+            barInset={TabBarHeight + insets.bottom}
+            playbackActive={playbackActive}
+            refreshing={videos.refreshing}
+            hasMore={videos.hasMore}
+            hideOverlays={hideOverlays}
+            onLoadMore={videos.loadMore}
+            onRefresh={videos.refresh}
+            actions={actions}
+          />
+        </FadeIn>
+      ) : videos.status === 'loading' && !videos.loadingMore ? (
+        // Onglet ouvert avant la réponse du fil vidéo : la page se dessine vide
+        // plutôt que d'afficher une roue d'attente.
+        <ReelsSkeleton />
       ) : (
         <View
           style={[
@@ -1018,14 +1046,18 @@ function ReelsLayer({
         actions={actions}
       />
       {items.length === 0 ? (
-        <View
-          style={[
-            styles.emptyFill,
-            styles.reelsEmpty,
-            { paddingBottom: barInset },
-          ]}>
-          {renderReelsEmpty(videos)}
-        </View>
+        videos.status === 'loading' && !videos.loadingMore ? (
+          <ReelsSkeleton />
+        ) : (
+          <View
+            style={[
+              styles.emptyFill,
+              styles.reelsEmpty,
+              { paddingBottom: barInset },
+            ]}>
+            {renderReelsEmpty(videos)}
+          </View>
+        )
       ) : null}
       {items.length > 0 && videos.loadingMore ? (
         <View style={[styles.footer, { bottom: barInset + Spacing.five }]}>

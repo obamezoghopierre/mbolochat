@@ -354,6 +354,42 @@ export const MediaSurface = {
 } as const;
 
 /**
+ * Squelettes de chargement : blocs neutres traversés par une bande claire,
+ * comme les écrans en attente de Facebook et Instagram.
+ *
+ * La teinte du bloc vient toujours de la surface qui le porte (`tones.badge`
+ * sur les cartes du fil, `theme.backgroundSelected` sur les écrans) : seule la
+ * bande du balayage a besoin d'une valeur par thème.
+ */
+export const SkeletonSurface = {
+  band: { light: 'rgba(255,255,255,0.70)', dark: 'rgba(255,255,255,0.10)' },
+  /** Durée d'un balayage complet, en millisecondes. */
+  sweepMs: 1200,
+  /** Décalage entre deux blocs voisins : le balayage part en cascade. */
+  staggerMs: 70,
+} as const;
+
+/** Mesures des squelettes : carte du fil, page plein écran, ligne de liste. */
+export const SkeletonMetrics = {
+  /** En-tête de carte : avatar rond, à la taille de celui d'une publication. */
+  feedAvatar: 36,
+  /** Hauteur des lignes de texte fantômes. */
+  lineHeight: 10,
+  /** Largeurs relatives des deux lignes d'identité (nom, méta). */
+  identityLineWidths: [0.45, 0.25] as const,
+  /** Média d'une carte : hauteur = largeur × ratio (4:5, comme Instagram). */
+  feedMediaRatio: 1.25,
+  /** Cartes fantômes du fil : la seconde dépasse sous le pli, comme le vrai fil. */
+  feedCards: 2,
+  /** Pastilles du pied de carte (J'aime, commentaire, partage). */
+  feedAction: 20,
+  /** Avatar d'une ligne de liste (activité). */
+  rowAvatar: 40,
+  /** Lignes fantômes d'une liste en attente. */
+  rows: 9,
+} as const;
+
+/**
  * Écran d'appel (1:1 et groupe) : surface bleutée sombre, indépendante du thème
  * clair/sombre de l'application.
  */
