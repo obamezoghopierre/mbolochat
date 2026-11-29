@@ -416,7 +416,7 @@ export const CallMetrics = {
 } as const;
 
 /** Hauteur utile de la barre d'onglets, hors inset système. */
-export const TabBarHeight = 58;
+export const TabBarHeight = 48;
 
 /**
  * Surface de la barre d'onglets.

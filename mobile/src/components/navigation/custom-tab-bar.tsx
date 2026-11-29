@@ -11,7 +11,6 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 import Animated, {
-  interpolate,
   interpolateColor,
   useAnimatedStyle,
   runOnJS,
@@ -225,12 +224,6 @@ function TabButton({
     transform: [{ scale: scale.value }],
   }));
 
-  // Indicateur actif : un trait court qui s'ouvre et apparaît en fondu.
-  const indicatorStyle = useAnimatedStyle(() => ({
-    opacity: progress.value,
-    width: interpolate(progress.value, [0, 1], [0, INDICATOR_WIDTH]),
-  }));
-
   const labelStyle = useAnimatedStyle(() => ({
     color: interpolateColor(
       progress.value,
@@ -274,13 +267,6 @@ function TabButton({
       <Animated.Text numberOfLines={1} style={[styles.label, labelStyle]}>
         {label}
       </Animated.Text>
-      <Animated.View
-        style={[
-          styles.indicator,
-          { backgroundColor: labelColors.active },
-          indicatorStyle,
-        ]}
-      />
     </Pressable>
   );
 }
@@ -342,9 +328,6 @@ const PRESSED_SCALE = 0.8;
 /** Taille des icônes d'onglet. */
 const ICON_SIZE = 21;
 
-/** Longueur du trait actif sous le libellé. */
-const INDICATOR_WIDTH = 16;
-
 /** `tabBarLabel` peut être une chaîne ou une fonction de rendu : on ne garde que le texte. */
 function readLabel(label: unknown): string {
   return typeof label === 'string' ? label : '';
@@ -394,12 +377,6 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingTop: 6,
     paddingHorizontal: 2,
-  },
-  // Trait actif sous le libellé : il s'ouvre depuis le centre.
-  indicator: {
-    height: 2.5,
-    borderRadius: 1.25,
-    backgroundColor: TabBarSurface.active,
   },
   // Le libellé est borné à la largeur de son onglet (`flexShrink` + centre) :
   // les cinq colonnes restent d'égale largeur et « Profil » ne déborde plus.
