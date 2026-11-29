@@ -29,7 +29,7 @@ import {
   TopScrim,
   type FeedPagerActions,
 } from '../feed/pager/feed-pager';
-import { isVideoPost } from '../feed/pager/feed-media';
+import { isPlayableVideo } from '../feed/pager/feed-media';
 import { OnMediaShadow } from '../feed/pager/feed-tokens';
 import { useReportPublication } from '../feed/use-report-publication';
 import { useAuth } from '@/lib/auth-context';
@@ -356,7 +356,7 @@ export function DiscoverViewer({
               style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
               <Icon icon={ChevronLeft} size={Spacing.five} color={FeedSurface.onMedia} />
             </Pressable>
-            {isVideoPost(items[activeIndex] ?? items[0]) ? (
+            {isPlayableVideo(items[activeIndex] ?? items[0]) ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={

@@ -51,6 +51,15 @@ export function isPlayableVideo(post: FeedPost): boolean {
   return playable.length === 1 && playable[0].kind === 'video';
 }
 
+/**
+ * La publication contient-elle au moins une vidéo lisible ? Vrai pour une
+ * vidéo seule (tout format) comme pour une diapositive vidéo de carrousel :
+ * dans les deux cas, un tap sur la vidéo peut ouvrir le plein écran Reels.
+ */
+export function hasPlayableVideo(post: FeedPost): boolean {
+  return (post.media ?? []).some((media) => media.kind === 'video' && Boolean(media.url));
+}
+
 /** Nombre de médias supplémentaires, affiché en pastille si > 0. */
 export function extraMediaCount(post: FeedPost): number {
   return Math.max(0, (post.media ?? []).length - 1);

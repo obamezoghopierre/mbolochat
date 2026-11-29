@@ -91,10 +91,11 @@ export function ImagePage({
   muted: boolean;
   onToggleMuted: () => void;
   /**
-   * Vidéo verticale seule dans le fil d'accueil : un tap ouvre le plein écran
-   * Reels, comme Instagram. Sans ce rappel, le tap coupe ou remet le son.
+   * Vidéo dans le fil d'accueil : un tap sur une diapositive vidéo ouvre le
+   * plein écran Reels sur cette vidéo, comme Instagram. Reçoit l'index de la
+   * diapositive dans le carrousel. Sans ce rappel, le tap coupe ou remet le son.
    */
-  onOpenReels?: () => void;
+  onOpenReels?: (mediaIndex: number) => void;
 }) {
   const tones = useTextPostTones();
   const { width: windowWidth } = useWindowDimensions();
@@ -108,12 +109,19 @@ export function ImagePage({
   const author = post.author;
 
   // L'API renvoie des chemins signés relatifs : `<Image>` exige une URL absolue.
+  // `sourceIndex` garde la position dans `post.media` : le tap sur une vidéo
+  // doit désigner la diapositive d'origine, pas l'entrée filtrée.
   const media = useMemo(
     () =>
       (post.media ?? [])
-        .filter((entry) => entry.kind === 'image' || entry.kind === 'video')
-        .map((entry) => ({
+        .map((entry, sourceIndex) => ({ entry, sourceIndex }))
+        .filter(
+          ({ entry }) =>
+            (entry.kind === 'image' || entry.kind === 'video') && Boolean(entry.url),
+        )
+        .map(({ entry, sourceIndex }) => ({
           ...entry,
+          sourceIndex,
           url: resolveMediaUrl(entry.url),
           posterUrl: resolveMediaUrl(entry.posterUrl),
         }))
@@ -177,7 +185,7 @@ export function ImagePage({
       return;
     }
     if (onOpenReels) {
-      onOpenReels();
+      onOpenReels(media[index]?.sourceIndex ?? index);
     } else {
       onToggleMuted();
     }

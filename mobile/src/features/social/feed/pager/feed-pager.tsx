@@ -65,7 +65,7 @@ import type {
   SocialReaction,
 } from '@/lib/types';
 import { FeedActionRail, type FeedActions, type FeedActionState } from './action-rail';
-import { isPlayableVideo, isVideoPost, primaryMedia } from './feed-media';
+import { hasPlayableVideo, isPlayableVideo, primaryMedia } from './feed-media';
 import { useTextPostTones } from './feed-tokens';
 import { videoPosterUrl, videoSourceUrl } from './video-source';
 import { ImagePage } from './image-page';
@@ -155,8 +155,8 @@ export function FeedPager({
   /**
    * Visionneuse plein écran (grille Découvrir, écran de publication) : chaque
    * page garde le rail vertical et la légende superposée façon Reels, même
-   * pour une photo. Dans le fil normal, seule une vidéo verticale seule a ce
-   * traitement (`isVideoPost`) ; une photo s'y affiche en carte, avec son
+   * pour une photo. Dans le fil normal, seule une vidéo seule a ce
+   * traitement (`isPlayableVideo`) ; une photo s'y affiche en carte, avec son
    * pied horizontal. Instagram applique la même distinction : sa grille
    * Explorer ouvre toute publication en plein écran avec rail vertical,
    * photo ou vidéo, alors que son fil garde les cartes pour les photos.
@@ -213,8 +213,11 @@ export function FeedPager({
   mode?: 'flow' | 'pager';
   /** Page affichée à l'ouverture (Reels ouverts depuis une carte). */
   initialIndex?: number;
-  /** Fil libre : ouvre le plein écran Reels sur cette vidéo. */
-  onOpenReels?: (post: FeedPost) => void;
+  /**
+   * Fil libre : ouvre le plein écran Reels sur la vidéo touchée.
+   * `mediaIndex` désigne la diapositive dans `post.media` (carrousel).
+   */
+  onOpenReels?: (post: FeedPost, mediaIndex?: number) => void;
   /** Voir le commentaire de `forceFullScreen` au-dessus des props. */
   forceFullScreen?: boolean;
   /** Publications arrivées depuis le chargement (pastille d'avatars). */
@@ -306,7 +309,7 @@ export function FeedPager({
   // restent sur fond sombre.
   // Fil libre : tout est en carte, donc clair en thème clair.
   const feedPageIsLight =
-    scheme === 'light' && (flow || (!!activeItem && !isVideoPost(activeItem)));
+    scheme === 'light' && (flow || (!!activeItem && !isPlayableVideo(activeItem)));
   // Seul le fil visible publie sa teinte : le fil d'accueil et les Reels
   // ouverts par-dessus sont montés ensemble.
   useEffect(() => {
@@ -688,7 +691,7 @@ export function FeedPager({
           // grille Découvrir ou écran de publication) : là, comme sur l'écran
           // Explorer d'Instagram, toute publication garde le rail vertical et la
           // légende superposée, photo ou vidéo.
-          const isCardPost = flow || (!forceFullScreen && !isVideoPost(item));
+          const isCardPost = flow || (!forceFullScreen && !isPlayableVideo(item));
           const chrome = {
             height,
             barInset,
@@ -756,7 +759,7 @@ export function FeedPager({
           return (
             <>
             <View style={[flow ? styles.flowItem : styles.page, flow ? null : { height }, { width: '100%' }]}>
-              {!flow && isVideoPost(item) ? (
+              {!flow && isPlayableVideo(item) ? (
                 videoMode === 'play' ? (
                   <VideoPage
                     post={item}
@@ -791,7 +794,9 @@ export function FeedPager({
                   muted={muted}
                   onToggleMuted={toggleMuted}
                   onOpenReels={
-                    flow && onOpenReels && isVideoPost(item) ? () => onOpenReels(item) : undefined
+                    flow && onOpenReels && hasPlayableVideo(item)
+                      ? (mediaIndex) => onOpenReels(item, mediaIndex)
+                      : undefined
                   }
                 />
                 </>
