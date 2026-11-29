@@ -808,6 +808,10 @@ export const fr = {
     suggestedFollowing: 'Abonné',
     postOptionsTitle: (name: string) => `Publication de ${name}`,
     aboutAccount: 'À propos de ce compte',
+    /** Option « ⋯ » du fil, comme Instagram : explique le classement. */
+    whySeeingThis: 'Pourquoi je vois cette publication ?',
+    whySeeingThisBody:
+      'Le fil te propose des publications selon tes abonnements, tes réactions et commentaires récents, et la popularité des contenus.',
     aboutIntro: 'Pour t’aider à savoir à qui tu as affaire, voici quelques informations sur ce compte.',
     aboutJoined: 'Date d’inscription',
     aboutPlace: 'Lieu',

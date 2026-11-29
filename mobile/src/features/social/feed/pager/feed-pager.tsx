@@ -2,7 +2,6 @@ import * as Haptics from 'expo-haptics';
 import { NetworkStateType, useNetworkState } from 'expo-network';
 import {
   Bookmark,
-  CircleUser,
   HeartOff,
   MessageCircleOff,
   Pin,
@@ -10,7 +9,6 @@ import {
   Flame,
   Info,
   Link2,
-  QrCode,
   Share2,
   UserMinus,
   Heart,
@@ -18,6 +16,7 @@ import {
   Quote,
   Repeat2,
   ShieldAlert,
+  Sparkles,
   Star,
   Trash2,
   UserX,
@@ -276,6 +275,8 @@ export function FeedPager({
   const [repostTarget, setRepostTarget] = useState<FeedPost | null>(null);
   /** Menu ⋯ de l'en-tête de publication (options façon Instagram). */
   const [menuTarget, setMenuTarget] = useState<FeedPost | null>(null);
+  /** « Pourquoi je vois cette publication ? » : feuille d'explication. */
+  const [whyOpen, setWhyOpen] = useState(false);
   /** « À propos de ce compte » : identifiant du compte affiché. */
   const [aboutTarget, setAboutTarget] = useState<string | null>(null);
   /** Publication à ranger dans une collection (« Enregistrer dans… »). */
@@ -572,19 +573,22 @@ export function FeedPager({
             save: () => void actions.toggleSave(menuTarget),
             copyLink: () => void copyLink(menuTarget),
             share: () => setShareTarget(menuTarget),
-            qr: () => setQrTarget(menuTarget),
-            profile: () => openProfile(menuTarget),
             unfollow: () => void unfollowAuthor(menuTarget),
             about: () => setAboutTarget(menuTarget.author.id),
+            why: () => setWhyOpen(true),
             toggleComments: () => void setAuthorOption(menuTarget, 'commentsDisabled'),
             toggleLikes: () => void setAuthorOption(menuTarget, 'hideLikeCount'),
             togglePin: () => void togglePin(menuTarget),
-            rest: moderationActions(menuTarget, actions, user?.id ?? null, () =>
+            moderation: moderationActions(menuTarget, actions, user?.id ?? null, () =>
               setMenuTarget(null),
             ),
+            report:
+              menuTarget.author.id === user?.id
+                ? null
+                : reportAction(menuTarget, actions, () => setMenuTarget(null)),
           })
         : [],
-    [actions, copyLink, menuTarget, openProfile, setAuthorOption, togglePin, unfollowAuthor, user?.id],
+    [actions, copyLink, menuTarget, setAuthorOption, togglePin, unfollowAuthor, user?.id],
   );
   /* eslint-enable react-hooks/refs */
 
@@ -917,10 +921,6 @@ export function FeedPager({
               token={token}
               currentUserId={user?.id ?? null}
               onPick={sendPostToConversation}
-              onCopyLink={() => {
-                setShareTarget(null);
-                void copyLink(shareTarget);
-              }}
               onShare={() => {
                 setShareTarget(null);
                 void share(shareTarget);
@@ -1001,13 +1001,6 @@ export function FeedPager({
                     ]
                   : []
               }
-              moreActions={
-                shareTarget
-                  ? moderationActions(shareTarget, actions, user?.id ?? null, () =>
-                      setShareTarget(null),
-                    )
-                  : []
-              }
             />
           ) : null
         }
@@ -1022,6 +1015,19 @@ export function FeedPager({
         title={menuTarget ? fr.social.postOptionsTitle(menuTarget.author.displayName) : undefined}
         actions={menuActions}
         onClose={() => setMenuTarget(null)}
+      />
+
+      {/* Explication du classement, façon « Why you're seeing this post ». */}
+      <ActionSheet
+        visible={whyOpen}
+        title={fr.social.whySeeingThis}
+        header={
+          <ThemedText type="small" themeColor="textSecondary" style={styles.whyBody}>
+            {fr.social.whySeeingThisBody}
+          </ThemedText>
+        }
+        actions={[]}
+        onClose={() => setWhyOpen(false)}
       />
 
       <PostQrSheet post={qrTarget} onClose={() => setQrTarget(null)} />
@@ -1133,21 +1139,39 @@ function moderationActions(
       onPress: run(() => actions.remove(target)),
     });
   }
-  list.push({
-    key: 'report',
-    label: fr.social.reportPublication,
-    icon: ShieldAlert,
-    danger: true,
-    onPress: run(() => actions.report(target)),
-  });
   return list;
 }
 
 /**
- * Menu ⋯ d'une publication, comme Instagram : Enregistrer, Partager, lien et
- * QR en tête ; puis profil / ne plus suivre / à propos du compte ; puis les
- * options de modération (pas intéressé, masquer, modifier, supprimer,
- * signaler).
+ * « Signaler » : uniquement sur la publication d'autrui, comme Instagram —
+ * on ne signale pas sa propre publication. Toujours en dernier, en rouge.
+ */
+function reportAction(
+  target: FeedPost,
+  actions: FeedPagerActions,
+  close: () => void,
+): ShareSheetAction {
+  return {
+    key: 'report',
+    label: fr.social.reportPublication,
+    icon: ShieldAlert,
+    danger: true,
+    onPress: () => {
+      close();
+      void actions.report(target);
+    },
+  };
+}
+
+/**
+ * Menu ⋯ d'une publication, organisé comme celui d'Instagram :
+ * Enregistrer, Copier le lien, Partager vers… en tête ; puis, pour la
+ * publication d'autrui, « Pourquoi je vois cette publication ? », les
+ * options de modération (pas intéressé, masquer l'auteur), ne plus suivre,
+ * à propos du compte et Signaler en dernier. Pour sa propre publication :
+ * les réglages d'auteur (épingler, J’aime, commentaires) puis modifier et
+ * supprimer — jamais Signaler. Ni « Voir le profil » (l'auteur du header
+ * est déjà tappable) ni QR code (il vit dans la feuille de partage).
  */
 function postMenuActions(
   target: FeedPost,
@@ -1156,14 +1180,16 @@ function postMenuActions(
     save: () => void;
     copyLink: () => void;
     share: () => void;
-    qr: () => void;
-    profile: () => void;
     unfollow: () => void;
     about: () => void;
+    why: () => void;
     toggleComments: () => void;
     toggleLikes: () => void;
     togglePin: () => void;
-    rest: ShareSheetAction[];
+    /** Pas intéressé / masquer l'auteur, ou modifier / supprimer si auteur. */
+    moderation: ShareSheetAction[];
+    /** « Signaler », null sur sa propre publication. */
+    report: ShareSheetAction | null;
   },
 ): SheetAction[] {
   const saved = target.viewer.saved === true;
@@ -1175,10 +1201,20 @@ function postMenuActions(
       selected: saved,
       onPress: handlers.save,
     },
-    { key: 'share', label: fr.social.shareLabel, icon: Share2, onPress: handlers.share },
     { key: 'link', label: fr.social.copyLink, icon: Link2, onPress: handlers.copyLink },
-    { key: 'qr', label: fr.social.qrCodeLabel, icon: QrCode, onPress: handlers.qr },
+    { key: 'share', label: fr.social.shareLabel, icon: Share2, onPress: handlers.share },
   ];
+  const pushModeration = () => {
+    for (const action of handlers.moderation) {
+      list.push({
+        key: action.key,
+        label: action.label,
+        icon: action.icon,
+        destructive: action.danger,
+        onPress: action.onPress,
+      });
+    }
+  };
   if (handlers.own) {
     // Réglages de l'auteur, comme Instagram.
     list.push({
@@ -1199,17 +1235,26 @@ function postMenuActions(
       icon: MessageCircleOff,
       onPress: handlers.toggleComments,
     });
-  }
-  if (!handlers.own) {
-    list.push({ key: 'profile', label: fr.social.viewProfile, icon: CircleUser, onPress: handlers.profile });
+    pushModeration();
+  } else {
+    // « Pourquoi je vois cette publication ? », comme Instagram.
+    list.push({ key: 'why', label: fr.social.whySeeingThis, icon: Sparkles, onPress: handlers.why });
+    pushModeration();
+    list.push({ key: 'about', label: fr.social.aboutAccount, icon: Info, onPress: handlers.about });
+    // Options destructives regroupées en fin de feuille, comme Instagram :
+    // se désabonner puis signaler, toutes deux en rouge.
     if (target.viewer.followingAuthor) {
       list.push({ key: 'unfollow', label: fr.social.unfollow, icon: UserMinus, destructive: true, onPress: handlers.unfollow });
     }
-    list.push({ key: 'about', label: fr.social.aboutAccount, icon: Info, onPress: handlers.about });
-  }
-  // Les options existantes (déjà fermantes) : ActionSheet ferme aussi.
-  for (const action of handlers.rest) {
-    list.push({ key: action.key, label: action.label, icon: action.icon, destructive: action.danger, onPress: action.onPress });
+    if (handlers.report) {
+      list.push({
+        key: handlers.report.key,
+        label: handlers.report.label,
+        icon: handlers.report.icon,
+        destructive: true,
+        onPress: handlers.report.onPress,
+      });
+    }
   }
   return list;
 }
@@ -1470,5 +1515,9 @@ const styles = StyleSheet.create({
   toastAction: {
     color: FeedSurface.follow,
     fontWeight: '700',
+  },
+  whyBody: {
+    paddingHorizontal: Spacing.four,
+    paddingBottom: Spacing.three,
   },
 });

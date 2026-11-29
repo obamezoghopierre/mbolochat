@@ -56,20 +56,16 @@ export function ShareTargetsRow({
   token,
   currentUserId,
   onPick,
-  onCopyLink,
   onShare,
   onShareTo,
   onShowQr,
   extraActions,
-  moreActions,
   onSendMany,
   onSocial,
 }: {
   token: string;
   currentUserId: string | null;
   onPick: (conversation: ConversationSummary) => void;
-  /** « Copier le lien » : affiché en fin de rangée quand fourni. */
-  onCopyLink?: () => void;
   /** « Partager… » (feuille système) : affiché en fin de rangée. */
   onShare?: () => void;
   /** « Partager à » : ouvre le sélecteur d'amis pour un envoi en MP. */
@@ -78,11 +74,6 @@ export function ShareTargetsRow({
   onShowQr?: () => void;
   /** Actions ajoutées en fin de rangée de partage (Republier, Citer). */
   extraActions?: ShareSheetAction[];
-  /**
-   * Options de la publication (pas intéressé, masquer, modifier, supprimer,
-   * signaler), en liste sous les partages — séparées comme sur Instagram.
-   */
-  moreActions?: ShareSheetAction[];
   /**
    * Envoi groupé, comme Instagram : plusieurs discussions cochées et un
    * message facultatif. Seules les discussions non chiffrées y participent ;
@@ -175,12 +166,10 @@ export function ShareTargetsRow({
   }, [conversations, currentUserId, query]);
 
   const hasActions =
-    !!onCopyLink ||
     !!onShare ||
     !!onShareTo ||
     !!onShowQr ||
-    !!extraActions?.length ||
-    !!moreActions?.length;
+    !!extraActions?.length;
   // `conversations === null` : chargement en cours, on ne masque rien encore
   // pour ne pas disparaître puis réapparaître. Une fois chargé, un vrai vide
   // (ni conversation ni erreur) peut masquer la rangée sans autre action.
@@ -292,13 +281,6 @@ export function ShareTargetsRow({
               danger={action.danger}
             />
           ))}
-          {onCopyLink ? (
-            <ShareActionTarget
-              icon={Link2}
-              label={fr.social.copyLink}
-              onPress={onCopyLink}
-            />
-          ) : null}
           {onSocial
             ? SOCIAL_NETWORKS.map((network) => (
                 <ShareActionTarget
@@ -327,27 +309,6 @@ export function ShareTargetsRow({
             />
           ) : null}
         </ScrollView>
-      ) : null}
-      {moreActions && moreActions.length > 0 ? (
-        <View style={[styles.more, { borderTopColor: theme.border }]}>
-          {moreActions.map((action) => {
-            const tint = action.danger ? theme.danger : theme.text;
-            return (
-              <Pressable
-                key={action.key}
-                onPress={action.onPress}
-                accessibilityRole="button"
-                accessibilityLabel={action.label}
-                style={({ pressed }) => [
-                  styles.moreRow,
-                  pressed && { backgroundColor: theme.backgroundSelected },
-                ]}>
-                <Icon icon={action.icon} size={20} color={tint} />
-                <ThemedText style={{ color: tint }}>{action.label}</ThemedText>
-              </Pressable>
-            );
-          })}
-        </View>
       ) : null}
     </View>
   );
@@ -526,18 +487,5 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
     minWidth: 96,
     alignItems: 'center',
-  },
-  more: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    marginTop: Spacing.two,
-    marginHorizontal: -Spacing.three,
-    paddingTop: Spacing.one,
-  },
-  moreRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    minHeight: 48,
-    paddingHorizontal: Spacing.three,
   },
 });
