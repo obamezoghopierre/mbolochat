@@ -124,7 +124,8 @@ export function ImagePage({
   const [index, setIndex] = useState(0);
 
   // Ratio du carrousel : celui de la première photo, borné comme Instagram.
-  // Toutes les photos d'un carrousel partagent ce cadre.
+  // Toutes les photos d'un carrousel partagent ce cadre — comme Instagram,
+  // qui rogne chaque diapositive (vidéo comprise) au ratio de la première.
   const first = media[0];
   const rawAspect =
     first?.width && first?.height ? first.width / first.height : MIN_ASPECT;
