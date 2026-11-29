@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -88,6 +89,17 @@ export class FeedController {
     @Query('limit', new DefaultValuePipe(12), ParseIntPipe) limit: number,
   ) {
     return this.feed.suggestedAccounts(current.sub, limit);
+  }
+
+  /** « Ne plus suggérer » : le compte est exclu des prochaines suggestions. */
+  @Post('suggested-accounts/:accountId/dismiss')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async dismissSuggested(
+    @CurrentUser() current: JwtPayload,
+    @Param('accountId') accountId: string,
+  ) {
+    await this.feed.dismissSuggestedAccount(current.sub, accountId);
+    return { ok: true };
   }
 
   /** Publications d'un compte (grille du profil, épinglées d'abord). */

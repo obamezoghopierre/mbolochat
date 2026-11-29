@@ -1066,6 +1066,28 @@ export const follows = pgTable(
   ],
 );
 
+/**
+ * Comptes écartés via « Ne plus suggérer » dans « Suggestions pour toi ».
+ * Persisté côté serveur : le ✕ ne doit pas réapparaître au prochain chargement.
+ */
+export const suggestionDismissals = pgTable(
+  'suggestion_dismissals',
+  {
+    viewerId: text('viewer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    targetId: text('target_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.viewerId, table.targetId] }),
+  ],
+);
+
 /** Variante générée d'un média social (vignette, poster, rendu plus léger). */
 export interface MediaVariant {
   /** Libellé technique (« thumb », « poster », « 720p »), stable pour le client. */

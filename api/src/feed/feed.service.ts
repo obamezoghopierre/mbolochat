@@ -18,6 +18,7 @@ import {
   publicationSaves,
   publications,
   saveCollections,
+  suggestionDismissals,
   users,
   type TextPageStyle,
 } from '../db/schema.js';
@@ -394,33 +395,55 @@ export class FeedService {
       verified: boolean;
       followerCount: number;
       mutualCount: number;
+      /** Amis en commun (3 max) : nom et avatar, pour les visages Facebook. */
+      mutuals: Array<{ name: string; avatarUrl: string | null }>;
     }>
   > {
     const bounded = Math.min(Math.max(1, limit), 30);
     const result = await this.db.execute(sql`
       with mine as (
-        select following_id from follows where follower_id = ${viewerId}
+        select following_id, status from follows where follower_id = ${viewerId}
+      ),
+      -- Seuls les abonnements acceptés comptent comme « ami » : une demande
+      -- envoyée en attente ne doit ni exclure ni servir de raison.
+      mine_accepted as (
+        select following_id from mine where status = 'accepted'
       ),
       excluded as (
         select ${viewerId}::text as id
         union select following_id from mine
         union select blocked_id from blocks where blocker_id = ${viewerId}
         union select blocker_id from blocks where blocked_id = ${viewerId}
+        union select target_id from suggestion_dismissals where viewer_id = ${viewerId}
       ),
       mutual as (
-        select f.following_id as id, count(*)::int as n
+        select f.following_id as id, count(*)::int as n,
+               jsonb_agg(
+                 jsonb_build_object('name', mu.display_name, 'avatar', mu.avatar_url)
+                 order by mu.follower_count desc, mu.display_name
+               ) as all_mutuals
         from follows f
-        where f.follower_id in (select following_id from mine)
+        join users mu on mu.id = f.follower_id
+        where f.follower_id in (select following_id from mine_accepted)
           and f.status = 'accepted'
         group by f.following_id
+      ),
+      mutual_limited as (
+        select id, n, (
+          select jsonb_agg(e.m order by e.ord)
+          from jsonb_array_elements(all_mutuals) with ordinality as e(m, ord)
+          where e.ord <= 3
+        ) as mutuals
+        from mutual
       )
       select u.id, u.username, u.display_name, u.avatar_url, u.verified,
-             u.follower_count, coalesce(m.n, 0) as mutual_count
+             u.follower_count, coalesce(ml.n, 0) as mutual_count,
+             coalesce(ml.mutuals, '[]'::jsonb) as mutuals
       from users u
-      left join mutual m on m.id = u.id
+      left join mutual_limited ml on ml.id = u.id
       where u.deleted_at is null
         and u.id not in (select id from excluded)
-      order by coalesce(m.n, 0) desc, u.verified desc, u.follower_count desc, u.created_at desc
+      order by coalesce(ml.n, 0) desc, u.verified desc, u.follower_count desc, u.created_at desc
       limit ${bounded}
     `);
     const rows =
@@ -434,7 +457,27 @@ export class FeedService {
       verified: Boolean(row.verified),
       followerCount: Number(row.follower_count ?? 0),
       mutualCount: Number(row.mutual_count ?? 0),
+      mutuals: Array.isArray(row.mutuals)
+        ? (row.mutuals as Array<Record<string, unknown>>).map((entry) => ({
+            name: String(entry.name ?? ''),
+            avatarUrl: (entry.avatar as string | null) ?? null,
+          }))
+        : [],
     }));
+  }
+
+  /**
+   * « Ne plus suggérer » : mémorise l'écartement pour que le compte ne
+   * réapparaisse pas dans les prochaines listes de suggestions.
+   */
+  async dismissSuggestedAccount(
+    viewerId: string,
+    accountId: string,
+  ): Promise<void> {
+    await this.db
+      .insert(suggestionDismissals)
+      .values({ viewerId, targetId: accountId })
+      .onConflictDoNothing();
   }
 
   /**
