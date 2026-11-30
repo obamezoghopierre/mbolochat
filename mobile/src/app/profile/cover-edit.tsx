@@ -30,7 +30,7 @@ import {
 import { useTheme } from "@/hooks/use-theme";
 import { fr } from "@/i18n/fr";
 import { ApiError, api } from "@/lib/api";
-import { API_URL } from "@/lib/config";
+import { resolveMediaUrl } from "@/lib/media-url";
 import { useAuth } from "@/lib/auth-context";
 
 /**
@@ -47,11 +47,7 @@ export default function CoverEditScreen() {
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const coverUri = user?.coverUrl
-    ? user.coverUrl.startsWith("http") || user.coverUrl.startsWith("data:")
-      ? user.coverUrl
-      : `${API_URL}${user.coverUrl}`
-    : null;
+  const coverUri = resolveMediaUrl(user?.coverUrl);
 
   if (!token || !user) {
     return <Redirect href="/login" />;

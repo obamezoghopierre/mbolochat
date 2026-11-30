@@ -25,6 +25,9 @@ const EMPTY_PAGE: TabPageState = {
   loadingMore: false,
 };
 
+type GridPages = Partial<Record<GridTabKey, TabPageState>>;
+const EMPTY_PAGES: GridPages = {};
+
 /** Données exposées aux écrans qui montent la grille et sa visionneuse. */
 export interface ProfileGridPages {
   pageOf(kind: GridTabKey): TabPageState;
@@ -33,9 +36,9 @@ export interface ProfileGridPages {
   /** Appelé par un onglet quand il approche du bas. */
   requestLoadMore(kind: GridTabKey): void;
   /** Recharge la première page (aussi utilisé comme refresh de la visionneuse). */
-  loadTab(kind: GridTabKey): Promise<void>;
+  loadTab(kind: GridTabKey, requestScope?: string): Promise<void>;
   /** Page suivante, dédupliquée (scroll de la grille et de la visionneuse). */
-  loadMoreTab(kind: GridTabKey): Promise<void>;
+  loadMoreTab(kind: GridTabKey, requestScope?: string): Promise<void>;
   /** Écrit dans la liste d'un onglet (actions de la visionneuse). */
   setTabItems(kind: GridTabKey, updater: SetStateAction<FeedPost[]>): void;
 }
@@ -53,16 +56,48 @@ export function useProfileGridPages({
   userId: string;
   token: string;
 }): ProfileGridPages {
-  const [pages, setPages] = useState<Partial<Record<GridTabKey, TabPageState>>>(
-    {},
-  );
+  // Les pages sont cloisonnées par compte visité + session : une réponse
+  // tardive d'un ancien profil ne doit jamais repeindre la grille du nouveau.
+  const scope = `${token}\u0000${userId}`;
+  const [pagesByScope, setPagesByScope] = useState<Record<string, GridPages>>({});
+  const pages = pagesByScope[scope] ?? EMPTY_PAGES;
 
-  // Copie synchrone des pages pour les guards de pagination (loadMoreTab
+  // Copie synchrone des pages pour les gardes de pagination (loadMoreTab
   // lit curseur/loadingMore hors rendu).
-  const pagesRef = useRef(pages);
+  const pagesRef = useRef<{ scope: string; pages: GridPages }>({
+    scope,
+    pages: EMPTY_PAGES,
+  });
   useEffect(() => {
-    pagesRef.current = pages;
-  }, [pages]);
+    pagesRef.current = { scope, pages };
+  }, [scope, pages]);
+
+  // À chaque changement de profil/session, on ne garde que le scope courant :
+  // l'historique de navigation ne transforme pas le hook en cache illimité.
+  useEffect(() => {
+    setPagesByScope((current) => {
+      const keys = Object.keys(current);
+      if (keys.length === 1 && keys[0] === scope) {
+        return current;
+      }
+      return { [scope]: current[scope] ?? {} };
+    });
+  }, [scope]);
+
+  // Une seule première page et une seule page suivante par onglet/scope, même
+  // si plusieurs onglets ou la visionneuse demandent la même donnée.
+  const firstLoads = useRef(new Set<string>());
+  const moreLoads = useRef(new Set<string>());
+
+  const updatePages = useCallback(
+    (requestScope: string, updater: (current: GridPages) => GridPages) => {
+      setPagesByScope((current) => ({
+        ...current,
+        [requestScope]: updater(current[requestScope] ?? EMPTY_PAGES),
+      }));
+    },
+    [],
+  );
 
   const pageOf = useCallback(
     (kind: GridTabKey): TabPageState => pages[kind] ?? EMPTY_PAGE,
@@ -70,13 +105,13 @@ export function useProfileGridPages({
   );
 
   const patchPage = useCallback(
-    (kind: GridTabKey, patch: Partial<TabPageState>) => {
-      setPages((current) => ({
+    (kind: GridTabKey, patch: Partial<TabPageState>, requestScope = scope) => {
+      updatePages(requestScope, (current) => ({
         ...current,
         [kind]: { ...(current[kind] ?? EMPTY_PAGE), ...patch },
       }));
     },
-    [],
+    [scope, updatePages],
   );
 
   const fetchPageFor = useCallback(
@@ -98,31 +133,55 @@ export function useProfileGridPages({
   );
 
   const loadTab = useCallback(
-    async (kind: GridTabKey) => {
+    async (kind: GridTabKey, requestScope = scope) => {
+      const loadKey = `${requestScope}\u0000${kind}`;
+      if (firstLoads.current.has(loadKey)) {
+        return;
+      }
+      firstLoads.current.add(loadKey);
       try {
         const page = await fetchPageFor(kind);
-        patchPage(kind, {
-          items: page.items,
-          cursor: page.nextCursor,
-          loadingMore: false,
-        });
+        patchPage(
+          kind,
+          {
+            items: page.items,
+            cursor: page.nextCursor,
+            loadingMore: false,
+          },
+          requestScope,
+        );
       } catch {
-        patchPage(kind, { items: [], cursor: null, loadingMore: false });
+        patchPage(
+          kind,
+          { items: [], cursor: null, loadingMore: false },
+          requestScope,
+        );
+      } finally {
+        firstLoads.current.delete(loadKey);
       }
     },
-    [fetchPageFor, patchPage],
+    [fetchPageFor, patchPage, scope],
   );
 
   const loadMoreTab = useCallback(
-    async (kind: GridTabKey) => {
-      const current = pagesRef.current[kind] ?? EMPTY_PAGE;
+    async (kind: GridTabKey, requestScope = scope) => {
+      const snapshot =
+        pagesRef.current.scope === requestScope
+          ? pagesRef.current.pages
+          : EMPTY_PAGES;
+      const current = snapshot[kind] ?? EMPTY_PAGE;
       if (!current.cursor || current.loadingMore) {
         return;
       }
-      patchPage(kind, { loadingMore: true });
+      const loadKey = `${requestScope}\u0000${kind}`;
+      if (moreLoads.current.has(loadKey)) {
+        return;
+      }
+      moreLoads.current.add(loadKey);
+      patchPage(kind, { loadingMore: true }, requestScope);
       try {
         const page = await fetchPageFor(kind, current.cursor);
-        setPages((state) => {
+        updatePages(requestScope, (state) => {
           const prev = state[kind] ?? EMPTY_PAGE;
           const known = new Set((prev.items ?? []).map((item) => item.id));
           return {
@@ -140,10 +199,12 @@ export function useProfileGridPages({
         });
       } catch {
         // La page suivante reste disponible via un nouvel essai.
-        patchPage(kind, { loadingMore: false });
+        patchPage(kind, { loadingMore: false }, requestScope);
+      } finally {
+        moreLoads.current.delete(loadKey);
       }
     },
-    [fetchPageFor, patchPage],
+    [fetchPageFor, patchPage, scope, updatePages],
   );
 
   const needLoad = useCallback(
@@ -161,14 +222,14 @@ export function useProfileGridPages({
 
   const setTabItems = useCallback(
     (kind: GridTabKey, updater: SetStateAction<FeedPost[]>) => {
-      setPages((state) => {
+      updatePages(scope, (state) => {
         const prev = state[kind] ?? EMPTY_PAGE;
         const items =
           typeof updater === "function" ? updater(prev.items ?? []) : updater;
         return { ...state, [kind]: { ...prev, items } };
       });
     },
-    [],
+    [scope, updatePages],
   );
 
   return {

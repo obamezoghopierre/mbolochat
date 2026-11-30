@@ -342,6 +342,81 @@ describe('Feed (e2e)', () => {
     );
   });
 
+  it('liste toutes les réactions positives dans « Aimé », avec l’état enregistré', async () => {
+    const author = await register('AimeeGrille');
+    const viewer = await register('AimeGrille');
+    const loved = await publish(author);
+    const clapped = await publish(author);
+    const ignored = await publish(author);
+
+    await request(app.getHttpServer())
+      .post(`/publications/${loved.id}/like`)
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ kind: 'love' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(`/publications/${clapped.id}/like`)
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ kind: 'clap' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(`/publications/${clapped.id}/save`)
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .expect(201);
+
+    const page = (
+      await request(app.getHttpServer())
+        .get('/feed/liked')
+        .set('Authorization', `Bearer ${viewer.token}`)
+        .expect(200)
+    ).body;
+    expect(ids(page)).toEqual(expect.arrayContaining([loved.id, clapped.id]));
+    expect(ids(page)).not.toContain(ignored.id);
+    const savedItem = page.items.find(
+      (item: { id: string }) => item.id === clapped.id,
+    );
+    const unsavedItem = page.items.find(
+      (item: { id: string }) => item.id === loved.id,
+    );
+    expect(savedItem.viewer.saved).toBe(true);
+    expect(unsavedItem.viewer.saved).toBe(false);
+  });
+
+  it('pagine la grille du profil sans perdre les publications épinglées', async () => {
+    const author = await register('GrilleEpingles');
+    const viewer = await register('GrilleLecteur');
+    const all: string[] = [];
+    for (let index = 0; index < 6; index += 1) {
+      all.push((await publish(author, { caption: `Grille ${index}` })).id);
+    }
+    for (const id of all.slice(0, 3)) {
+      await request(app.getHttpServer())
+        .post(`/publications/${id}/pin`)
+        .set('Authorization', `Bearer ${author.token}`)
+        .expect(201);
+    }
+
+    const authored = (cursor?: string) =>
+      request(app.getHttpServer())
+        .get(`/feed/authored/${author.id}`)
+        .query({ limit: 2, ...(cursor ? { cursor } : {}) })
+        .set('Authorization', `Bearer ${viewer.token}`)
+        .expect(200);
+
+    const first = (await authored()).body;
+    const second = (await authored(first.nextCursor)).body;
+    const third = (await authored(second.nextCursor)).body;
+    const collected = [
+      ...ids(first),
+      ...ids(second),
+      ...ids(third),
+    ];
+    expect(collected).toHaveLength(6);
+    expect(new Set(collected).size).toBe(6);
+    expect(collected).toEqual(expect.arrayContaining(all));
+    expect(third.nextCursor).toBeNull();
+  });
+
   it('rejette un onglet inconnu et exige un jeton', async () => {
     const viewer = await register('Valideur');
     await feed(viewer, { tab: 'n-importe-quoi' }).expect(400);

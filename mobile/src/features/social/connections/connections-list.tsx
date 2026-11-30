@@ -41,7 +41,7 @@ export function ConnectionsList({
   /** Dans une `BottomSheet` : le défilement cède le pas au glissement de la feuille. */
   inSheet?: boolean;
 }) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const router = useRouter();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -56,12 +56,24 @@ export function ConnectionsList({
   >({});
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  /** L'API est l'autorité : chaque page remplace les états qu'elle contient. */
+  const mergeStatuses = useCallback((connections: ProfileConnection[]) => {
+    setFollowStatus((previous) => {
+      const next = { ...previous };
+      for (const connection of connections) {
+        next[connection.id] = connection.followStatus ?? "none";
+      }
+      return next;
+    });
+  }, []);
+
   const load = useCallback(async () => {
     if (!token || !userId) return;
     setLoading(true);
     try {
       const page = await loadProfileConnections(token, userId, kind);
       setItems(page.items);
+      mergeStatuses(page.items);
       setCursor(page.nextCursor);
       setError(null);
     } catch (err) {
@@ -70,7 +82,7 @@ export function ConnectionsList({
       setLoading(false);
       setRefreshing(false);
     }
-  }, [kind, token, userId]);
+  }, [kind, mergeStatuses, token, userId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -90,6 +102,7 @@ export function ConnectionsList({
           ...page.items.filter((item) => !known.has(item.id)),
         ];
       });
+      mergeStatuses(page.items);
       setCursor(page.nextCursor);
       setError(null);
     } catch (err) {
@@ -97,11 +110,11 @@ export function ConnectionsList({
     } finally {
       setLoadingMore(false);
     }
-  }, [cursor, kind, loadingMore, token, userId]);
+  }, [cursor, kind, loadingMore, mergeStatuses, token, userId]);
 
   const toggleFollow = useCallback(
     async (connectionId: string) => {
-      if (!token || busyId) return;
+      if (!token || busyId || connectionId === user?.id) return;
       const current = followStatus[connectionId] ?? "none";
       setBusyId(connectionId);
       try {
@@ -120,7 +133,7 @@ export function ConnectionsList({
         setBusyId(null);
       }
     },
-    [busyId, followStatus, token],
+    [busyId, followStatus, token, user?.id],
   );
 
   const renderItem = ({ item }: { item: ProfileConnection }) => {
@@ -153,36 +166,38 @@ export function ConnectionsList({
             </ThemedText>
           </View>
         </Pressable>
-        <Pressable
-          onPress={() => void toggleFollow(item.id)}
-          disabled={busyId !== null}
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          style={({ pressed }) => [
-            styles.followButton,
-            {
-              backgroundColor:
-                status === "none" ? theme.accent : theme.backgroundElement,
-            },
-            pressed && styles.pressed,
-          ]}
-        >
-          {busyId === item.id ? (
-            <ActivityIndicator
-              size="small"
-              color={status === "none" ? theme.onAccent : theme.text}
-            />
-          ) : (
-            <ThemedText
-              type="small"
-              style={{
-                color: status === "none" ? theme.onAccent : theme.text,
-              }}
-            >
-              {label}
-            </ThemedText>
-          )}
-        </Pressable>
+        {item.id === user?.id ? null : (
+          <Pressable
+            onPress={() => void toggleFollow(item.id)}
+            disabled={busyId !== null}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            style={({ pressed }) => [
+              styles.followButton,
+              {
+                backgroundColor:
+                  status === "none" ? theme.accent : theme.backgroundElement,
+              },
+              pressed && styles.pressed,
+            ]}
+          >
+            {busyId === item.id ? (
+              <ActivityIndicator
+                size="small"
+                color={status === "none" ? theme.onAccent : theme.text}
+              />
+            ) : (
+              <ThemedText
+                type="small"
+                style={{
+                  color: status === "none" ? theme.onAccent : theme.text,
+                }}
+              >
+                {label}
+              </ThemedText>
+            )}
+          </Pressable>
+        )}
       </View>
     );
   };

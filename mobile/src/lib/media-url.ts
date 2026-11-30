@@ -8,14 +8,14 @@ import { API_URL } from './config';
  * Native exigent une URL absolue, donc un chemin relatif échoue silencieusement
  * (post affiché, média vide).
  *
- * Une URL déjà absolue (CDN, Giphy) est renvoyée telle quelle.
+ * Une URL déjà absolue (CDN, Giphy, `data:`, `file:`) est renvoyée telle quelle.
  */
 export function resolveMediaUrl(url: string | null | undefined): string | null {
   if (!url) {
     return null;
   }
-  // `//` ou `scheme://` : distante, on ne la touche pas.
-  if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(url)) {
+  // `//hôte` ou un schéma (`https://`, `data:`, `file:`) : ne pas préfixer.
+  if (/^(?:\/\/|[a-z][a-z0-9+.-]*:)/i.test(url)) {
     return url;
   }
   if (url.startsWith('/')) {

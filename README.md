@@ -152,8 +152,8 @@ Toutes les routes REST ci-dessous sont authentifiées par **Bearer token** (sauf
 - `POST /auth/refresh` (rotation, access 15 min + refresh 30 j), `POST /auth/logout`
 - `POST /auth/forgot-password`, `POST /auth/reset-password`, `POST /auth/change-password`
 - `GET /auth/sessions`, `DELETE /auth/sessions/:id`, `DELETE /auth/account`
-- `GET /users/me`, `PATCH /users/me`, `GET /users/me/settings`, `PATCH /users/me/settings`
-- `POST /users/me/avatar`, `DELETE /users/me/avatar`, `POST /users/me/push-token`
+- `GET /users/me`, `PATCH /users/me` (nom, bio, pronoms, travail, études, relation, site), `GET /users/me/settings`, `PATCH /users/me/settings`
+- `POST /users/me/avatar`, `DELETE /users/me/avatar`, `POST /users/me/cover`, `DELETE /users/me/cover`, `POST /users/me/push-token`
 - `GET /users/search?q=`, `GET /users/suggestions`, `GET /users/by-username/:username`, `GET /users/:id`
 - `GET /users/blocked`, `POST /users/:id/block`, `DELETE /users/:id/block`
 - Géolocalisation : `GET /users/geo/reverse`, `GET /users/geo/search`, `POST /users/me/location`, `POST /users/me/birthdate`
@@ -173,13 +173,13 @@ Toutes les routes REST ci-dessous sont authentifiées par **Bearer token** (sauf
 - `GET /e2ee/users/:id/keys` (prekeys publics) — routes désactivées (404) si E2EE est explicitement désactivé
 
 ### Réseau social
-- **Fil** : `GET /feed` (« Pour toi »), `GET /discover`, `GET /feed/suggested-accounts`; `GET /feed/authored/:userId`, `GET /feed/reposts/:userId`
+- **Fil** : `GET /feed` (« Pour toi »), `GET /discover`, `GET /feed/suggested-accounts`; `GET /feed/authored/:userId?media=image|video`, `GET /feed/liked`, `GET /feed/reposts/:userId`
 - **Sauvegardés** : `GET /saved`, `GET /saved/collections`, `POST /saved/collections`, `PATCH/DELETE /saved/collections/:id`, `PUT /saved/:publicationId/collection`
 - **Publications** (`/publications`) : `POST /` (texte/image/carrousel/vidéo), `GET /:id`, `PATCH /:id`, `DELETE /:id`
   - Interactions : `POST/DELETE /:id/like`, `POST /:id/view`, `POST/DELETE /:id/save`, `POST/DELETE /:id/repost`, `POST/DELETE /:id/react`
   - Commentaires : `POST /:id/comments`, `GET /:id/comments`, `GET /:id/replies`, `POST/DELETE /:id/pin`
   - Épinglage : `POST/DELETE /:id/pin`
-- **Abonnements** (`/users/:id/follow`, `/users/me/follow-requests`) : suivre, ne plus suivre, followers/following, demandes (comptes privés), accepter/rejeter
+- **Abonnements** (`/users/:id/follow`, `/users/me/follow-requests`) : suivre, ne plus suivre, followers/following (`viewerState=1` ajoute l'état du visiteur), demandes (comptes privés), accepter/rejeter
 - **Médias sociaux** (`/media/uploads`) : `POST /` (upload présigné S3/R2), `POST /:id/complete`, `GET /:id` ; `GET /media/uploads/gifs/search`, `POST /media/uploads/gifs/:giphyId`
 - **Recherche** : `GET /search?q=`, `GET /search/trending`
 - **Notifications sociales** : `GET /social/notifications`, `POST /social/notifications/read`

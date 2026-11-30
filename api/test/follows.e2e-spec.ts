@@ -247,6 +247,35 @@ describe('Graphe social — follows (e2e)', () => {
     expect(item).not.toHaveProperty('email');
   });
 
+  it('renvoie l’état du visiteur sur demande, sans changer la réponse par défaut', async () => {
+    const owner = await register('EtatProprietaire');
+    const fan = await register('EtatAbonne');
+    const viewer = await register('EtatVisiteur');
+    await follow(fan, owner.id).expect(201);
+
+    const followers = async (query: Record<string, string> = {}) =>
+      request(app.getHttpServer())
+        .get(`/users/${owner.id}/followers`)
+        .query(query)
+        .set('Authorization', `Bearer ${viewer.token}`)
+        .expect(200);
+
+    const itemOf = (body: { items: Array<{ id: string }> }) =>
+      body.items.find((entry) => entry.id === fan.id);
+
+    expect(itemOf((await followers()).body)).not.toHaveProperty('followStatus');
+    expect(itemOf((await followers({ viewerState: '1' })).body)).toHaveProperty(
+      'followStatus',
+      'none',
+    );
+
+    await follow(viewer, fan.id).expect(201);
+    expect(itemOf((await followers({ viewerState: '1' })).body)).toHaveProperty(
+      'followStatus',
+      'accepted',
+    );
+  });
+
   it('ferme les listes d’un compte privé aux inconnus, pas à ses abonnés', async () => {
     const owner = await register('Fermee');
     const fan = await register('Fidele');

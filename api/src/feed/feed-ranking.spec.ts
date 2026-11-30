@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildSessionOrder,
+  decodeAuthoredCursor,
   decodeFeedTimeCursor,
   decodeSessionCursor,
   diversifyAuthors,
+  encodeAuthoredCursor,
   encodeFeedTimeCursor,
   encodeSessionCursor,
   interleaveExploration,
@@ -142,5 +144,42 @@ describe('curseurs', () => {
 
   it('refuse un curseur chronologique invalide', () => {
     expect(() => decodeFeedTimeCursor('n-importe-quoi')).toThrow();
+  });
+
+  it('conserve la date d’épinglage dans le curseur de grille', () => {
+    const pinnedAt = new Date('2026-11-30T10:00:00.000Z');
+    const createdAt = new Date('2026-11-16T12:34:56.000Z');
+    const cursor = encodeAuthoredCursor({ pinnedAt, createdAt, id: 'post-1' });
+    expect(decodeAuthoredCursor(cursor)).toEqual({
+      pinnedAt,
+      createdAt,
+      id: 'post-1',
+    });
+    expect(
+      decodeAuthoredCursor(
+        encodeAuthoredCursor({ pinnedAt: null, createdAt, id: 'post-2' }),
+      ),
+    ).toEqual({
+      pinnedAt: null,
+      createdAt,
+      id: 'post-2',
+    });
+  });
+
+  it('accepte les anciens curseurs de grille et refuse un curseur altéré', () => {
+    const createdAt = new Date('2026-11-16T12:34:56.000Z');
+    expect(decodeAuthoredCursor(encodeFeedTimeCursor(createdAt, 'post-1'))).toEqual({
+      pinnedAt: null,
+      createdAt,
+      id: 'post-1',
+    });
+    expect(() => decodeAuthoredCursor('pas-un-curseur')).toThrow();
+    expect(() =>
+      decodeAuthoredCursor(
+        Buffer.from(JSON.stringify({ p: 'date-invalide', c: '2026-01-01', i: 'post-1' })).toString(
+          'base64url',
+        ),
+      ),
+    ).toThrow();
   });
 });

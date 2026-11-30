@@ -1,5 +1,6 @@
 import { Image } from "expo-image";
 import {
+  BadgeCheck,
   Briefcase,
   Camera,
   GraduationCap,
@@ -37,7 +38,6 @@ import {
 } from "@/features/social/publication/rich-text";
 import { useTheme } from "@/hooks/use-theme";
 import { fr } from "@/i18n/fr";
-import { API_URL } from "@/lib/config";
 import { resolveMediaUrl } from "@/lib/media-url";
 import type { UserProfile } from "@/lib/types";
 
@@ -114,18 +114,10 @@ export function ProfileHeader({
       url: hasScheme ? profile.website : `https://${profile.website}`,
     });
   }
-  const coverUri = profile.coverUrl
-    ? profile.coverUrl.startsWith("http") ||
-      profile.coverUrl.startsWith("data:")
-      ? profile.coverUrl
-      : `${API_URL}${profile.coverUrl}`
-    : null;
-  const avatarUri = profile.avatarUrl
-    ? profile.avatarUrl.startsWith("http") ||
-      profile.avatarUrl.startsWith("data:")
-      ? profile.avatarUrl
-      : `${API_URL}${profile.avatarUrl}`
-    : null;
+  // L'API renvoie des chemins signés relatifs : un seul résolveur évite de
+  // casser les URL absolues, protocol-relative ou `data:`.
+  const coverUri = resolveMediaUrl(profile.coverUrl);
+  const avatarUri = resolveMediaUrl(profile.avatarUrl);
   // Appui sur la couverture ou l'avatar = visionneuse plein écran ; la
   // pastille caméra reste le seul accès à l'édition (`onPressCover`).
   const [viewerUrls, setViewerUrls] = useState<string[] | null>(null);
@@ -319,6 +311,23 @@ export function ProfileHeader({
       </View>
 
       <View style={styles.identity}>
+        {/* Le nom reste dans le profil, sous la photo : la barre du haut porte
+            le @pseudo, comme sur Instagram, et non un doublon du nom. */}
+        <View
+          style={styles.nameRow}
+          accessibilityLabel={
+            profile.social?.verified
+              ? `${profile.displayName}, ${fr.social.verifiedAccount}`
+              : profile.displayName
+          }
+        >
+          <ThemedText style={styles.name} numberOfLines={1}>
+            {profile.displayName}
+          </ThemedText>
+          {profile.social?.verified ? (
+            <Icon icon={BadgeCheck} size={Spacing.threeHalf} color={theme.accent} />
+          ) : null}
+        </View>
         {/* Pronom(s) + « ville · âge » + « Modifier » sur la même ligne. */}
         {profile.pronouns || meta || onPressEdit ? (
           <View style={styles.nameLine}>
@@ -769,6 +778,13 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
     minWidth: 0,
   },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "stretch",
+    gap: Spacing.half,
+  },
+  name: { ...Type.screenTitle, flexShrink: 1 },
   nameLine: {
     flexDirection: "row",
     alignItems: "center",
