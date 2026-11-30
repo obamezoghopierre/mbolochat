@@ -209,6 +209,9 @@ export const Motion = {
 /** Voile sombre derrière les feuilles et modales. */
 export const Scrim = "rgba(0, 0, 0, 0.45)";
 
+/** Voile plus dense des modales posées sur un média (recadrage, aperçu). */
+export const ScrimStrong = "rgba(0, 0, 0, 0.55)";
+
 /** Fond blanc fixe des QR codes : indispensable à la lecture par une caméra. */
 export const QrSurface = "#FFFFFF";
 
@@ -436,6 +439,79 @@ export const CommentMetrics = {
   tightGap: Spacing.half,
   /** Marge interne verticale d'une pastille d'auteur. */
   badgeInset: 1,
+} as const;
+
+/**
+ * Mesures des panneaux de médias posés au-dessus du compositeur : stickers et
+ * GIF partagent la même charpente (barre de recherche, grille, pile d'actions),
+ * donc les mêmes jetons.
+ */
+export const PanelMetrics = {
+  /** Barre de recherche des deux panneaux. */
+  searchBarHeight: 40,
+  searchInputHeight: 38,
+  searchPaddingX: Spacing.two + Spacing.half,
+  /** Gouttière entre deux éléments de la même ligne. */
+  inlineGap: Spacing.one + Spacing.half,
+  /** Écart minimal d'une pastille (icône ↔ libellé). */
+  pillGap: 3,
+  pillHeight: 40,
+  pillPaddingX: 9,
+  chipHeight: 30,
+  chipPaddingX: Spacing.threeHalf,
+  chipRowPaddingY: Spacing.one + Spacing.half,
+  gridPaddingX: 6,
+  gridPaddingBottom: Spacing.two,
+  /** Cellule de la grille GIF : marge interne autour de l'image. */
+  gifCellPadding: 3,
+  /** Damier de transparence d'un sticker : deux teintes fixes, hors thème. */
+  checkerLight: "#E8E4EE",
+  checkerDark: "#F8F5FA",
+  /** Écran de recadrage d'un sticker. */
+  badgeSize: 18,
+  badgeRight: Spacing.two,
+  badgeBottom: 7,
+  /** Pastille « GIF » posée sur une vignette : voile sombre et texte blanc. */
+  badgeSurface: "rgba(0,0,0,0.62)",
+  badgeText: "#FFFFFF",
+  badgePaddingX: 5,
+  badgePaddingY: 1,
+  badgeLeft: Spacing.two,
+  badgeInsetBottom: Spacing.two,
+  /** Fond neutre pendant le chargement d'un GIF. */
+  mediaPlaceholder: "rgba(127,127,127,0.12)",
+  /** Carte vide d'un panneau. */
+  emptyGap: Spacing.two,
+  modalCardMaxWidth: 380,
+  modalCardPadding: Spacing.three + Spacing.half,
+  modalButtonHeight: 42,
+} as const;
+
+/**
+ * Échelle typographique des panneaux de médias (`StickerPanel`, `GifPanel`).
+ * Les libellés y sont plus petits que dans `Type` : ce sont des commandes
+ * d'outil, pas du contenu. Seuls les interlignes déjà présents sont conservés.
+ */
+export const PanelText = {
+  /** Champ de recherche. */
+  input: { fontSize: 15 },
+  /** Pastille d'action (« Créer »). */
+  pill: { fontSize: 12, fontWeight: FontWeight.bold },
+  /** Puce de catégorie. */
+  chip: { fontSize: 12.5 },
+  chipActive: { fontWeight: FontWeight.bold },
+  /** Message d'un panneau vide. */
+  empty: { fontSize: 13 },
+  /** Titre de la modale de recadrage. */
+  modalTitle: { fontSize: 17, fontWeight: FontWeight.bold },
+  /** Explication sous le titre de la modale. */
+  hint: { fontSize: 12.5, lineHeight: 18 },
+  /** Pastille « GIF » sur une vignette. */
+  badge: { fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 0.3 },
+  /** Titre d'un panneau vide. */
+  emptyTitle: { fontSize: 14, fontWeight: FontWeight.bold },
+  /** Mention de source (Tenor). */
+  attribution: { fontSize: 10.5, letterSpacing: 0.3 },
 } as const;
 
 /** Mesures de la feuille de partage (rangée « Envoyer à »). */export const ShareSheetMetrics = {

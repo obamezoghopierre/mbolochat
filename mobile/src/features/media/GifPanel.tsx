@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 
 import type { PanelTheme } from '../emoji/EmojiPanel';
-import { Radii } from '@/constants/theme';
+import { PanelMetrics, PanelText, Radii, Spacing } from '@/constants/theme';
 
 /** Un GIF déjà présent dans la conversation et réutilisable tel quel. */
 export interface RecentGif {
@@ -176,39 +176,57 @@ export function GifPanel({ height, theme, items, onSend, onSearchFocusChange }: 
 
 const styles = StyleSheet.create({
   searchBar: {
-    height: 40,
-    marginHorizontal: 8,
-    marginTop: 4,
-    marginBottom: 4,
-    paddingHorizontal: 10,
+    height: PanelMetrics.searchBarHeight,
+    marginHorizontal: Spacing.two,
+    marginTop: Spacing.one,
+    marginBottom: Spacing.one,
+    paddingHorizontal: PanelMetrics.searchPaddingX,
     borderRadius: Radii.md,
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: PanelMetrics.inlineGap,
   },
   searchInput: {
     flex: 1,
-    height: 38,
-    fontSize: 15,
+    height: PanelMetrics.searchInputHeight,
+    ...PanelText.input,
     paddingVertical: 0,
     paddingHorizontal: 0,
   },
-  grid: { paddingHorizontal: 6, paddingBottom: 8 },
-  cell: { padding: 3 },
-  image: { width: '100%', height: '100%', borderRadius: Radii.sm, backgroundColor: 'rgba(127,127,127,0.12)' },
+  grid: {
+    paddingHorizontal: PanelMetrics.gridPaddingX,
+    paddingBottom: PanelMetrics.gridPaddingBottom,
+  },
+  cell: { padding: PanelMetrics.gifCellPadding },
+  image: {
+    width: '100%',
+    height: '100%',
+    borderRadius: Radii.sm,
+    backgroundColor: PanelMetrics.mediaPlaceholder,
+  },
   badge: {
     position: 'absolute',
-    left: 8,
-    bottom: 8,
+    left: PanelMetrics.badgeLeft,
+    bottom: PanelMetrics.badgeInsetBottom,
     borderRadius: Radii.xs,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    backgroundColor: 'rgba(0,0,0,0.62)',
+    paddingHorizontal: PanelMetrics.badgePaddingX,
+    paddingVertical: PanelMetrics.badgePaddingY,
+    backgroundColor: PanelMetrics.badgeSurface,
   },
-  badgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '700', letterSpacing: 0.3 },
-  empty: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingTop: 40, gap: 8 },
-  emptyTitle: { fontSize: 14, fontWeight: '700', textAlign: 'center' },
-  emptyHint: { fontSize: 12.5, lineHeight: 18, textAlign: 'center' },
-  attribution: { fontSize: 10.5, textAlign: 'center', paddingVertical: 8, letterSpacing: 0.3 },
+  badgeText: { ...PanelText.badge, color: PanelMetrics.badgeText },
+  empty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.five,
+    gap: PanelMetrics.emptyGap,
+  },
+  emptyTitle: { ...PanelText.emptyTitle, textAlign: 'center' },
+  emptyHint: { ...PanelText.hint, textAlign: 'center' },
+  attribution: {
+    ...PanelText.attribution,
+    textAlign: 'center',
+    paddingVertical: Spacing.two,
+  },
 });
