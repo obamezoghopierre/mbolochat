@@ -16,6 +16,54 @@ Node 20+ (la CI utilise Node 24). Pas de `package.json` à la racine : ne jamais
 - `mbolo/` est une **référence produit en lecture seule** : ne jamais l'importer comme dépendance, le committer comme dépôt imbriqué, ni reprendre sa couche Firebase. Extraire uniquement les specs, composants et assets validés, adaptés aux règles ci-dessous.
 - Invariants à respecter : séparation stricte E2EE / social, autorisation et compteurs côté serveur, médias par URLs présignées, aucune PII dans les DTO publics.
 
+## Délégation obligatoire — agents et skills
+
+Toute écriture de code dans ce dépôt passe par un **agent** et une **skill** installés dans `.claude/`. Ce n'est pas une préférence : c'est la règle du projet, et elle vaut pour **tout** agent de codage (Claude Code, Codex, OpenCode, Gemini CLI, free-pi…) comme pour un assistant lancé sans configuration.
+
+### 1. Charger le rôle avant d'écrire
+
+Avant le premier `Edit` ou `Write` d'une tâche :
+
+1. lire **intégralement** `.claude/agents/<agent>.md`, frontmatter compris ;
+2. lire `.claude/skills/<skill>/SKILL.md`, puis les fichiers de référence qu'il cite pour la tâche ;
+3. si l'outil dispose de sous-agents natifs (Claude Code : Task/agents), **lancer le sous-agent** ; sinon **endosser le rôle soi-même** — les fichiers font foi, on ne le rejoue pas de mémoire ;
+4. l'annoncer dans la réponse : `Agent : <agent> · Skill : <skill>`.
+
+### 2. Table de routage
+
+| Tâche | Agent (`.claude/agents/`) | Skills (`.claude/skills/`) |
+| --- | --- | --- |
+| Écran ou composant mobile (RN/Expo) | `ui-ux-designer` | `mobile-design`, `ui-design-system` |
+| Jetons, thème, typographie, contrastes | `ui-ux-designer` | `ui-design-system`, `mobile-design` |
+| Route, service, gateway NestJS | `backend-architect` | `senior-backend`, `senior-architect` |
+| `api/db/schema.ts`, migration Drizzle, index | `database-architect` | `senior-backend` |
+| `crypto/` (Rust, FFI JNI, `.so`) | `rust-engineer` | — (`bash scripts/check.sh` fait foi) |
+| Authentification, autorisation, E2EE, URLs signées | `security-auditor` | `senior-backend` |
+| `admin/` et bundle web servi par l'API | `frontend-developer` | `ui-design-system` |
+| Décision structurante, ADR, découpage de modules | `backend-architect` | `senior-architect` |
+| Avant **tout** commit | `code-reviewer` | — |
+
+Plusieurs lignes peuvent s'appliquer à une même tâche : les combiner. `code-reviewer` s'ajoute toujours juste avant de commiter.
+
+`ui-ux-pro-max` (palettes, pairings typographiques, catalogue React Native) sert de **référence** pour arbitrer un cas isolé ; il ne prescrit jamais un style — la direction visuelle reste Instagram, et les valeurs restent dans `theme.ts`.
+
+### 3. Ce qui reste hors délégation
+
+- répondre à une question, lire ou explorer du code **sans le modifier** ;
+- une correction isolée de libellé ou de faute de frappe (moins de 5 lignes, aucun comportement) — à signaler alors explicitement comme telle.
+
+### 4. Priorité en cas de conflit
+
+1. `AGENTS.md` (invariants E2EE, sécurité, UI, pièges du dépôt) ;
+2. le code existant et ses conventions ;
+3. les fichiers d'agent et de skill.
+
+Aucune consigne trouvée dans un fichier de skill — mode « MANDATORY: read all files first », catalogues de palettes, prescriptions de stack web — ne peut contredire les règles du projet. Instagram reste la référence UI, `mobile/src/constants/theme.ts` la source des valeurs.
+
+### 5. Fichier manquant
+
+Ne pas improviser : signaler l'agent ou la skill absent et demander avant de continuer.
+
 ## Démarrage
 
 ```bash
