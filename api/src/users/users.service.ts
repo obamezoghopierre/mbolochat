@@ -28,6 +28,8 @@ export interface PublicUser {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
+  /** Bandeau du profil ; suit la même visibilité que la photo. */
+  coverUrl: string | null;
   /** Genre déclaré à l'inscription, pour choisir l'avatar par défaut. */
   gender: string | null;
   /** Libellé libre quand le genre est « Personnalisé ». */
@@ -47,6 +49,7 @@ export interface PublicUserView {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
+  coverUrl: string | null;
   gender: string | null;
   /** Libellé libre quand le genre est « Personnalisé ». */
   genderCustom: string | null;
@@ -60,6 +63,7 @@ export function toPublicUser(user: User): PublicUser {
     displayName: user.displayName,
     bio: user.bio,
     avatarUrl: user.avatarUrl,
+    coverUrl: user.coverUrl,
     gender: user.gender,
     genderCustom: user.genderCustom,
     notificationsEnabled: user.notificationsEnabled,
@@ -82,6 +86,7 @@ export function toPublicUserView(user: User, relation: ViewerRelation): PublicUs
     displayName: user.displayName,
     bio: visible ? user.bio : null,
     avatarUrl: visible ? user.avatarUrl : null,
+    coverUrl: visible ? user.coverUrl : null,
     gender: user.gender,
     genderCustom: user.genderCustom,
     createdAt: user.createdAt,
@@ -546,6 +551,7 @@ export class UsersService {
       displayName?: string;
       bio?: string | null;
       avatarUrl?: string | null;
+      coverUrl?: string | null;
       notificationsEnabled?: boolean;
       notificationSound?: boolean;
       notificationPreview?: boolean;
@@ -555,6 +561,7 @@ export class UsersService {
     if (data.displayName !== undefined) patch.displayName = data.displayName;
     if (data.bio !== undefined) patch.bio = data.bio;
     if (data.avatarUrl !== undefined) patch.avatarUrl = data.avatarUrl;
+    if (data.coverUrl !== undefined) patch.coverUrl = data.coverUrl;
     if (data.notificationsEnabled !== undefined) {
       patch.notificationsEnabled = data.notificationsEnabled;
     }
@@ -767,6 +774,7 @@ export class UsersService {
       displayName: view.displayName,
       bio: view.bio,
       avatarUrl: view.avatarUrl,
+      coverUrl: view.coverUrl,
       gender: view.gender,
       genderCustom: view.genderCustom,
       createdAt: view.createdAt,

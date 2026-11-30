@@ -241,6 +241,10 @@ describe('Graphe social — follows (e2e)', () => {
       avatarUrl: null,
       bio: null,
       verified: false,
+      // Le visiteur est le propriétaire : il ne suit pas son abonné, mais
+      // l'abonné le suit.
+      followStatus: 'none',
+      followsViewer: true,
     });
     expect(JSON.stringify(response.body)).not.toContain('@e2e.dev');
     expect(item).not.toHaveProperty('birthday');

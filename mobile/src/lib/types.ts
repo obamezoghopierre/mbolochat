@@ -24,6 +24,8 @@ export interface User {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
+  /** Bandeau du profil (photo de couverture). */
+  coverUrl: string | null;
   /** Genre déclaré à l'inscription, pour l'avatar par défaut. */
   gender: Gender | null;
   /** Libellé libre quand le genre déclaré est « Personnalisé ». */

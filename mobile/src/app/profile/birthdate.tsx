@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChoiceSheet, type ChoiceOption } from '@/components/choice-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Radii, Spacing } from '@/constants/theme';
+import { FontWeight, Radii, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { ApiError, api } from '@/lib/api';
@@ -130,7 +130,7 @@ export default function BirthdateScreen() {
                 pressed && { opacity: 0.6 },
                 (saving || !day || !month || !year) && { opacity: 0.4 },
               ]}>
-              <ThemedText style={{ color: theme.accent, fontWeight: '600' }}>
+              <ThemedText style={[Type.body, { color: theme.accent, fontWeight: FontWeight.semibold }]}>
                 {saving ? '…' : fr.common.save}
               </ThemedText>
             </Pressable>
@@ -174,13 +174,13 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: Spacing.two },
   card: {
     flex: 1,
-    minHeight: 64,
+    minHeight: Spacing.six,
     borderRadius: Radii.md,
     padding: Spacing.two,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
+    gap: Spacing.half,
   },
-  value: { fontSize: 17, fontWeight: '600' },
-  headerAction: { minWidth: 44, alignItems: 'flex-end' },
+  value: { ...Type.sectionTitle },
+  headerAction: { minWidth: Spacing.pageNav, alignItems: 'flex-end' },
 });

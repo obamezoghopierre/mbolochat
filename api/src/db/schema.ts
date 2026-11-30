@@ -78,6 +78,12 @@ export const users = pgTable(
       .default(true),
     passwordHash: text('password_hash').notNull(),
     avatarUrl: text('avatar_url'),
+    /**
+     * Photo de couverture : bandeau large en haut du profil. Stockée comme
+     * l'avatar (disque, URL signée) mais dans un fichier distinct, avec sa
+     * propre résolution.
+     */
+    coverUrl: text('cover_url'),
     birthday: date('birthday'),
     gender: text('gender'),
     /** Libellé libre saisi quand le genre choisi est « Personnalisé ». */

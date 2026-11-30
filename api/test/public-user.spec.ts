@@ -15,6 +15,7 @@ function user(overrides: Partial<User> = {}): User {
     notificationPreview: true,
     passwordHash: 'hash',
     avatarUrl: null,
+    coverUrl: null,
     birthday: null,
     gender: 'FEMALE',
     genderCustom: null,

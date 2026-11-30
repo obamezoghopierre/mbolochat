@@ -1,7 +1,8 @@
 import { Redirect, Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { ChevronRight } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import {
-  Alert,
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,23 +12,29 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing, Radii } from '@/constants/theme';
+import { FontWeight, ProfileMetrics, Spacing, Type } from '@/constants/theme';
+import { useUserSettings } from '@/features/settings/useUserSettings';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { useUserSettings } from '@/features/settings/useUserSettings';
+import { cache } from '@/lib/cache';
 
-const BIO_MAX_LENGTH = 160;
+/** Plafonds alignés sur `UpdateMeDto` : le serveur reste l'autorité. */
+const NAME_MAX_LENGTH = 48;
+const BIO_MAX_LENGTH = 200;
 
-/** Page « Modifier le profil ». */
+/**
+ * Page « Modifier le profil » : les textes ici, les deux photos sur leur propre
+ * écran (`/profile/photos`), accessible d'une ligne.
+ */
 export default function EditProfileScreen() {
   const { token, user, setUser } = useAuth();
   const theme = useTheme();
@@ -39,10 +46,14 @@ export default function EditProfileScreen() {
 
   const [displayName, setDisplayName] = useState(params.displayName ?? user?.displayName ?? '');
   const [bio, setBio] = useState(params.bio ?? user?.bio ?? '');
+  /** Valeurs d'ouverture : sert à savoir s'il reste quelque chose à enregistrer. */
+  const [initial] = useState(() => ({
+    displayName: params.displayName ?? user?.displayName ?? '',
+    bio: params.bio ?? user?.bio ?? '',
+  }));
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
 
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -52,210 +63,157 @@ export default function EditProfileScreen() {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 350);
   }, []);
 
+  const trimmedName = displayName.trim();
+  const nameIsEmpty = trimmedName.length === 0;
+  /**
+   * Une valeur passée en paramètre vient d'un autre écran (« enregistrer ce
+   * nom sur mon profil ») : elle est déjà une intention, donc enregistrable
+   * sans retouche.
+   */
+  const prefilled = params.displayName !== undefined || params.bio !== undefined;
+  const dirty =
+    prefilled || trimmedName !== initial.displayName.trim() || bio.trim() !== initial.bio.trim();
+  /** Rien à envoyer ni en cours : « Enregistrer » reste sans effet. */
+  const canSave = dirty && !saving && !nameIsEmpty;
+
   const save = useCallback(async () => {
-    if (!token || !user) {
+    if (!token || !user || !canSave) {
       return;
     }
     setSaving(true);
     setError(null);
+    setNameError(null);
     try {
       const updated = await api.updateProfile(token, {
-        displayName: displayName.trim() || user.displayName,
+        displayName: trimmedName,
         bio: bio.trim(),
       });
       setUser(updated);
+      // Le profil en cache est mis à jour avant le retour : l'onglet Profil
+      // affiche la nouvelle identité sans repasser par l'ancienne.
+      cache.patchProfile(user.id, { displayName: updated.displayName, bio: updated.bio });
       router.back();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Enregistrement impossible.');
+      setError(err instanceof ApiError ? err.message : fr.profile.saveError);
     } finally {
       setSaving(false);
     }
-  }, [token, user, displayName, bio, setUser, router]);
+  }, [bio, canSave, router, setUser, token, trimmedName, user]);
 
   if (!token || !user) {
     return <Redirect href="/login" />;
   }
 
-  const pickAvatar = async () => {
-    if (uploading || deleting) {
-      return;
-    }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setError('Permission refusée pour la galerie.');
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.7,
-      base64: true,
-    });
-    if (result.canceled || !result.assets?.[0]?.base64) {
-      return;
-    }
-    const asset = result.assets[0];
-    if (!asset.base64) {
-      return;
-    }
-    setUploading(true);
-    setError(null);
-    try {
-      const updated = await api.uploadAvatar(token, asset.base64, asset.mimeType ?? 'image/jpeg');
-      setUser(updated);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Upload impossible.');
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const removeAvatar = async () => {
-    if (!token || !user?.avatarUrl || deleting || uploading) {
-      return;
-    }
-    setDeleting(true);
-    setError(null);
-    try {
-      const updated = await api.deleteAvatar(token);
-      setUser(updated);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Suppression impossible.');
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const confirmDeleteAvatar = () => {
-    if (!user?.avatarUrl || deleting || uploading) {
-      return;
-    }
-    Alert.alert(
-      'Supprimer la photo ?',
-      'Ton avatar par défaut sera affiché à la place.',
-      [
-        { text: 'Annuler', style: 'cancel' },
-        { text: 'Supprimer', style: 'destructive', onPress: () => void removeAvatar() },
-      ],
-    );
-  };
+  const city = settings.city ?? fr.location.unknownCity;
 
   return (
     <ThemedView
-      style={[
-        styles.container,
-        keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null,
-      ]}>
+      style={[styles.container, keyboardHeight > 0 ? { paddingBottom: keyboardHeight } : null]}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}>
         <Stack.Screen
           options={{
-            title: 'Modifier le profil',
+            title: fr.profile.editTitle,
             headerRight: () => (
               <Pressable
                 onPress={() => void save()}
                 hitSlop={8}
-                disabled={saving || uploading || deleting}>
-                <ThemedText style={[styles.save, { color: theme.accent }]}>
-                  {saving ? '…' : 'Enregistrer'}
-                </ThemedText>
+                disabled={!canSave}
+                accessibilityRole="button"
+                accessibilityLabel={fr.common.save}
+                accessibilityState={{ disabled: !canSave, busy: saving }}
+                style={({ pressed }) => [styles.headerAction, pressed && { opacity: 0.6 }]}>
+                {saving ? (
+                  <ActivityIndicator size="small" color={theme.accent} />
+                ) : (
+                  <ThemedText
+                    style={[
+                      styles.headerActionLabel,
+                      { color: canSave ? theme.accent : theme.textSecondary },
+                    ]}>
+                    {fr.common.save}
+                  </ThemedText>
+                )}
               </Pressable>
             ),
           }}
         />
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={[
-            styles.content,
-            { paddingBottom: insets.bottom + Spacing.four },
-          ]}
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.five }]}
           keyboardShouldPersistTaps="handled">
-          <View style={styles.photoRow}>
+          <Pressable
+            onPress={() => router.push('/profile/photos')}
+            accessibilityRole="button"
+            accessibilityLabel={fr.profile.photosTitle}
+            style={({ pressed }) => [
+              styles.photoRow,
+              { borderBottomColor: theme.border },
+              pressed && { opacity: 0.6 },
+            ]}>
             <Avatar
               name={user.displayName}
               uri={user.avatarUrl}
-              size={86}
+              size={ProfileMetrics.avatarThumb}
               gender={user.gender}
             />
-            <View style={styles.photoActions}>
-              <Pressable
-                onPress={() => void pickAvatar()}
-                disabled={uploading || deleting}>
-                <ThemedText style={[styles.changePhoto, { color: theme.accent }]}>
-                  {uploading ? 'Envoi…' : 'Changer la photo'}
-                </ThemedText>
-              </Pressable>
-              {user.avatarUrl ? (
-                <Pressable
-                  onPress={confirmDeleteAvatar}
-                  disabled={uploading || deleting}
-                  hitSlop={6}>
-                  <ThemedText style={[styles.deletePhoto, { color: theme.danger }]}>
-                    {deleting ? 'Suppression…' : 'Supprimer la photo'}
-                  </ThemedText>
-                </Pressable>
-              ) : null}
+            <ThemedText style={styles.photoLabel}>{fr.profile.photosTitle}</ThemedText>
+            <Icon icon={ChevronRight} size={16} color={theme.textSecondary} />
+          </Pressable>
+
+          <View>
+            <View style={[styles.row, { borderBottomColor: theme.border }]}>
+              <ThemedText style={styles.rowLabel}>{fr.profile.nameLabel}</ThemedText>
+              <TextInput
+                value={displayName}
+                onChangeText={(value) => {
+                  setDisplayName(value.slice(0, NAME_MAX_LENGTH));
+                  setNameError(null);
+                }}
+                onFocus={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+                onBlur={() => setNameError(nameIsEmpty ? fr.profile.nameRequired : null)}
+                placeholder={fr.profile.namePlaceholder}
+                placeholderTextColor={theme.textSecondary}
+                maxLength={NAME_MAX_LENGTH}
+                returnKeyType="done"
+                accessibilityLabel={fr.profile.nameLabel}
+                style={[styles.rowInput, { color: theme.text }]}
+              />
             </View>
-          </View>
 
-          <View style={styles.field}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              Nom
-            </ThemedText>
-            <TextInput
-              value={displayName}
-              onChangeText={setDisplayName}
-              onFocus={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
-              placeholder="Ton nom"
-              placeholderTextColor={theme.textSecondary}
-              style={[
-                styles.input,
-                { backgroundColor: theme.backgroundElement, color: theme.text },
-              ]}
-            />
-          </View>
+            <View style={[styles.row, { borderBottomColor: theme.border }]}>
+              <ThemedText style={styles.rowLabel}>{fr.profile.usernameLabel}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.rowValue}>
+                @{user.username}
+              </ThemedText>
+            </View>
 
-          <View style={styles.field}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              Nom d&apos;utilisateur
-            </ThemedText>
-            <ThemedText
-              type="small"
-              themeColor="textSecondary"
-              style={[
-                styles.input,
-                styles.readonly,
-                { backgroundColor: theme.backgroundElement, color: theme.textSecondary },
+            <Pressable
+              onPress={() => router.push('/settings/location')}
+              accessibilityRole="button"
+              accessibilityLabel={fr.profile.cityLabel}
+              style={({ pressed }) => [
+                styles.row,
+                styles.rowLast,
+                pressed && { opacity: 0.6 },
               ]}>
-              @{user.username}
-            </ThemedText>
+              <ThemedText style={styles.rowLabel}>{fr.profile.cityLabel}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.rowValue}>
+                {city}
+              </ThemedText>
+              <Icon icon={ChevronRight} size={16} color={theme.textSecondary} />
+            </Pressable>
           </View>
 
-          <View style={styles.field}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              Ville
+          {nameError ? (
+            <ThemedText type="small" style={{ color: theme.danger }}>
+              {nameError}
             </ThemedText>
-            <ThemedText
-              type="small"
-              themeColor="textSecondary"
-              style={[
-                styles.input,
-                styles.readonly,
-                { backgroundColor: theme.backgroundElement, color: theme.textSecondary },
-              ]}>
-              {settings.city ?? fr.location.unknownCity}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {fr.location.automatic}
-            </ThemedText>
-          </View>
+          ) : null}
 
-          <View style={styles.field}>
-            <ThemedText type="smallBold" themeColor="textSecondary">
-              Biographie
-            </ThemedText>
+          <View style={styles.bioBlock}>
+            <ThemedText style={styles.rowLabel}>{fr.profile.bioLabel}</ThemedText>
             <TextInput
               value={bio}
               onChangeText={(value) => {
@@ -265,17 +223,14 @@ export default function EditProfileScreen() {
                 );
               }}
               onFocus={scrollToBio}
-              placeholder="Parle un peu de toi"
+              placeholder={fr.profile.bioPlaceholder}
               placeholderTextColor={theme.textSecondary}
+              maxLength={BIO_MAX_LENGTH}
               multiline
-              numberOfLines={4}
-              style={[
-                styles.input,
-                styles.bioInput,
-                { backgroundColor: theme.backgroundElement, color: theme.text },
-              ]}
+              accessibilityLabel={fr.profile.bioLabel}
+              style={[styles.bioInput, { color: theme.text, borderBottomColor: theme.border }]}
             />
-            <ThemedText type="small" themeColor="textSecondary">
+            <ThemedText type="small" themeColor="textSecondary" style={styles.counter}>
               {bio.length}/{BIO_MAX_LENGTH}
             </ThemedText>
           </View>
@@ -292,53 +247,43 @@ export default function EditProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  flex: {
-    flex: 1,
-  },
+  container: { flex: 1 },
+  flex: { flex: 1 },
   content: {
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
     gap: Spacing.three,
   },
+  headerAction: { minWidth: ProfileMetrics.headerAction, alignItems: 'flex-end' },
+  headerActionLabel: { ...Type.body, fontWeight: FontWeight.semibold },
   photoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.four,
-    paddingBottom: Spacing.two,
+    gap: Spacing.three,
+    minHeight: Spacing.five + Spacing.three,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: Spacing.three,
   },
-  photoActions: {
-    flex: 1,
-    gap: Spacing.two,
+  photoLabel: { ...Type.body, flex: 1, fontWeight: FontWeight.semibold },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    minHeight: Spacing.five + Spacing.three,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: Spacing.two,
   },
-  changePhoto: {
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  deletePhoto: {
-    fontWeight: '600',
-    fontSize: 14,
-  },
-  field: {
-    gap: Spacing.one,
-  },
-  input: {
-    borderRadius: Radii.md,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two + Spacing.half,
-    fontSize: 16,
-  },
-  readonly: {
-    opacity: 0.8,
-  },
+  rowLast: { borderBottomWidth: 0 },
+  rowLabel: { ...Type.body, width: ProfileMetrics.editLabelWidth },
+  rowInput: { ...Type.body, flex: 1, textAlign: 'right', paddingVertical: Spacing.one },
+  rowValue: { flex: 1, textAlign: 'right' },
+  bioBlock: { gap: Spacing.one },
   bioInput: {
-    minHeight: 96,
+    ...Type.body,
+    minHeight: Spacing.six + Spacing.five,
     textAlignVertical: 'top',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: Spacing.two,
   },
-  save: {
-    fontWeight: '700',
-    fontSize: 16,
-  },
+  counter: { textAlign: 'right' },
 });

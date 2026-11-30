@@ -862,6 +862,18 @@ export const api = {
   },
 
   /**
+   * Photo de couverture : bandeau large du profil. Même transport que
+   * l'avatar (base64), plafond plus large côté serveur.
+   */
+  uploadCover(token: string, data: string, mimeType: string) {
+    return request<User>('/users/me/cover', { method: 'POST', token, body: { data, mimeType } });
+  },
+
+  deleteCover(token: string) {
+    return request<User>('/users/me/cover', { method: 'DELETE', token });
+  },
+
+  /**
    * Importe une image (multipart) et renvoie son identifiant, à joindre à un
    * message. Le corps est un FormData : React Native gère seul le boundary,
    * il ne faut donc pas fixer Content-Type.

@@ -24,10 +24,17 @@ import { UpdateMeDto } from './dto/update-me.dto.js';
 import { UsersService, toPublicUser, type SettingsPatch } from './users.service.js';
 import type { Request } from 'express';
 
-/** Plafond de l'image décodée (avatar et photo de groupe, alignés). */
+/** Plafond de l'image décodée de l'avatar (aligné sur la photo de groupe). */
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
-/** Longueur base64 maximale pour ce plafond (4 caractères pour 3 octets). */
-const MAX_BASE64_CHARS = Math.ceil(MAX_IMAGE_BYTES / 3) * 4 + 4;
+/**
+ * Plafond de la photo de couverture : un bandeau affiché sur toute la largeur
+ * de l'écran porte deux fois plus de détail qu'un avatar carré.
+ */
+const MAX_COVER_BYTES = 4 * 1024 * 1024;
+/** Extensions écrites par les téléversements d'image d'un compte. */
+const STORED_EXTENSIONS = ['png', 'jpg', 'webp'];
+/** Suffixe du fichier de couverture, à côté de celui de l'avatar. */
+const COVER_SUFFIX = '-cover';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard)
@@ -112,17 +119,64 @@ export class UsersController {
     return this.usersService.setBirthdate(current.sub, body?.birthday);
   }
 
+  /** Enregistre la photo de profil (carré, 2 Mo décodés au maximum). */
   @Post('me/avatar')
   async uploadAvatar(@CurrentUser() current: JwtPayload, @Req() req: Request) {
+    const url = await this.receiveImage(req, {
+      userId: current.sub,
+      suffix: '',
+      maxBytes: MAX_IMAGE_BYTES,
+    });
+    const user = await this.usersService.updateProfile(current.sub, { avatarUrl: url });
+    return toPublicUser(user);
+  }
+
+  /** Retire la photo de profil et efface les fichiers d'avatar de ce compte. */
+  @Delete('me/avatar')
+  async deleteAvatar(@CurrentUser() current: JwtPayload) {
+    removeStoredImages(current.sub, '');
+    const user = await this.usersService.updateProfile(current.sub, { avatarUrl: null });
+    return toPublicUser(user);
+  }
+
+  /** Enregistre la photo de couverture (bandeau large, 4 Mo décodés au maximum). */
+  @Post('me/cover')
+  async uploadCover(@CurrentUser() current: JwtPayload, @Req() req: Request) {
+    const url = await this.receiveImage(req, {
+      userId: current.sub,
+      suffix: COVER_SUFFIX,
+      maxBytes: MAX_COVER_BYTES,
+    });
+    const user = await this.usersService.updateProfile(current.sub, { coverUrl: url });
+    return toPublicUser(user);
+  }
+
+  /** Retire la photo de couverture et efface son fichier. */
+  @Delete('me/cover')
+  async deleteCover(@CurrentUser() current: JwtPayload) {
+    removeStoredImages(current.sub, COVER_SUFFIX);
+    const user = await this.usersService.updateProfile(current.sub, { coverUrl: null });
+    return toPublicUser(user);
+  }
+
+  /**
+   * Valide l'image base64 reçue, l'écrit sous `<id><suffixe>.<ext>` et renvoie
+   * l'URL stockée. Le plafond est contrôlé avant le décodage : la chaîne base64
+   * ne doit pas dépasser ce que le plafond exige, sinon elle est rejetée sans
+   * allocation proportionnelle.
+   */
+  private async receiveImage(
+    req: Request,
+    options: { userId: string; suffix: string; maxBytes: number },
+  ): Promise<string> {
+    const { userId, suffix, maxBytes } = options;
+    const tooLarge = `Image too large (max ${Math.round(maxBytes / (1024 * 1024))}MB)`;
     const body = req.body as { data?: string; mimeType?: string } | undefined;
     if (!body?.data) {
       throw new BadRequestException('Missing image data');
     }
-    // La taille est contrôlée avant décodage : la chaîne base64 ne doit pas
-    // dépasser ce que 2 Mo décodés exigent, sinon elle est rejetée sans
-    // allocation proportionnelle.
-    if (body.data.length > MAX_BASE64_CHARS) {
-      throw new BadRequestException('Image too large (max 2MB)');
+    if (body.data.length > Math.ceil(maxBytes / 3) * 4 + 4) {
+      throw new BadRequestException(tooLarge);
     }
     if (!isStrictBase64(body.data)) {
       throw new BadRequestException('Image invalide (base64)');
@@ -131,8 +185,8 @@ export class UsersController {
     if (buffer.length === 0) {
       throw new BadRequestException('Image vide');
     }
-    if (buffer.length > MAX_IMAGE_BYTES) {
-      throw new BadRequestException('Image too large (max 2MB)');
+    if (buffer.length > maxBytes) {
+      throw new BadRequestException(tooLarge);
     }
     // L'extension vient de la signature binaire, jamais du MIME déclaré :
     // un SVG déguisé en JPEG est refusé ici.
@@ -143,12 +197,10 @@ export class UsersController {
     const ext = detected.extension;
     const dir = join(process.cwd(), 'uploads');
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-    const filename = `${current.sub}.${ext}`;
+    const filename = storedName(userId, suffix, ext);
     const filepath = join(dir, filename);
     // Un changement d'extension laisserait l'ancien fichier orphelin et servi.
-    for (const oldExt of ['png', 'jpg', 'webp']) {
-      if (oldExt !== ext) rmSync(join(dir, `${current.sub}.${oldExt}`), { force: true });
-    }
+    removeStoredImages(userId, suffix, ext);
     // Écriture attendue : l'URL publiée ne doit jamais pointer vers un
     // fichier en cours d'écriture (comme la photo de groupe).
     await new Promise<void>((resolve, reject) => {
@@ -157,21 +209,7 @@ export class UsersController {
       stream.on('finish', () => resolve());
       stream.end(buffer);
     });
-    const url = `/uploads/${filename}?v=${Date.now()}`;
-    const user = await this.usersService.updateProfile(current.sub, { avatarUrl: url });
-    return toPublicUser(user);
-  }
-
-  /** Retire la photo de profil et efface les fichiers d'avatar de ce compte. */
-  @Delete('me/avatar')
-  async deleteAvatar(@CurrentUser() current: JwtPayload) {
-    const dir = join(process.cwd(), 'uploads');
-    // Les anciens uploads pouvaient avoir une autre extension (png/jpg/webp).
-    for (const ext of ['png', 'jpg', 'webp']) {
-      rmSync(join(dir, `${current.sub}.${ext}`), { force: true });
-    }
-    const user = await this.usersService.updateProfile(current.sub, { avatarUrl: null });
-    return toPublicUser(user);
+    return `/uploads/${filename}?v=${Date.now()}`;
   }
 
   /** Enregistre le jeton push de l'appareil pour les notifications. */
@@ -254,5 +292,25 @@ export class UsersController {
   @Get(':id')
   async profile(@CurrentUser() current: JwtPayload, @Param('id') id: string) {
     return this.usersService.getProfile(id, current.sub);
+  }
+}
+
+/** Nom du fichier stocké d'une image de profil : `<id><suffixe>.<ext>`. */
+function storedName(userId: string, suffix: string, ext: string): string {
+  return `${userId}${suffix}.${ext}`;
+}
+
+/**
+ * Efface les fichiers d'une même image de profil, toutes extensions confondues :
+ * sans cela, un ancien envoi en PNG resterait sur le disque et continuerait
+ * d'être servi sous son ancienne URL signée.
+ */
+function removeStoredImages(userId: string, suffix: string, keepExt?: string): void {
+  const dir = join(process.cwd(), 'uploads');
+  for (const ext of STORED_EXTENSIONS) {
+    if (ext === keepExt) {
+      continue;
+    }
+    rmSync(join(dir, storedName(userId, suffix, ext)), { force: true });
   }
 }

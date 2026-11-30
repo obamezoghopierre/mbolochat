@@ -2,20 +2,20 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Images, Pin, Play } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { LayoutChangeEvent, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
+import { FeedSurface, FontWeight, ProfileMetrics, Radii, Spacing, Type } from '@/constants/theme';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
+import { extraMediaCount, primaryMedia } from '@/features/social/feed/pager/feed-media';
 import { useTheme } from '@/hooks/use-theme';
-import { api } from '@/lib/api';
 import { fr } from '@/i18n/fr';
+import { api } from '@/lib/api';
 import type { FeedPost, PublicationMedia } from '@/lib/types';
-import { extraMediaCount, primaryMedia } from './pager/feed-media';
 
-/** Colonnes de la grille, comme la grille de profil Instagram. */
-const COLUMNS = 3;
+/** Grille d'un profil : publications du compte ou republications. */
+export type ProfileGridSource = 'authored' | 'reposts';
 
 function thumbnail(post: FeedPost): { uri: string | null; media: PublicationMedia | null } {
   const media = primaryMedia(post);
@@ -27,10 +27,10 @@ function thumbnail(post: FeedPost): { uri: string | null; media: PublicationMedi
 }
 
 /**
- * Vignette d'une republication : média en carré, pastille vidéo/carrousel,
- * extrait de légende pour les posts texte. Le tap ouvre le détail.
+ * Vignette carrée d'une publication : média, pastille vidéo/carrousel/épinglé,
+ * ou extrait de légende pour les posts texte.
  */
-function RepostCell({ post, width, onPress }: { post: FeedPost; width: number; onPress: () => void }) {
+function GridCell({ post, width, onPress }: { post: FeedPost; width: number; onPress: () => void }) {
   const theme = useTheme();
   const { uri, media } = thumbnail(post);
   const extras = extraMediaCount(post);
@@ -52,7 +52,8 @@ function RepostCell({ post, width, onPress }: { post: FeedPost; width: number; o
             style={StyleSheet.absoluteFill}
             contentFit="cover"
             transition={120}
-            accessibilityLabel={media?.altText ?? 'Média de la republication'}
+            recyclingKey={post.id}
+            accessibilityLabel={media?.altText ?? 'Média de la publication'}
           />
           <MediaFilterOverlay filterKey={post.mediaFilter} />
         </>
@@ -82,25 +83,23 @@ function RepostCell({ post, width, onPress }: { post: FeedPost; width: number; o
   );
 }
 
-/**
- * Section « Republications » d'un profil, en grille de vignettes comme la
- * grille Instagram. Masquée silencieusement quand le profil est privé sans
- * abonnement ou quand il n'y a rien à montrer.
- */
-export function RepostsSection({
-  userId,
-  token,
-  source = 'reposts',
-}: {
+interface ProfileGridProps {
   userId: string;
   token: string;
-  /** `authored` : publications du compte (épinglées d'abord), `reposts` : republications. */
-  source?: 'reposts' | 'authored';
-}) {
-  const fetchPage = (cursor?: string) =>
-    source === 'authored'
-      ? api.userPublications(token, userId, cursor)
-      : api.userReposts(token, userId, cursor);
+  source: ProfileGridSource;
+  /** Compte affiché : adapte l'état vide et propose de publier. */
+  isMe?: boolean;
+  /** Incrémenté par le tirer-pour-actualiser du profil : force un rechargement. */
+  refreshKey?: number;
+}
+
+/**
+ * Grille de vignettes d'un profil, comme la grille Instagram. Elle porte ses
+ * propres états (chargement, vide) : une section sans contenu n'est jamais une
+ * zone blanche sans explication, et un compte privé reste silencieux puisque
+ * l'écran de profil affiche déjà « Compte privé ».
+ */
+export function ProfileGrid({ userId, token, source, isMe = false, refreshKey = 0 }: ProfileGridProps) {
   const theme = useTheme();
   const [items, setItems] = useState<FeedPost[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -111,24 +110,32 @@ export function RepostsSection({
     setGridWidth(event.nativeEvent.layout.width);
   }, []);
 
+  const fetchPage = useCallback(
+    (next?: string) =>
+      source === 'authored'
+        ? api.userPublications(token, userId, next)
+        : api.userReposts(token, userId, next),
+    [source, token, userId],
+  );
+
   const load = useCallback(async () => {
     try {
       const page = await fetchPage();
       setItems(page.items);
       setCursor(page.nextCursor);
     } catch {
-      // Profil privé ou inexistant : la section reste masquée, l'écran de
+      // Profil privé ou publication retirée : la grille reste vide, l'écran de
       // profil porte déjà l'état correspondant.
       setItems([]);
+      setCursor(null);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchPage dépend de source/token/userId
-  }, [source, token, userId]);
+  }, [fetchPage]);
 
   useEffect(() => {
     // La requête part après le montage ; les états suivent la réponse.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   const loadMore = useCallback(async () => {
     if (!cursor || loadingMore) {
@@ -143,28 +150,72 @@ export function RepostsSection({
       });
       setCursor(page.nextCursor);
     } catch {
-      // La page suivante reste disponible via un nouvel essai.
+      // La page suivante reste accessible en réessayant.
     } finally {
       setLoadingMore(false);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchPage dépend de source/token/userId
-  }, [cursor, loadingMore, source, token, userId]);
+  }, [cursor, fetchPage, loadingMore]);
 
-  if (!items || items.length === 0) {
-    return null;
+  if (!items) {
+    return (
+      <View style={styles.state}>
+        <ActivityIndicator color={theme.accent} />
+      </View>
+    );
   }
 
-  const cellWidth = gridWidth > 0 ? (gridWidth - (COLUMNS - 1) * Spacing.one) / COLUMNS : 0;
+  if (items.length === 0) {
+    const authored = source === 'authored';
+    const title = authored
+      ? isMe
+        ? fr.profile.emptyPublicationsTitle
+        : fr.profile.emptyPublicationsOther
+      : isMe
+        ? fr.profile.emptyRepostsTitle
+        : fr.profile.emptyRepostsOther;
+    const description = isMe
+      ? authored
+        ? fr.profile.emptyPublicationsBody
+        : fr.profile.emptyRepostsBody
+      : null;
+
+    return (
+      <View style={styles.state}>
+        <ThemedText style={styles.emptyTitle}>{title}</ThemedText>
+        {description ? (
+          <ThemedText type="small" themeColor="textSecondary" style={styles.emptyBody}>
+            {description}
+          </ThemedText>
+        ) : null}
+        {isMe && authored ? (
+          <Pressable
+            onPress={() => router.push('/create')}
+            accessibilityRole="button"
+            style={({ pressed }) => [
+              styles.emptyAction,
+              { backgroundColor: theme.accent, opacity: pressed ? 0.75 : 1 },
+            ]}>
+            <ThemedText type="small" style={[styles.emptyActionLabel, { color: theme.onAccent }]}>
+              {fr.profile.createPublication}
+            </ThemedText>
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
+
+  const cellWidth =
+    gridWidth > 0
+      ? (gridWidth - (ProfileMetrics.gridColumns - 1) * ProfileMetrics.gridGap) /
+        ProfileMetrics.gridColumns
+      : 0;
 
   return (
     <View style={styles.section}>
-      <ThemedText style={styles.title}>
-        {source === 'authored' ? fr.social.publicationsTitle : fr.social.repostsTitle}
-      </ThemedText>
       <View style={styles.grid} onLayout={onGridLayout}>
         {cellWidth > 0
           ? items.map((post) => (
-              <RepostCell
+              <GridCell
                 key={post.id}
                 post={post}
                 width={cellWidth}
@@ -178,10 +229,19 @@ export function RepostsSection({
           onPress={() => void loadMore()}
           disabled={loadingMore}
           accessibilityRole="button"
-          style={[styles.more, { backgroundColor: theme.accentSoft }]}>
-          <ThemedText type="small" style={{ color: theme.accent }}>
-            {loadingMore ? '…' : fr.social.repostsMore}
-          </ThemedText>
+          accessibilityLabel={fr.social.repostsMore}
+          style={({ pressed }) => [
+            styles.more,
+            { backgroundColor: theme.accentSoft },
+            (pressed || loadingMore) && { opacity: 0.7 },
+          ]}>
+          {loadingMore ? (
+            <ActivityIndicator size="small" color={theme.accent} />
+          ) : (
+            <ThemedText type="small" style={{ color: theme.accent }}>
+              {fr.social.repostsMore}
+            </ThemedText>
+          )}
         </Pressable>
       ) : null}
     </View>
@@ -192,13 +252,10 @@ const styles = StyleSheet.create({
   section: {
     gap: Spacing.three,
   },
-  title: {
-    ...Type.sectionTitle,
-  },
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.one,
+    gap: ProfileMetrics.gridGap,
   },
   cell: {
     aspectRatio: 1,
@@ -221,8 +278,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: Spacing.one,
     right: Spacing.one,
-    width: 20,
-    height: 20,
+    width: ProfileMetrics.gridBadge,
+    height: ProfileMetrics.gridBadge,
     borderRadius: Radii.full,
     alignItems: 'center',
     justifyContent: 'center',
@@ -232,10 +289,32 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.8,
   },
+  state: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.five,
+    paddingHorizontal: Spacing.four,
+  },
+  emptyTitle: { ...Type.sectionTitle, textAlign: 'center' },
+  emptyBody: { textAlign: 'center' },
+  emptyAction: {
+    marginTop: Spacing.two,
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.two,
+    borderRadius: Radii.button,
+    minHeight: Spacing.five,
+    justifyContent: 'center',
+  },
+  emptyActionLabel: { fontWeight: FontWeight.semibold },
   more: {
     alignSelf: 'center',
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.two,
-    borderRadius: 999,
+    borderRadius: Radii.button,
+    minHeight: Spacing.five,
+    minWidth: Spacing.six,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

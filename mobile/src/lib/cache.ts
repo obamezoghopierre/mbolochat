@@ -274,6 +274,20 @@ export const cache = {
     return isUsable(entry) ? entry.value : null;
   },
 
+  /**
+   * Applique une modification locale à un profil déjà en cache (nom, bio,
+   * photo). Évite l'éclair « ancien profil » au retour de l'écran d'édition,
+   * le prochain chargement serveur restant l'autorité. Sans effet si le profil
+   * n'est pas en cache.
+   */
+  patchProfile(id: string, patch: Partial<Omit<UserProfile, 'id'>>) {
+    const entry = profiles.get(id);
+    if (!isUsable(entry)) {
+      return;
+    }
+    cache.setProfile({ ...entry.value, ...patch });
+  },
+
   /** Vide le cache (déconnexion, changement de compte). */
   async clear(): Promise<void> {
     conversations.clear();

@@ -1,23 +1,43 @@
 import { Redirect, Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Lock } from 'lucide-react-native';
+import { Ban, Images, Lock, MoreHorizontal, Phone, Repeat2, UserRound } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ProfileAction, ProfileHeader, ProfileStats } from '@/components/profile-view';
+import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { Icon } from '@/components/icon';
-import { useCalls } from '@/features/calls/CallProvider';
-import { followAction, followLabelKey } from '@/features/social/follow/follow-state';
-import { RepostsSection } from '@/features/social/feed/reposts-section';
-import { useTheme } from '@/hooks/use-theme';
+import { ProfileAction, ProfileHeader, ProfileStats } from '@/components/profile-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { FontWeight, Radii, Spacing } from '@/constants/theme';
+import { useCalls } from '@/features/calls/CallProvider';
+import { ProfileGrid } from '@/features/profile/profile-grid';
+import { ProfileTabs, type ProfileTabOption } from '@/features/profile/profile-tabs';
+import { AboutAccountSheet } from '@/features/social/feed/about-account-sheet';
+import { followAction } from '@/features/social/follow/follow-state';
+import { useTheme } from '@/hooks/use-theme';
+import { fr } from '@/i18n/fr';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { cache } from '@/lib/cache';
-import { fr } from '@/i18n/fr';
 import type { Gender, UserProfile } from '@/lib/types';
+
+type ProfileTab = 'publications' | 'reposts';
+
+/** Libellé du bouton d'abonnement, aux mots d'Instagram. */
+function followLabel(profile: UserProfile | null): string {
+  const social = profile?.social;
+  if (!social) {
+    return fr.social.follow;
+  }
+  if (social.followStatus === 'accepted') {
+    return fr.social.followingCompact;
+  }
+  if (social.followStatus === 'pending') {
+    return fr.social.requested;
+  }
+  return social.followsViewer ? fr.social.followBack : fr.social.follow;
+}
 
 export default function UserProfileScreen() {
   // Le nom et la photo sont passés par l'écran appelant (liste, chat) : le
@@ -56,6 +76,7 @@ export default function UserProfileScreen() {
       displayName: name,
       bio: null,
       avatarUrl: avatar ? avatar : null,
+      coverUrl: null,
       gender: initialGender,
       genderCustom: null,
       notificationsEnabled: true,
@@ -74,6 +95,12 @@ export default function UserProfileScreen() {
   const [calling, setCalling] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [following, setFollowing] = useState(false);
+  const [tab, setTab] = useState<ProfileTab>('publications');
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** `null` = feuille « À propos de ce compte » fermée. */
+  const [aboutId, setAboutId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -90,7 +117,7 @@ export default function UserProfileScreen() {
       setBlocked(blockedUsers.some((item) => item.id === id));
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible de charger ce profil.');
+      setError(err instanceof ApiError ? err.message : fr.profile.profileError);
     }
   }, [token, id]);
 
@@ -99,6 +126,13 @@ export default function UserProfileScreen() {
       void load();
     }, [load]),
   );
+
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshKey((key) => key + 1);
+    setRefreshing(false);
+  }, [load]);
 
   if (!token || !user) {
     return <Redirect href="/login" />;
@@ -114,7 +148,7 @@ export default function UserProfileScreen() {
       const conversation = await api.createConversation(token, { memberIds: [profile.id] });
       router.replace({ pathname: '/chat/[id]', params: { id: conversation.id } });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible d’ouvrir la discussion.');
+      setError(err instanceof ApiError ? err.message : fr.profile.actionError);
       setStarting(false);
     }
   };
@@ -129,7 +163,7 @@ export default function UserProfileScreen() {
       const conversation = await api.createConversation(token, { memberIds: [profile.id] });
       await calls.startCall(conversation.id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible de lancer l’appel.');
+      setError(err instanceof ApiError ? err.message : fr.profile.actionError);
     } finally {
       setCalling(false);
     }
@@ -144,16 +178,38 @@ export default function UserProfileScreen() {
         await api.unblockUser(token, profile.id);
       } else {
         await api.blockUser(token, profile.id);
+        // Le contenu n'est plus accessible dans un sens comme dans l'autre :
+        // on revient sur la grille de publications plutôt que de laisser des
+        // vignettes qu'un appui ne peut plus ouvrir.
+        setTab('publications');
       }
       setBlocked(!blocked);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Action impossible.');
+      setError(err instanceof ApiError ? err.message : fr.profile.actionError);
     }
   };
 
+  /** Bloquer ou débloquer demande toujours une confirmation, comme Instagram. */
+  const confirmBlock = () => {
+    if (!profile) {
+      return;
+    }
+    if (blocked) {
+      Alert.alert(fr.profile.unblockTitle(profile.displayName), fr.profile.unblockBody, [
+        { text: fr.common.cancel, style: 'cancel' },
+        { text: fr.profile.unblock, onPress: () => void toggleBlock() },
+      ]);
+      return;
+    }
+    Alert.alert(fr.profile.blockTitle(profile.displayName), fr.profile.blockBody, [
+      { text: fr.common.cancel, style: 'cancel' },
+      { text: fr.profile.block, style: 'destructive', onPress: () => void toggleBlock() },
+    ]);
+  };
+
   const social = profile?.social;
-  const followStatus = social?.followStatus ?? 'none';
-  const followKey = followLabelKey(followStatus);
+  const isMe = profile?.isMe === true;
+  const contentVisible = social?.contentVisible ?? false;
 
   const toggleFollow = async () => {
     if (!token || !profile || !social || following) {
@@ -180,11 +236,7 @@ export default function UserProfileScreen() {
           : current,
       );
     } catch (err) {
-      setError(
-        err instanceof ApiError && err.status === 403
-          ? fr.social.followError
-          : 'Action impossible. Réessaie.',
-      );
+      setError(err instanceof ApiError ? err.message : fr.profile.actionError);
     } finally {
       setFollowing(false);
     }
@@ -195,6 +247,44 @@ export default function UserProfileScreen() {
     router.push({ pathname: '/profile/connections/[id]', params: { id: profile.id, kind } });
   };
 
+  const tabs: ProfileTabOption<ProfileTab>[] = [
+    { key: 'publications', label: fr.profile.tabPublications, icon: Images },
+    { key: 'reposts', label: fr.profile.tabReposts, icon: Repeat2 },
+  ];
+
+  // Les actions secondaires vivent dans « ⋯ », comme sur Instagram : les
+  // quatre boutons alignés d'avant débordaient sur deux lignes.
+  const menuActions: SheetAction[] = profile
+    ? [
+        { key: 'call', label: fr.profile.call, icon: Phone, onPress: () => void callUser() },
+        {
+          key: 'about',
+          label: fr.profile.aboutAccount,
+          icon: UserRound,
+          onPress: () => setAboutId(profile.id),
+        },
+        {
+          key: 'block',
+          label: fr.profile.block,
+          icon: Ban,
+          destructive: true,
+          onPress: confirmBlock,
+        },
+      ]
+    : [];
+
+  const infoBox = (icon: typeof Lock, title: string, body: string) => (
+    <View style={[styles.infoBox, { borderColor: theme.border }]}>
+      <Icon icon={icon} size={20} color={theme.textSecondary} />
+      <View style={styles.infoText}>
+        <ThemedText style={styles.infoTitle}>{title}</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {body}
+        </ThemedText>
+      </View>
+    </View>
+  );
+
   return (
     <ThemedView style={styles.container}>
       <Stack.Screen options={{ title: profile?.displayName ?? name ?? 'Profil' }} />
@@ -202,83 +292,132 @@ export default function UserProfileScreen() {
         contentContainerStyle={[
           styles.content,
           { paddingBottom: insets.bottom + Spacing.four },
-        ]}>
+        ]}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refresh()}
+            tintColor={theme.accent}
+            colors={[theme.accent]}
+          />
+        }>
         {profile ? (
-          <ProfileHeader
-            profile={profile}
-            onPressEdit={profile.isMe ? () => router.push('/profile/edit') : undefined}
-            actions={
-              profile.isMe ? null : blocked ? (
-                <ProfileAction
-                  label="Débloquer le compte"
-                  onPress={() => void toggleBlock()}
-                  primary
-                />
-              ) : (
-                <>
-                  {social ? (
-                    <ProfileAction
-                      label={fr.social[followKey]}
-                      onPress={() => void toggleFollow()}
-                      loading={following}
-                      primary={followStatus === 'none'}
-                    />
-                  ) : null}
-                  <ProfileAction
-                    label={fr.profile.write}
-                    onPress={() => void startConversation()}
-                    loading={starting}
-                    primary
-                  />
-                  <ProfileAction
-                    label={fr.profile.call}
-                    onPress={() => void callUser()}
-                    loading={calling}
-                  />
-                  <ProfileAction
-                    label="Bloquer le compte"
-                    onPress={() => void toggleBlock()}
-                    danger
-                  />
-                </>
-              )
-            }
-          />
-        ) : null}
-
-        {social ? (
-          <ProfileStats
-            followers={social.followerCount}
-            following={social.followingCount}
-            publications={social.publicationCount}
-            onPressFollowers={() => openConnections('followers')}
-            onPressFollowing={() => openConnections('following')}
-          />
-        ) : null}
-
-        {social && social.privateAccount && !social.contentVisible && !profile?.isMe ? (
-          <View style={[styles.privateBox, { borderColor: theme.border }]}>
-            <Icon icon={Lock} size={20} color={theme.textSecondary} />
-            <View style={styles.privateText}>
-              <ThemedText style={styles.privateTitle}>{fr.social.privateTitle}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {fr.social.privateBody}
-              </ThemedText>
-            </View>
-          </View>
-        ) : profile ? (
           <>
-            <RepostsSection userId={profile.id} token={token} source="authored" />
-            <RepostsSection userId={profile.id} token={token} />
-          </>
-        ) : null}
+            <ProfileHeader
+              profile={profile}
+              onPressCover={isMe ? () => router.push('/profile/photos') : undefined}
+              onPressAvatar={isMe ? () => router.push('/profile/photos') : undefined}
+              stats={
+                social ? (
+                  <ProfileStats
+                    followers={social.followerCount}
+                    following={social.followingCount}
+                    publications={social.publicationCount}
+                    onPressFollowers={() => openConnections('followers')}
+                    onPressFollowing={() => openConnections('following')}
+                  />
+                ) : undefined
+              }
+              actions={
+                isMe ? (
+                  <ProfileAction
+                    label={fr.profile.edit}
+                    onPress={() => router.push('/profile/edit')}
+                    grow
+                  />
+                ) : blocked ? (
+                  <ProfileAction
+                    label={fr.profile.unblock}
+                    onPress={() => void confirmBlock()}
+                    primary
+                    grow
+                  />
+                ) : (
+                  <>
+                    {social ? (
+                      <ProfileAction
+                        label={followLabel(profile)}
+                        onPress={() => void toggleFollow()}
+                        loading={following}
+                        primary={social.followStatus === 'none'}
+                        grow
+                      />
+                    ) : null}
+                    <ProfileAction
+                      label={fr.profile.write}
+                      onPress={() => void startConversation()}
+                      loading={starting}
+                      grow
+                    />
+                    <Pressable
+                      onPress={() => setMenuOpen(true)}
+                      accessibilityRole="button"
+                      accessibilityLabel={fr.profile.menu}
+                      style={({ pressed }) => [
+                        styles.moreButton,
+                        { backgroundColor: theme.backgroundElement },
+                        pressed && { opacity: 0.6 },
+                      ]}>
+                      <Icon icon={MoreHorizontal} size={20} color={theme.text} />
+                    </Pressable>
+                  </>
+                )
+              }
+            />
 
-        {error ? (
-          <ThemedText type="small" themeColor="danger">
-            {error}
-          </ThemedText>
+            {blocked
+              ? infoBox(Lock, fr.profile.blockedTitle, fr.profile.blockedBody)
+              : social && social.privateAccount && !contentVisible && !isMe
+                ? infoBox(Lock, fr.social.privateTitle, fr.social.privateBody)
+                : (
+                    <>
+                      <ProfileTabs options={tabs} value={tab} onChange={setTab} />
+                      <ProfileGrid
+                        key={tab}
+                        userId={profile.id}
+                        token={token}
+                        source={tab === 'publications' ? 'authored' : 'reposts'}
+                        isMe={isMe}
+                        refreshKey={refreshKey}
+                      />
+                    </>
+                  )}
+
+            {error ? (
+              <View style={styles.errorRow}>
+                <ThemedText type="small" style={{ color: theme.danger }}>
+                  {error}
+                </ThemedText>
+                <Pressable onPress={() => void load()} accessibilityRole="button">
+                  <ThemedText type="link">{fr.common.retry}</ThemedText>
+                </Pressable>
+              </View>
+            ) : null}
+          </>
+        ) : error ? (
+          <View style={styles.errorRow}>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.stateText}>
+              {error}
+            </ThemedText>
+            <Pressable onPress={() => void load()} accessibilityRole="button">
+              <ThemedText type="link">{fr.common.retry}</ThemedText>
+            </Pressable>
+          </View>
         ) : null}
       </ScrollView>
+
+      <ActionSheet
+        visible={menuOpen}
+        title={profile?.displayName}
+        actions={menuActions}
+        onClose={() => setMenuOpen(false)}
+      />
+
+      <AboutAccountSheet
+        token={token}
+        userId={aboutId}
+        onClose={() => setAboutId(null)}
+      />
     </ThemedView>
   );
 }
@@ -290,19 +429,28 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.three,
     gap: Spacing.four,
   },
-  privateBox: {
+  moreButton: {
+    width: Spacing.five + Spacing.two,
+    minHeight: Spacing.five + Spacing.two,
+    borderRadius: Radii.button,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  infoBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.threeHalf,
     padding: Spacing.three,
-    borderRadius: 12,
+    borderRadius: Radii.md,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  privateText: {
+  infoText: {
     flex: 1,
     gap: Spacing.half,
   },
-  privateTitle: {
-    fontWeight: '600',
+  infoTitle: {
+    fontWeight: FontWeight.semibold,
   },
+  stateText: { textAlign: 'center' },
+  errorRow: { alignItems: 'center', gap: Spacing.two },
 });

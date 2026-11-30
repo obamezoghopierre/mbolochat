@@ -30,8 +30,20 @@ export interface ConnectionUser {
   verified: boolean;
 }
 
+/**
+ * Ligne d'une liste d'abonnés vue par un visiteur précis : la relation du
+ * visiteur y est jointe pour que l'app n'affiche jamais « Suivre » en face
+ * d'un compte déjà suivi.
+ */
+export interface ConnectionListRow extends ConnectionUser {
+  /** Relation du visiteur avec ce compte : aucune, demande envoyée, abonné. */
+  followStatus: 'none' | 'pending' | 'accepted';
+  /** Ce compte suit le visiteur. */
+  followsViewer: boolean;
+}
+
 export interface ConnectionPage {
-  items: ConnectionUser[];
+  items: ConnectionListRow[];
   /** Curseur opaque pour la page suivante, `null` en fin de liste. */
   nextCursor: string | null;
 }
@@ -286,10 +298,25 @@ export class FollowsService {
       );
     }
 
+    // Relation du visiteur avec chaque ligne, lue dans la même requête. Sans
+    // elle, l'app afficherait « Suivre » en face de comptes déjà suivis, et ne
+    // pourrait pas proposer « Suivre en retour ».
+    const viewerFollowStatus = sql<string | null>`(
+      select f.status from ${follows} f
+      where f.follower_id = ${viewerId} and f.following_id = ${users.id}
+      limit 1
+    )`;
+    const viewerFollowedByRow = sql<boolean>`exists (
+      select 1 from ${follows} f
+      where f.follower_id = ${users.id} and f.following_id = ${viewerId} and f.status = 'accepted'
+    )`;
+
     // Une ligne de plus que demandé : sa présence indique qu'une page suit.
     const rows = await this.db
       .select({
         ...this.connectionFields(),
+        followStatus: viewerFollowStatus,
+        followsViewer: viewerFollowedByRow,
         createdAtText: sql<string>`${follows.createdAt}::text`,
       })
       .from(follows)
@@ -301,7 +328,12 @@ export class FollowsService {
     const page = rows.slice(0, bounded);
     const last = page.at(-1);
     return {
-      items: page.map(({ createdAtText: _createdAtText, ...rest }) => rest),
+      items: page.map(
+        ({ createdAtText: _createdAtText, followStatus, ...rest }): ConnectionListRow => ({
+          ...rest,
+          followStatus: (followStatus ?? 'none') as ConnectionListRow['followStatus'],
+        }),
+      ),
       nextCursor:
         rows.length > bounded && last
           ? encodeKeysetCursor(last.createdAtText, last.id)

@@ -9,6 +9,13 @@ export interface ProfileConnection {
   avatarUrl: string | null;
   bio: string | null;
   verified: boolean;
+  /**
+   * Relation du visiteur avec ce compte. Absente si le serveur interrogé
+   * précède l'ajout du champ : l'écran retombe alors sur « Suivre ».
+   */
+  followStatus?: 'none' | 'pending' | 'accepted';
+  /** Ce compte suit le visiteur (sert à proposer « Suivre en retour »). */
+  followsViewer?: boolean;
 }
 
 export interface ProfileConnectionsPage {

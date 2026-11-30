@@ -283,6 +283,44 @@ export const ShareSheetMetrics = {
 } as const;
 
 /**
+ * Mesures des écrans de profil (en-tête, onglets et grille), calées sur
+ * Instagram : photo généreuse à gauche, statistiques à droite sur la même
+ * ligne, onglets soulignés et grille de vignettes bord à bord.
+ */
+export const ProfileMetrics = {
+  /** Photo de profil de l'en-tête et de l'écran d'édition. */
+  avatar: 86,
+  /** Vignette carrée de la photo de profil dans une liste. */
+  avatarThumb: 36,
+  /** Bandeau de couverture de l'en-tête : pleine largeur, coins droits. */
+  coverHeight: 140,
+  /** Rapport largeur/hauteur du bandeau (recadrage et aperçu). */
+  coverRatio: 3,
+  /** Liseré de la couleur du fond entre la photo et le bandeau. */
+  avatarRing: 3,
+  /** Pastille « compte vérifié » à côté du nom. */
+  verified: 16,
+  /** Hauteur d'un onglet : au-delà des 44 px de zone tactile minimale. */
+  tabsHeight: 52,
+  /** Épaisseur du trait de l'onglet actif. */
+  tabsIndicator: 2,
+  /** Écart entre deux vignettes de la grille. */
+  gridGap: 2,
+  /** Colonnes de la grille de publications, comme Instagram. */
+  gridColumns: 3,
+  /** Pastille d'indication (vidéo, carrousel, épinglé) sur une vignette. */
+  gridBadge: 20,
+  /** Icône d'un onglet de profil. */
+  tabIcon: 22,
+  /** Côté de l'icône dans une ligne d'accès (Enregistrés, notice). */
+  rowIcon: 20,
+  /** Largeur du libellé dans une ligne de formulaire d'édition. */
+  editLabelWidth: 116,
+  /** Largeur minimale d'une action d'en-tête (« Enregistrer »), zone tactile 44. */
+  headerAction: 44,
+} as const;
+
+/**
  * Publication texte présentée comme une vidéo : fond dégradé animé façon
  * « text post ». Le feed reste sombre ; ces teintes donnent au post une présence
  * visuelle sans image distante.

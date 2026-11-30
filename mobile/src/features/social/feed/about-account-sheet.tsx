@@ -6,7 +6,7 @@ import { Avatar } from '@/components/avatar';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { FontWeight, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { api } from '@/lib/api';
@@ -137,9 +137,9 @@ const styles = StyleSheet.create({
   body: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.four, gap: Spacing.three },
   identity: { alignItems: 'center', gap: Spacing.one, paddingTop: Spacing.two },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one, marginTop: Spacing.two },
-  name: { fontSize: 18, fontWeight: '700' },
+  name: { ...Type.sectionTitle },
   intro: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  rowText: { flex: 1, gap: 2 },
-  rowTitle: { fontWeight: '600' },
+  rowText: { flex: 1, gap: Spacing.half },
+  rowTitle: { fontWeight: FontWeight.semibold },
 });

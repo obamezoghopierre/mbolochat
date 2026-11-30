@@ -456,6 +456,13 @@
       "when": 1795909639445,
       "tag": "0064_marvelous_adam_warlock",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1796000000000,
+      "tag": "0065_cover_photo",
+      "breakpoints": true
     }
   ]
 }
