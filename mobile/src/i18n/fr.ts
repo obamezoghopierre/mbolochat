@@ -512,6 +512,14 @@ export const fr = {
     autoDownloadWifi: 'Télécharger les vignettes en Wi-Fi',
     autoDownloadCellular: 'Télécharger les vignettes en données mobiles',
     dataRow: 'Stockage et cache',
+    accountData: 'Compte et données',
+    identitySection: 'IDENTITÉ',
+    usernameField: 'Nom d’utilisateur',
+    displayNameField: 'Nom affiché',
+    memberSince: 'Membre depuis',
+    dangerSection: 'SUPPRIMER LE COMPTE',
+    dangerHint:
+      'La suppression prend effet au bout de 30 jours. Tu peux encore annuler en te reconnectant avant cette date.',
     dataSection: 'DONNÉES SUR CET APPAREIL',
     security: 'Sécurité de connexion',
     /** Écran Sécurité : formulaire de mot de passe. */

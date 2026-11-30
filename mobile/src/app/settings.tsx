@@ -6,6 +6,7 @@ import {
   EyeOff,
   HardDrive,
   HelpCircle,
+  Database,
   KeyRound,
   LogOut,
   MapPin,
@@ -13,22 +14,19 @@ import {
   Phone,
   ShieldCheck,
   Smartphone,
-  Trash2,
   UserRound,
   Ban,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BottomSheet } from '@/components/bottom-sheet';
 import { SettingRow } from '@/components/setting-row';
 import { SettingsGroup, SettingsSection } from '@/components/settings-section';
 import { ThemedView } from '@/components/themed-view';
-import { Radii, Spacing, Type } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Spacing } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
-import { ApiError, api } from '@/lib/api';
+import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 
 /**
@@ -42,12 +40,8 @@ import { useAuth } from '@/lib/auth-context';
  */
 export default function SettingsScreen() {
   const { token, user, signOut } = useAuth();
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deletePassword, setDeletePassword] = useState('');
-  const [deleting, setDeleting] = useState(false);
   const [deviceCount, setDeviceCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -73,33 +67,6 @@ export default function SettingsScreen() {
   if (!token || !user) {
     return <Redirect href="/login" />;
   }
-
-  const requestDeletion = () => {
-    Alert.alert(fr.settings.deleteTitle, fr.settings.deleteBody, [
-      { text: fr.common.cancel, style: 'cancel' },
-      { text: fr.settings.deleteContinue, style: 'destructive', onPress: () => setDeleteOpen(true) },
-    ]);
-  };
-
-  const confirmDeletion = async () => {
-    if (!token || deleting) return;
-    setDeleting(true);
-    try {
-      await api.deleteAccount(token, deletePassword);
-      setDeleteOpen(false);
-      setDeletePassword('');
-      Alert.alert(fr.settings.deleteScheduledTitle, fr.settings.deleteScheduledBody, [
-        { text: fr.common.close, onPress: () => void signOut() },
-      ]);
-    } catch (cause) {
-      Alert.alert(
-        fr.settings.deleteFailedTitle,
-        cause instanceof ApiError ? cause.message : fr.settings.deleteFailedBody,
-      );
-    } finally {
-      setDeleting(false);
-    }
-  };
 
   return (
     <ThemedView style={styles.container}>
@@ -191,6 +158,11 @@ export default function SettingsScreen() {
               label={fr.settings.dataRow}
               onPress={() => router.push('/settings/storage')}
             />
+            <SettingRow
+              icon={Database}
+              label={fr.settings.accountData}
+              onPress={() => router.push('/settings/account-data')}
+            />
           </SettingsGroup>
         </SettingsSection>
 
@@ -203,48 +175,10 @@ export default function SettingsScreen() {
               onPress={() => router.push('/settings/help')}
             />
             <SettingRow icon={LogOut} label={fr.settings.logout} onPress={() => void signOut()} />
-            <SettingRow
-              icon={Trash2}
-              label={fr.settings.deleteAccount}
-              destructive
-              onPress={requestDeletion}
-            />
           </SettingsGroup>
         </SettingsSection>
       </ScrollView>
 
-      <BottomSheet
-        visible={deleteOpen}
-        onClose={() => {
-          setDeleteOpen(false);
-          setDeletePassword('');
-        }}
-        title={fr.settings.deleteAccount}
-        subtitle={fr.settings.deleteBody}>
-        <View style={styles.deleteSheet}>
-          <TextInput
-            value={deletePassword}
-            onChangeText={setDeletePassword}
-            placeholder={fr.settings.deletePassword}
-            placeholderTextColor={theme.textSecondary}
-            secureTextEntry
-            autoCapitalize="none"
-            style={[
-              styles.passwordInput,
-              { color: theme.text, backgroundColor: theme.backgroundElement },
-            ]}
-          />
-          <SettingRow
-            icon={Trash2}
-            label={deleting ? fr.settings.deleting : fr.settings.deleteConfirm}
-            destructive
-            onPress={() => void confirmDeletion()}
-            disabled={!deletePassword || deleting}
-            last
-            style={[styles.deleteButton, { backgroundColor: theme.backgroundElement }]}
-          />
-        </View>
-      </BottomSheet>
     </ThemedView>
   );
 }
@@ -256,12 +190,4 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.three,
     gap: Spacing.four,
   },
-  deleteSheet: { gap: Spacing.two, paddingBottom: Spacing.three },
-  passwordInput: {
-    minHeight: 48,
-    borderRadius: Radii.md,
-    paddingHorizontal: Spacing.three,
-    ...Type.text,
-  },
-  deleteButton: { borderRadius: Radii.md },
 });
