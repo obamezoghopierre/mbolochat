@@ -46,7 +46,7 @@ export const PostInfoBlock = memo(function PostInfoBlock({
    * pour ne pas répéter l'avatar ni le bouton Suivre.
    */
   railHasAuthor?: boolean;
-  onFollow: () => void;
+  onFollow?: () => void;
   onOpenProfile: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -86,7 +86,7 @@ export const PostInfoBlock = memo(function PostInfoBlock({
           <View style={styles.followOutline}>
             <ThemedText style={[feedText.pill, styles.followText]}>{fr.social.requested}</ThemedText>
           </View>
-        ) : (
+        ) : onFollow ? (
           <Pressable
             onPress={onFollow}
             hitSlop={Spacing.four}
@@ -97,7 +97,7 @@ export const PostInfoBlock = memo(function PostInfoBlock({
               {fr.social.follow}
             </ThemedText>
           </Pressable>
-        )}
+        ) : null}
       </View>
 
       {/* Republication dans le fil Abonnements : « X a republié »,

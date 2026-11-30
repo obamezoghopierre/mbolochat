@@ -767,9 +767,10 @@ export function FeedPager({
             onShare: () => setShareTarget(item),
             onMore: () => setMenuTarget(item),
             onOpenProfile: () => openProfile(item),
-            onFollow: item.viewer.followingAuthor
-              ? null
-              : () => void actions.follow(item),
+            onFollow:
+              item.viewer.followingAuthor || item.author.id === user?.id
+                ? null
+                : () => void actions.follow(item),
           };
           // Le bloc infos et le rail partagent la même ancre basse : juste
           // au-dessus de la ligne de progression. La ligne peut être collée
@@ -812,6 +813,7 @@ export function FeedPager({
                   chrome={chrome}
                   actions={railActions}
                   state={railState}
+                  isOwn={item.author.id === user?.id}
                   likeScale={likeScale}
                   onDoubleTapLike={doubleTap}
                   muted={muted}
@@ -856,7 +858,11 @@ export function FeedPager({
                       followState={item.viewer.followRequestPending ? 'pending' : 'idle'}
                       showCaption={item.format !== 'text'}
                       railHasAuthor
-                      onFollow={() => void actions.follow(item)}
+                      onFollow={
+                        item.author.id === user?.id
+                          ? undefined
+                          : () => void actions.follow(item)
+                      }
                       onOpenProfile={() => openProfile(item)}
                     />
                   </View>

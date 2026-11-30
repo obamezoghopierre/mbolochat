@@ -82,11 +82,14 @@ export function ImagePage({
   muted,
   onToggleMuted,
   onOpenReels,
+  isOwn = false,
 }: {
   post: FeedPost;
   chrome: FeedPageChrome;
   actions: FeedActions;
   state: FeedActionState;
+  /** Publication du lecteur lui-même : pas de bouton « Suivre » sur soi. */
+  isOwn?: boolean;
   likeScale?: Animated.Value;
   onDoubleTapLike: (point: { x: number; y: number } | null) => void;
   /** Son global du fil, partagé avec les Reels. */
@@ -420,7 +423,7 @@ export function ImagePage({
               </View>
             </Pressable>
             <View style={styles.headerActions}>
-              {actions.onFollow ? (
+              {actions.onFollow && !isOwn ? (
                 <Pressable
                   onPress={actions.onFollow}
                   hitSlop={8}
