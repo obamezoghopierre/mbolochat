@@ -17,6 +17,7 @@ import Reanimated, {
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
+import { StaggerReveal } from '@/components/stagger-reveal';
 import { FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { fr } from '@/i18n/fr';
@@ -352,6 +353,7 @@ export function ImagePage({
             « Suivre » en texte et menu ⋯. Absent en plein écran : le pager
             superpose `PostInfoBlock` à la place. */}
         {fullScreen ? null : (
+        <StaggerReveal>
         <View
           style={styles.top}
           onLayout={(event) => measure(setTopHeight, topHeight)(event.nativeEvent.layout.height)}>
@@ -459,6 +461,7 @@ export function ImagePage({
             </Pressable>
           ) : null}
         </View>
+        </StaggerReveal>
         )}
 
         {/* Photo pleine largeur au ratio d'origine (borné). */}
@@ -744,7 +747,10 @@ const styles = StyleSheet.create({
   },
   media: {
     overflow: 'hidden',
-    backgroundColor: FeedSurface.background,
+    // Place réservée au média : une teinte de surface, jamais le noir du fil —
+    // sinon le bloc occupe l'écran en noir pendant le décodage et se lit comme
+    // un écran noir entre le squelette et la publication.
+    backgroundColor: FeedSurface.mediaLoading,
   },
   row: {
     flexDirection: 'row',

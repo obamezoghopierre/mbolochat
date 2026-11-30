@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import {
   StyleSheet,
-  View,
   type DimensionValue,
   type StyleProp,
   type ViewStyle,
@@ -24,10 +23,23 @@ import { useTheme } from '@/hooks/use-theme';
  * Durée d'un balayage shimmer et étendue du ruban lumineux, en pourcentage de
  * sa propre largeur (le ruban fait 45 % du bloc : -120 % → 300 % le fait
  * traverser le bloc de gauche à droite avant de repartir).
+ *
+ * Un balayage par seconde, linéaire et continu : c'est la cadence du
+ * placeholder de Facebook (`placeHolderShimmer`, 1s, linear, infinite),
+ * reconnue comme « ça charge » sans attirer l'oeil.
  */
-const SHIMMER_DURATION = 1300;
+const SHIMMER_DURATION = 1000;
 const SWEEP_START = -120;
 const SWEEP_END = 300;
+/** Durée du fondu d'apparition d'un morceau de squelette. */
+const APPEAR_DURATION = 180;
+/**
+ * Compression de la cascade : les délais du ruban vont jusqu'à ~620 ms, trop
+ * étalés pour un fondu d'apparition — sur un réseau rapide, le contenu
+ * remplaçait le squelette avant que la cascade n'ait eu lieu. À 35 %, la carte
+ * se pose entièrement en ~250 ms, toujours dans le même ordre.
+ */
+const APPEAR_STAGGER = 0.35;
 
 /**
  * Bloc placeholder animé, comme les squelettes d'Instagram et Facebook :
@@ -58,16 +70,29 @@ export function SkeletonBox({
   const theme = useTheme();
   const reduced = useReducedMotion();
   const progress = useSharedValue(0);
+  // Apparition en cascade : chaque morceau du squelette se pose à son tour
+  // (avatar, nom, texte, image, boutons), décalé par `delay`. Un seul bloc
+  // animé d'un coup donnait l'impression d'une image figée.
+  const appear = useSharedValue(reduced ? 1 : 0);
 
   useEffect(() => {
     if (reduced) {
       return;
     }
+    // Un seul décalage pour l'apparition *et* le balayage : le morceau se pose
+    // déjà éclairé. Deux délais différents donnaient un bloc gris immobile qui
+    // s'allumait plus tard, d'où l'impression d'une animation qui « ne
+    // correspond pas » à la forme affichée.
+    const blockDelay = Math.round(delay * APPEAR_STAGGER);
+    appear.value = withDelay(
+      blockDelay,
+      withTiming(1, { duration: APPEAR_DURATION }),
+    );
     // Le délai ne joue qu'au premier cycle : ensuite le ruban enchaîne sans
     // pause. `withSequence` ramène explicitement la progression à 0 — sans
     // elle, `withTiming(1)` en répétition reste collé à sa valeur finale.
     progress.value = withDelay(
-      delay,
+      blockDelay,
       withRepeat(
         withSequence(
           withTiming(1, { duration: SHIMMER_DURATION }),
@@ -76,7 +101,9 @@ export function SkeletonBox({
         -1,
       ),
     );
-  }, [progress, delay, reduced]);
+  }, [appear, progress, delay, reduced]);
+
+  const enter = useAnimatedStyle(() => ({ opacity: appear.value }));
 
   const sweep = useAnimatedStyle(() => ({
     transform: [
@@ -91,7 +118,7 @@ export function SkeletonBox({
   }));
 
   return (
-    <View
+    <Animated.View
       style={[
         {
           width,
@@ -101,6 +128,7 @@ export function SkeletonBox({
           overflow: 'hidden',
         },
         style,
+        enter,
       ]}>
       {reduced ? null : (
         <Animated.View
@@ -112,7 +140,7 @@ export function SkeletonBox({
           ]}
         />
       )}
-    </View>
+    </Animated.View>
   );
 }
 

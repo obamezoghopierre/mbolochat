@@ -3,6 +3,7 @@ import { Heart, MessageCircle } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
+import { StaggerReveal } from '@/components/stagger-reveal';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { Radii, Spacing, Type } from '@/constants/theme';
@@ -13,6 +14,15 @@ import { formatListTimestamp } from '@/lib/format';
 import { fr } from '@/i18n/fr';
 import type { FeedPost } from '@/lib/types';
 import { useTheme } from '@/hooks/use-theme';
+
+/**
+ * Décalage des morceaux de la carte, en millisecondes : auteur d'abord, puis
+ * le média, le texte et enfin les actions — l'ordre de lecture, comme le
+ * remplissage progressif de Facebook.
+ */
+const MOVEMENT_DELAY = 60;
+const TEXT_DELAY = 120;
+const ACTIONS_DELAY = 180;
 
 /**
  * Carte d'une publication du fil : auteur, texte, compteurs et réaction.
@@ -45,6 +55,10 @@ export function PostCard({
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={onPress ? `Ouvrir la publication de ${post.author.displayName}` : undefined}
       style={[styles.card, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+      {/* Les morceaux se posent dans l'ordre de lecture (auteur, média, texte,
+          pied), comme Facebook : le contenu remplace le squelette par étapes
+          au lieu d'apparaître d'un bloc. */}
+      <StaggerReveal>
       <Pressable
         onPress={onPressAuthor}
         disabled={!onPressAuthor}
@@ -74,9 +88,14 @@ export function PostCard({
           </ThemedText>
         </View>
       </Pressable>
+      </StaggerReveal>
 
       {/* Carrousel complet (photos et vidéos, dans l'ordre), comme le fil. */}
-      {media ? <PostMediaCarousel post={post} /> : null}
+      {media ? (
+        <StaggerReveal delay={MOVEMENT_DELAY}>
+          <PostMediaCarousel post={post} />
+        </StaggerReveal>
+      ) : null}
 
       {post.quoted ? (
         <Pressable
@@ -96,9 +115,12 @@ export function PostCard({
       ) : null}
 
       {post.caption ? (
-        <ThemedText style={styles.caption}>{post.caption}</ThemedText>
+        <StaggerReveal delay={TEXT_DELAY}>
+          <ThemedText style={styles.caption}>{post.caption}</ThemedText>
+        </StaggerReveal>
       ) : null}
 
+      <StaggerReveal delay={ACTIONS_DELAY}>
       <View style={styles.footer}>
         <Pressable
           onPress={() => onToggleLike(post)}
@@ -133,10 +155,13 @@ export function PostCard({
           </ThemedText>
         </View>
       </View>
+      </StaggerReveal>
 
       {/* « Aimé par X et N autres » : seulement avec un compte suivi, le
           nombre de J'aime est déjà dans le pied de carte. */}
-      <LikedByLine post={post} color={theme.text} requireLikedBy />
+      <StaggerReveal delay={ACTIONS_DELAY}>
+        <LikedByLine post={post} color={theme.text} requireLikedBy />
+      </StaggerReveal>
     </Pressable>
   );
 }

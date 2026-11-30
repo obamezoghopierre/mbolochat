@@ -282,6 +282,12 @@ export const FeedSurface = {
   noticeError: "rgba(180,28,40,0.94)",
   /** Blocs du squelette de chargement du fil (surface sombre, thème indépendant). */
   skeleton: "#232B36",
+  /**
+   * Place d'un média pas encore décodé (photo ou poster vidéo).
+   * Surtout pas le fond du fil : un bloc noir plein écran se lit comme un bug
+   * pendant la transition squelette → publication.
+   */
+  mediaLoading: "#161D26",
   /** Balayage lumineux du squelette du fil et des Reels. */
   skeletonShimmer: "rgba(255,255,255,0.16)",
   /** Égaliseur de la ligne « son » : même vert que la validation d'appel. */

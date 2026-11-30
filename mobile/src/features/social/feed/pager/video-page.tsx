@@ -565,7 +565,9 @@ const RESUME_AFTER_SEEK_MS = 60;
 
 const styles = StyleSheet.create({
   page: {
-    backgroundColor: FeedSurface.background,
+    // Place du lecteur : teinte de surface, pas le noir du fil — un poster pas
+    // encore décodé remplissait l'écran de noir juste après le squelette.
+    backgroundColor: FeedSurface.mediaLoading,
     justifyContent: 'flex-end',
   },
   // Bornes explicites : sans elles, la surface native peut conserver la taille
