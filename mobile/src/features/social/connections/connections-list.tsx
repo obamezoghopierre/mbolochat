@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "@/components/avatar";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { Radii, Spacing, Type } from "@/constants/theme";
+import { CompactButton, FeedSurface, Spacing, Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { fr } from "@/i18n/fr";
 import { ApiError, api } from "@/lib/api";
@@ -176,11 +176,15 @@ export function ConnectionsList({
             disabled={busyId === item.id}
             accessibilityRole="button"
             accessibilityLabel={label}
+            hitSlop={CompactButton.hitSlop}
             style={({ pressed }) => [
               styles.followButton,
               {
+                // Jaune de marque, comme les autres boutons « Suivre » de
+                // l'app (fil, suggestions) : un bleu ici faisait de cette
+                // feuille une exception visuelle.
                 backgroundColor:
-                  status === "none" ? theme.accentSolid : theme.backgroundElement,
+                  status === "none" ? FeedSurface.follow : theme.backgroundElement,
               },
               pressed && styles.pressed,
             ]}
@@ -188,13 +192,13 @@ export function ConnectionsList({
             {busyId === item.id ? (
               <ActivityIndicator
                 size="small"
-                color={status === "none" ? theme.onAccent : theme.text}
+                color={status === "none" ? FeedSurface.onFollow : theme.text}
               />
             ) : (
               <ThemedText
                 type="small"
                 style={{
-                  color: status === "none" ? theme.onAccent : theme.text,
+                  color: status === "none" ? FeedSurface.onFollow : theme.text,
                 }}
               >
                 {label}
@@ -302,10 +306,10 @@ const styles = StyleSheet.create({
   copy: { flex: 1, minWidth: 0, gap: Spacing.half },
   name: { ...Type.body },
   followButton: {
-    minHeight: Spacing.five,
+    height: CompactButton.height,
     minWidth: Spacing.six,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Radii.button,
+    paddingHorizontal: CompactButton.paddingHorizontal,
+    borderRadius: CompactButton.radius,
     alignItems: "center",
     justifyContent: "center",
   },

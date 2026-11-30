@@ -17,6 +17,7 @@ import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import {
+  CompactButton,
   Gutter,
   Motion,
   ProfileMetrics,
@@ -523,6 +524,7 @@ export function ProfileAction({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: loading, busy: loading }}
+      hitSlop={CompactButton.hitSlop}
       style={({ pressed }) => [
         styles.action,
         {
@@ -645,9 +647,9 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   action: {
-    minHeight: Spacing.five + Spacing.two,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Radii.md,
+    height: CompactButton.height,
+    paddingHorizontal: CompactButton.paddingHorizontal,
+    borderRadius: CompactButton.radius,
     alignItems: 'center',
     justifyContent: 'center',
   },

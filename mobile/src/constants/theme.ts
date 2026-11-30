@@ -207,6 +207,12 @@ export const Motion = {
   base: 200,
   screen: 300,
   spring: { damping: 22, stiffness: 220, mass: 0.9 },
+  /**
+   * Ressort de pagination (glissement d'onglets) : plus raide que `spring`,
+   * il s'arrête net sur la page sans rebond mou. Un ressort trop souple donne
+   * l'impression que le pager « a du mal » à suivre le doigt.
+   */
+  pageSpring: { damping: 30, stiffness: 320, mass: 0.85 },
   /** Seuil de glissement qui ferme une feuille. */
   sheetDismissDistance: 120,
 } as const;
@@ -517,6 +523,23 @@ export const PanelText = {
   emptyTitle: { fontSize: 14, fontWeight: FontWeight.bold },
   /** Mention de source (Tenor). */
   attribution: { fontSize: 10.5, letterSpacing: 0.3 },
+} as const;
+
+/**
+ * Bouton compact : un petit rectangle horizontal, pas une pastille haute.
+ *
+ * La hauteur de 30 px est celle du **fond peint** ; la zone tactile est portée
+ * à 44 px par `hitSlop`, comme le veut la convention du projet — le dessin
+ * rétrécit, la cible non. À utiliser pour les actions posées à côté d'un
+ * contenu (Suivre, Modifier, Répondre), jamais pour un CTA pleine largeur.
+ */
+export const CompactButton = {
+  height: 30,
+  paddingHorizontal: Spacing.threeHalf,
+  /** Coins nets : un rectangle, lisible comme une action et non comme un badge. */
+  radius: Radii.sm,
+  /** Complément de cible tactile : 30 + 2 × 7 = 44. */
+  hitSlop: 7,
 } as const;
 
 /** Mesures de la feuille de partage (rangée « Envoyer à »). */export const ShareSheetMetrics = {

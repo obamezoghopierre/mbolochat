@@ -324,15 +324,21 @@ export function ProfileGrid({
     Math.max(tabs.length - 1, 0),
   );
 
-  // Balayage horizontal entre onglets, façon Instagram : le pan n'est
-  // actif que sur un geste nettement horizontal (failOffsetY laisse le
-  // scroll vertical des vignettes gagner sinon).
+  // Balayage horizontal entre onglets, façon Instagram. Deux réglages font la
+  // fluidité :
+  // - des seuils bas (12 px horizontal, 18 px vertical) pour que le pan gagne
+  //   vite face au scroll vertical du profil ; à 24/24 le geste était souvent
+  //   déjà capté par le parent, d'où l'impression de « ne pas vouloir pager » ;
+  // - un arrêt **projeté** dans `onEnd` : un coup de doigt rapide change de
+  //   page même sans parcourir la moitié de l'écran (Instagram fait pareil).
+  // L'onglet actif n'est mis à jour qu'à l'arrêt : le mettre à jour pendant le
+  // geste re-rendait les cinq grilles à chaque page franchie.
   const pageCount = tabs.length;
   const pan = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetX([-24, 24])
-        .failOffsetY([-24, 24])
+        .activeOffsetX([-12, 12])
+        .failOffsetY([-18, 18])
         .onStart(() => {
           "worklet";
           // eslint-disable-next-line react-hooks/immutability
@@ -352,27 +358,21 @@ export function ProfileGrid({
           }
           // eslint-disable-next-line react-hooks/immutability
           translateX.value = next;
-          const index = Math.min(
-            pageCount - 1,
-            Math.max(0, Math.round(-next / pageWidth)),
-          );
-          if (index !== dragIndex.value) {
-            // eslint-disable-next-line react-hooks/immutability
-            dragIndex.value = index;
-            runOnJS(setActiveIndex)(index);
-          }
         })
-        .onEnd(() => {
+        .onEnd((event) => {
           "worklet";
           if (pageWidth <= 0) {
             return;
           }
+          // Position projetée : la vitesse prolonge le geste sur ~15 % de sa
+          // course, ce qui suffit à faire basculer un coup de doigt court.
+          const projected = -translateX.value - event.velocityX * 0.15;
           const index = Math.min(
             pageCount - 1,
-            Math.max(0, Math.round(-translateX.value / pageWidth)),
+            Math.max(0, Math.round(projected / pageWidth)),
           );
           // eslint-disable-next-line react-hooks/immutability
-          translateX.value = withSpring(-index * pageWidth, Motion.spring);
+          translateX.value = withSpring(-index * pageWidth, Motion.pageSpring);
           // eslint-disable-next-line react-hooks/immutability
           dragIndex.value = index;
           runOnJS(setActiveIndex)(index);
