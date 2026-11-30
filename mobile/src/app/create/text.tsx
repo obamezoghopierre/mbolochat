@@ -56,7 +56,10 @@ import {
   cleanPages,
 } from '@/features/social/create/text-card';
 import { DraftsSheet } from '@/features/social/create/drafts-sheet';
-import { invalidateFeedCache } from '@/features/social/feed/use-feed';
+import {
+  insertOwnPublication,
+  invalidateFeedCache,
+} from '@/features/social/feed/use-feed';
 import { markSocialChanged } from '@/lib/social-refresh';
 import {
   DEFAULT_TEXT_FONT,
@@ -944,6 +947,7 @@ export default function CreateTextScreen() {
         // Lieu : `null` efface, une valeur le pose.
         location: location.trim() ? location.trim() : null,
       };
+      let created: FeedPost | null = null;
       if (editingId) {
         await api.updatePublication(token, editingId, {
           // `textPages` est toujours envoyé en édition : repasser à une page
@@ -953,7 +957,7 @@ export default function CreateTextScreen() {
           ...style,
         });
       } else {
-        await api.createPublication(token, {
+        created = await api.createPublication(token, {
           clientId: clientId.current,
           visibility,
           // Une seule page = publication classique (`caption`) ; plusieurs =
@@ -978,6 +982,11 @@ export default function CreateTextScreen() {
       clientId.current = newClientId();
       clearTextDraft();
       invalidateFeedCache(token);
+      // Facebook montre d'abord la publication fraîche : elle prend la tête du
+      // fil « Pour toi » côté client (le fil de découverte ne la sert pas).
+      if (created) {
+        insertOwnPublication(created, token);
+      }
       markSocialChanged();
       // Retour au fil : la pile de création est remplacée par le résultat.
       router.dismissTo('/');

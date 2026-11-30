@@ -27,7 +27,10 @@ import { resolveMediaUrl } from '@/lib/media-url';
 import { fr } from '@/i18n/fr';
 import type { FeedPost } from '@/lib/types';
 import { primaryMedia } from '@/features/social/feed/pager/feed-media';
-import { invalidateFeedCache } from '@/features/social/feed/use-feed';
+import {
+  insertOwnPublication,
+  invalidateFeedCache,
+} from '@/features/social/feed/use-feed';
 import { markSocialChanged } from '@/lib/social-refresh';
 
 /**
@@ -82,7 +85,7 @@ export default function QuoteScreen() {
     }
     setPublishing(true);
     try {
-      await api.createPublication(token, {
+      const created = await api.createPublication(token, {
         clientId: clientId.current,
         quotedPublicationId: id,
         ...(caption.trim().length > 0 ? { caption: caption.trim() } : {}),
@@ -91,6 +94,8 @@ export default function QuoteScreen() {
       // d'Instagram, avant de revenir au fil.
       setDone(true);
       invalidateFeedCache(token);
+      // Facebook montre d'abord la publication fraîche (cf. insertOwnPublication).
+      insertOwnPublication(created, token);
       markSocialChanged();
       setTimeout(() => router.back(), 900);
     } catch (cause) {

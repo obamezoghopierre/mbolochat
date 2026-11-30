@@ -221,6 +221,36 @@ export function saveFeedPosition(
   );
 }
 
+/**
+ * Place une publication tout juste publiée en tête du snapshot « Pour toi » :
+ * le fil rouvre sur elle, comme Facebook qui montre la publication fraîche
+ * en premier. Mémoire + appareil ; sans effet si l'instantané est vide ou si
+ * la publication y figure déjà.
+ */
+export function prependFeedSnapshot(post: FeedPost): void {
+  if (!ownerId) {
+    return;
+  }
+  const snapshot = memory.get('for-you');
+  if (!snapshot || snapshot.items.some((item) => item.id === post.id)) {
+    return;
+  }
+  const next: Snapshot = {
+    items: [post, ...snapshot.items].slice(0, SNAPSHOT_SIZE),
+    // Le curseur reste valable : la fusion côté client dédoublonne.
+    cursor: snapshot.cursor,
+    savedAt: Date.now(),
+    lastId: snapshot.lastId ?? null,
+  };
+  memory.set('for-you', next);
+  const store = getStorage();
+  if (store) {
+    void store
+      .setItem(keyFor(ownerId, 'for-you'), JSON.stringify(next))
+      .catch(() => undefined);
+  }
+}
+
 export function saveFeedSnapshot(
   userId: string | null,
   tab: FeedTab,

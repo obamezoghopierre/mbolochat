@@ -10,6 +10,7 @@ import type { FeedFreshPage, FeedPost, FeedTab, SocialReaction } from '@/lib/typ
 import { useAuth } from '@/lib/auth-context';
 import {
   loadFeedSnapshot,
+  prependFeedSnapshot,
   readFeedSnapshot,
   saveFeedPosition,
   saveFeedSnapshot,
@@ -97,7 +98,9 @@ function prefetchFirstImages(posts: FeedPost[]): void {
     void Image.prefetch(uris).catch(() => undefined);
   }
 }
-const feedChangeListeners = new Set<(token: string, change: FeedChange) => void>();
+const feedChangeListeners = new Set<
+  (token: string, tab: FeedTab | null, change: FeedChange) => void
+>();
 const feedInvalidationListeners = new Set<(token: string) => void>();
 const feedOperationVersions = new Map<string, number>();
 const feedRooms = new Map<
@@ -147,15 +150,38 @@ function retainFeedRoom(token: string, publicationId: string): () => void {
   };
 }
 
-function emitFeedChange(token: string, change: FeedChange): void {
+function emitFeedChange(
+  token: string,
+  change: FeedChange,
+  tab: FeedTab | null = null,
+): void {
   for (const [key, entry] of feedCache) {
-    if (key.startsWith(`${token}:`)) {
+    const matches =
+      tab === null ? key.startsWith(`${token}:`) : key === cacheKey(token, tab);
+    if (matches) {
       feedCache.set(key, { ...entry, items: change(entry.items) });
     }
   }
   for (const listener of feedChangeListeners) {
-    listener(token, change);
+    listener(token, tab, change);
   }
+}
+
+/**
+ * Publication fraîchement créée : elle prend la tête du fil « Pour toi » de
+ * son auteur, comme Facebook qui montre d'abord ce que tu viens de publier.
+ * Le serveur n'expose pas ses propres posts dans « Pour toi » (fil de
+ * découverte) : l'insertion est donc locale — fil monté (mise à jour live),
+ * cache, et snapshot (survit à la fermeture de l'app).
+ */
+export function insertOwnPublication(post: FeedPost, token: string): void {
+  prependFeedSnapshot(post);
+  emitFeedChange(
+    token,
+    (items) =>
+      items.some((item) => item.id === post.id) ? items : [post, ...items],
+    'for-you',
+  );
 }
 
 function beginFeedOperation(key: string): number {
@@ -294,8 +320,12 @@ export function useFeed(
         setCacheVersion((version) => version + 1);
       }
     };
-    const handleChange = (changedToken: string, change: FeedChange) => {
-      if (changedToken === token) {
+    const handleChange = (
+      changedToken: string,
+      changedTab: FeedTab | null,
+      change: FeedChange,
+    ) => {
+      if (changedToken === token && (changedTab === null || changedTab === tab)) {
         setItems((current) => change(current));
       }
     };
@@ -305,7 +335,7 @@ export function useFeed(
       feedInvalidationListeners.delete(handleInvalidation);
       feedChangeListeners.delete(handleChange);
     };
-  }, [token]);
+  }, [tab, token]);
 
   useEffect(() => {
     const releases = roomReleases.current;
