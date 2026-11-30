@@ -1,0 +1,586 @@
+import { Image } from "expo-image";
+import {
+  Bookmark,
+  Clapperboard,
+  Heart,
+  Images,
+  Image as ImageIcon,
+  LayoutGrid,
+  Pin,
+  Play,
+} from "lucide-react-native";
+import type { LucideIcon } from "lucide-react-native";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  LayoutChangeEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { Icon } from "@/components/icon";
+import { ThemedText } from "@/components/themed-text";
+import {
+  FeedSurface,
+  Motion,
+  ProfileMetrics,
+  Radii,
+  Spacing,
+  TabBarHeight,
+} from "@/constants/theme";
+import { MediaFilterOverlay } from "@/features/media/media-filter";
+import { useTheme } from "@/hooks/use-theme";
+import { fr } from "@/i18n/fr";
+import type { FeedPost, PublicationMedia } from "@/lib/types";
+import {
+  extraMediaCount,
+  primaryMedia,
+} from "@/features/social/feed/pager/feed-media";
+import type {
+  GridTabKey,
+  ProfileGridPages,
+  TabPageState,
+} from "./use-profile-grid-pages";
+
+/** Colonnes de la grille, comme la grille de profil Instagram. */
+const COLUMNS = 3;
+/** Distance au bord avant de charger la page suivante. */
+const LOAD_MORE_THRESHOLD = 240;
+
+interface TabConfig {
+  key: GridTabKey;
+  icon: LucideIcon;
+  label: string;
+  /** Réservé au propriétaire : ses enregistrements et ses publications aimées. */
+  ownOnly: boolean;
+}
+
+const TABS: TabConfig[] = [
+  {
+    key: "posts",
+    icon: LayoutGrid,
+    label: fr.social.publicationsTitle,
+    ownOnly: false,
+  },
+  {
+    key: "photos",
+    icon: ImageIcon,
+    label: fr.social.photosTitle,
+    ownOnly: false,
+  },
+  {
+    key: "videos",
+    icon: Clapperboard,
+    label: fr.social.videosTitle,
+    ownOnly: false,
+  },
+  { key: "saved", icon: Bookmark, label: fr.social.savedTitle, ownOnly: true },
+  { key: "liked", icon: Heart, label: fr.social.likedTitle, ownOnly: true },
+];
+
+function thumbnail(post: FeedPost): {
+  uri: string | null;
+  media: PublicationMedia | null;
+} {
+  const media = primaryMedia(post);
+  if (!media) {
+    return { uri: null, media: null };
+  }
+  return { uri: media.kind === "video" ? media.posterUrl : media.url, media };
+}
+
+/** Vignette de grille : média carré, pastilles vidéo/carrousel/épinglé. */
+function GridCell({
+  post,
+  width,
+  height,
+  onPress,
+}: {
+  post: FeedPost;
+  width: number;
+  height: number;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const { uri, media } = thumbnail(post);
+  const extras = extraMediaCount(post);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={fr.social.postTitle}
+      style={({ pressed }) => [
+        styles.cell,
+        { width, height, backgroundColor: theme.backgroundElement },
+        pressed && styles.pressed,
+      ]}
+    >
+      {uri ? (
+        <>
+          <Image
+            source={{ uri }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+            transition={120}
+            accessibilityLabel={media?.altText ?? fr.social.postTitle}
+          />
+          <MediaFilterOverlay filterKey={post.mediaFilter} />
+        </>
+      ) : (
+        <View style={styles.textPost}>
+          <ThemedText numberOfLines={4} style={styles.textCaption}>
+            {post.caption ?? ""}
+          </ThemedText>
+        </View>
+      )}
+
+      {post.pinned ? (
+        <View style={[styles.badge, styles.badgeTopLeft]}>
+          <Icon icon={Pin} size={11} color={FeedSurface.onMedia} />
+        </View>
+      ) : null}
+      {media?.kind === "video" ? (
+        <View style={[styles.badge, styles.badgeBottomRight]}>
+          <Icon
+            icon={Play}
+            size={11}
+            color={FeedSurface.onMedia}
+            fill={FeedSurface.onMedia}
+          />
+        </View>
+      ) : extras > 0 ? (
+        <View style={[styles.badge, styles.badgeTopRight]}>
+          <Icon icon={Images} size={11} color={FeedSurface.onMedia} />
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/** Contenu d'un onglet : grille paginée, défilement propre à l'onglet. */
+const GridTab = memo(function GridTab({
+  kind,
+  active,
+  page,
+  onNeedLoad,
+  onLoadMore,
+  onOpenPost,
+}: {
+  kind: GridTabKey;
+  active: boolean;
+  page: TabPageState;
+  onNeedLoad: (kind: GridTabKey) => void;
+  onLoadMore: (kind: GridTabKey) => void;
+  onOpenPost: (kind: GridTabKey, index: number) => void;
+}) {
+  const [gridWidth, setGridWidth] = useState(0);
+  const insets = useSafeAreaInsets();
+  const items = page.items;
+  const cursor = page.cursor;
+  const loadingMore = page.loadingMore;
+
+  const onGridLayout = useCallback((event: LayoutChangeEvent) => {
+    setGridWidth(event.nativeEvent.layout.width);
+  }, []);
+
+  // Chargement différé au premier affichage de l'onglet.
+  useEffect(() => {
+    if (active && items === null) {
+      onNeedLoad(kind);
+    }
+  }, [active, items, onNeedLoad, kind]);
+
+  const onScroll = useCallback(
+    (event: {
+      nativeEvent: {
+        contentOffset: { y: number };
+        contentSize: { height: number };
+        layoutMeasurement: { height: number };
+      };
+    }) => {
+      const { contentOffset, contentSize, layoutMeasurement } =
+        event.nativeEvent;
+      if (
+        cursor &&
+        !loadingMore &&
+        contentOffset.y + layoutMeasurement.height >=
+          contentSize.height - LOAD_MORE_THRESHOLD
+      ) {
+        onLoadMore(kind);
+      }
+    },
+    [cursor, loadingMore, onLoadMore, kind],
+  );
+
+  if (items === null) {
+    return <View style={styles.empty} />;
+  }
+  if (items.length === 0) {
+    return (
+      <View style={styles.empty}>
+        <ThemedText type="small" themeColor="textSecondary">
+          {fr.social.gridEmpty}
+        </ThemedText>
+      </View>
+    );
+  }
+
+  const cellWidth = gridWidth > 0 ? gridWidth / COLUMNS : 0;
+  // Hauteur 3:4 explicite : plus fiable que aspectRatio dans une grille
+  // flexWrap (le ratio seul laissait les cellules carrées sur certains
+  // rendus).
+  const cellHeight =
+    cellWidth > 0 ? cellWidth / ProfileMetrics.gridCellAspectRatio : 0;
+
+  return (
+    <ScrollView
+      style={styles.tabScroll}
+      contentContainerStyle={[
+        styles.grid,
+        // La barre d'onglets du bas recouvre le bas de la grille : on réserve
+        // sa place pour que la dernière rangée reste accessible.
+        { paddingBottom: TabBarHeight + insets.bottom + Spacing.two },
+      ]}
+      onLayout={onGridLayout}
+      onScroll={onScroll}
+      scrollEventThrottle={200}
+      // Pas de nestedScrollEnabled : le geste reste à la grille jusqu'au
+      // bout. Pour défiler la page, le doigt doit être hors de la zone
+      // vignettes (zone d'infos ou rangée d'onglets).
+      showsVerticalScrollIndicator={false}
+    >
+      {cellWidth > 0
+        ? items.map((post, index) => (
+            <GridCell
+              key={post.id}
+              post={post}
+              width={cellWidth}
+              height={cellHeight}
+              onPress={() => onOpenPost(kind, index)}
+            />
+          ))
+        : null}
+      {loadingMore ? (
+        <ThemedText type="small" themeColor="textSecondary" style={styles.more}>
+          …
+        </ThemedText>
+      ) : null}
+    </ScrollView>
+  );
+});
+
+/**
+ * Grille de profil façon Instagram : onglets Publications / Photos / Vidéos
+ * (+ Enregistrés / Aimés sur son propre profil). Occupant
+ * `ProfileMetrics.gridHeightRatio` de l'écran, placée en dernier élément du
+ * flux : elle suit le scroll des infos puis défile indépendamment.
+ *
+ * Les données des onglets viennent de `useProfileGridPages` (appelé par
+ * l'écran) : la même liste alimente la visionneuse plein écran montée par
+ * l'écran via `onOpenPost` — les actions prises dedans (like, save…)
+ * mettent à jour les vignettes au retour.
+ */
+export function ProfileGrid({
+  grid,
+  isOwn,
+  onOpenPost,
+  onContentTouchChange,
+}: {
+  /** Pages des onglets, partagé avec la visionneuse de l'écran. */
+  grid: ProfileGridPages;
+  /** Affiche les onglets « Enregistrés » et « Aimés » (propriétaire seul). */
+  isOwn: boolean;
+  /** Tap sur une vignette : l'écran ouvre la visionneuse à cet index. */
+  onOpenPost: (kind: GridTabKey, index: number) => void;
+  /**
+   * Signale qu'un geste a commencé/fini dans la zone vignettes : l'écran
+   * doit alors geler le scroll de la page, la grille gardant le geste.
+   */
+  onContentTouchChange?: (inside: boolean) => void;
+}) {
+  const theme = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [pageWidth, setPageWidth] = useState(0);
+  const [tabBarWidth, setTabBarWidth] = useState(0);
+  const translateX = useSharedValue(0);
+  const dragStartX = useSharedValue(0);
+  const dragIndex = useSharedValue(0);
+
+  const tabs = TABS.filter((tab) => isOwn || !tab.ownOnly);
+  const safeIndex = Math.min(
+    Math.max(activeIndex, 0),
+    Math.max(tabs.length - 1, 0),
+  );
+
+  // Balayage horizontal entre onglets, façon Instagram : le pan n'est
+  // actif que sur un geste nettement horizontal (failOffsetY laisse le
+  // scroll vertical des vignettes gagner sinon).
+  const pageCount = tabs.length;
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-24, 24])
+        .failOffsetY([-24, 24])
+        .onStart(() => {
+          "worklet";
+          // eslint-disable-next-line react-hooks/immutability
+          dragStartX.value = translateX.value;
+        })
+        .onUpdate((event) => {
+          "worklet";
+          if (pageWidth <= 0) {
+            return;
+          }
+          const max = -(pageCount - 1) * pageWidth;
+          let next = dragStartX.value + event.translationX;
+          if (next > 0) {
+            next = 0;
+          } else if (next < max) {
+            next = max;
+          }
+          // eslint-disable-next-line react-hooks/immutability
+          translateX.value = next;
+          const index = Math.min(
+            pageCount - 1,
+            Math.max(0, Math.round(-next / pageWidth)),
+          );
+          if (index !== dragIndex.value) {
+            // eslint-disable-next-line react-hooks/immutability
+            dragIndex.value = index;
+            runOnJS(setActiveIndex)(index);
+          }
+        })
+        .onEnd(() => {
+          "worklet";
+          if (pageWidth <= 0) {
+            return;
+          }
+          const index = Math.min(
+            pageCount - 1,
+            Math.max(0, Math.round(-translateX.value / pageWidth)),
+          );
+          // eslint-disable-next-line react-hooks/immutability
+          translateX.value = withSpring(-index * pageWidth, Motion.spring);
+          // eslint-disable-next-line react-hooks/immutability
+          dragIndex.value = index;
+          runOnJS(setActiveIndex)(index);
+        }),
+    [pageCount, pageWidth, translateX, dragStartX, dragIndex],
+  );
+
+  const goToIndex = (index: number) => {
+    const target = Math.min(Math.max(index, 0), pageCount - 1);
+    // eslint-disable-next-line react-hooks/immutability
+    dragIndex.value = target;
+    setActiveIndex(target);
+    if (pageWidth > 0) {
+      // eslint-disable-next-line react-hooks/immutability
+      translateX.value = withSpring(-target * pageWidth, Motion.spring);
+    }
+  };
+
+  // Voyant sous l'onglet actif, piloté directement par translateX : il suit
+  // le doigt en continu pendant le glissement et l'animation de ressort,
+  // exactement comme le pager. progression = -translateX / pageWidth donne
+  // la position fractionnaire (0 … pageCount - 1) ; le centre de l'onglet i
+  // est à (i + 0.5) / pageCount de la largeur de la barre.
+  const indicatorStyle = useAnimatedStyle(() => {
+    if (pageWidth <= 0 || pageCount <= 1 || tabBarWidth <= 0) {
+      return { opacity: 0 };
+    }
+    const progress = -translateX.value / pageWidth;
+    const slot = tabBarWidth / pageCount;
+    return {
+      opacity: 1,
+      transform: [
+        {
+          translateX:
+            progress * slot +
+            slot / 2 -
+            ProfileMetrics.gridTabIndicatorWidth / 2,
+        },
+      ],
+    };
+  });
+
+  const pagesStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
+
+  return (
+    <View
+      style={[
+        styles.panel,
+        {
+          height: windowHeight * ProfileMetrics.gridHeightRatio,
+          backgroundColor: theme.background,
+        },
+      ]}
+    >
+      <View
+        style={[styles.tabBar, { borderBottomColor: theme.border }]}
+        onLayout={(event) => setTabBarWidth(event.nativeEvent.layout.width)}
+      >
+        {tabs.map((tab, index) => {
+          const isActive = index === safeIndex;
+          return (
+            <Pressable
+              key={tab.key}
+              onPress={() => goToIndex(index)}
+              accessibilityRole="button"
+              accessibilityLabel={tab.label}
+              accessibilityState={{ selected: isActive }}
+              style={({ pressed }) => [styles.tab, pressed && styles.pressed]}
+            >
+              <Icon
+                icon={tab.icon}
+                size={22}
+                color={isActive ? theme.accent : theme.textSecondary}
+              />
+            </Pressable>
+          );
+        })}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.tabIndicator,
+            { backgroundColor: theme.accent },
+            indicatorStyle,
+          ]}
+        />
+      </View>
+      {/* Uniquement la zone vignettes : la rangée d'onglets au-dessus reste
+          « dehors » et continue de défiler la page. Toutes les pages sont
+          montées côte à côte : le pan les fait glisser par translateX. */}
+      <GestureDetector gesture={pan}>
+        <View
+          style={styles.tabContent}
+          collapsable={false}
+          onLayout={(event) => setPageWidth(event.nativeEvent.layout.width)}
+          onTouchStart={() => onContentTouchChange?.(true)}
+          onTouchEnd={() => onContentTouchChange?.(false)}
+          onTouchCancel={() => onContentTouchChange?.(false)}
+        >
+          <Animated.View style={[styles.pagesRow, pagesStyle]}>
+            {tabs.map((tab, index) => (
+              <View key={tab.key} style={{ width: pageWidth }}>
+                <GridTab
+                  kind={tab.key}
+                  active={index === safeIndex}
+                  page={grid.pageOf(tab.key)}
+                  onNeedLoad={grid.needLoad}
+                  onLoadMore={grid.requestLoadMore}
+                  onOpenPost={onOpenPost}
+                />
+              </View>
+            ))}
+          </Animated.View>
+        </View>
+      </GestureDetector>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  panel: {
+    borderTopLeftRadius: Radii.lg,
+    borderTopRightRadius: Radii.lg,
+    overflow: "hidden",
+  },
+  tabBar: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    alignItems: "center",
+    paddingVertical: Spacing.one,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  tab: {
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.one,
+  },
+  tabIndicator: {
+    position: "absolute",
+    left: 0,
+    bottom: 0,
+    height: ProfileMetrics.gridTabIndicatorHeight,
+    width: ProfileMetrics.gridTabIndicatorWidth,
+    borderRadius: Radii.full,
+  },
+  tabContent: {
+    flex: 1,
+    overflow: "hidden",
+  },
+  pagesRow: {
+    flex: 1,
+    flexDirection: "row",
+  },
+  tabScroll: {
+    flex: 1,
+  },
+  grid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+  },
+  cell: {
+    // Hauteur fixée par l'appelant (cellWidth / gridCellAspectRatio) :
+    // tuiles 3:4 jointives, sans rayon — le « mur » d'Instagram.
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pressed: {
+    opacity: 0.8,
+  },
+  badge: {
+    position: "absolute",
+    width: 20,
+    height: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: FeedSurface.glassStrong,
+    borderRadius: Radii.full,
+  },
+  badgeTopRight: {
+    top: Spacing.one,
+    right: Spacing.one,
+  },
+  badgeTopLeft: {
+    top: Spacing.one,
+    left: Spacing.one,
+  },
+  badgeBottomRight: {
+    bottom: Spacing.one,
+    right: Spacing.one,
+  },
+  textPost: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: Spacing.two,
+  },
+  textCaption: {
+    textAlign: "center",
+  },
+  more: {
+    width: "100%",
+    textAlign: "center",
+    paddingVertical: Spacing.two,
+  },
+  empty: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

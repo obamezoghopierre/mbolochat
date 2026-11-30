@@ -22,6 +22,31 @@ export class UpdateMeDto {
   bio?: string;
 
   @IsOptional()
+  @IsString({ message: 'Les pronoms doivent être un texte.' })
+  @MaxLength(60, { message: 'Les pronoms ne peuvent pas dépasser 60 caractères.' })
+  pronouns?: string;
+
+  @IsOptional()
+  @IsString({ message: 'Le lieu de travail doit être un texte.' })
+  @MaxLength(100, { message: 'Le lieu de travail ne peut pas dépasser 100 caractères.' })
+  work?: string;
+
+  @IsOptional()
+  @IsString({ message: 'Les études doivent être un texte.' })
+  @MaxLength(100, { message: 'Les études ne peuvent pas dépasser 100 caractères.' })
+  education?: string;
+
+  @IsOptional()
+  @IsString({ message: 'La situation relationnelle doit être un texte.' })
+  @MaxLength(60, { message: 'La situation relationnelle ne peut pas dépasser 60 caractères.' })
+  relationship?: string;
+
+  @IsOptional()
+  @IsString({ message: 'Le site web doit être un texte.' })
+  @MaxLength(200, { message: 'Le site web ne peut pas dépasser 200 caractères.' })
+  website?: string;
+
+  @IsOptional()
   @IsBoolean({ message: 'notificationsEnabled doit être vrai ou faux.' })
   notificationsEnabled?: boolean;
 

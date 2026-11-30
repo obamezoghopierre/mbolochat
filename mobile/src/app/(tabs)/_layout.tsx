@@ -2,11 +2,14 @@ import { router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { Settings } from 'lucide-react-native';
 import { Pressable, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
+import { ThemedText } from '@/components/themed-text';
 import { CustomTabBar } from '@/components/navigation/custom-tab-bar';
+import { useAuth } from '@/lib/auth-context';
 import { fr } from '@/i18n/fr';
-import { Spacing } from '@/constants/theme';
+import { ProfileMetrics, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
@@ -19,6 +22,7 @@ import { useTheme } from '@/hooks/use-theme';
  */
 export default function TabsLayout() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
 
   return (
     <Tabs
@@ -66,13 +70,18 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          title: fr.tabs.profile,
-          // L'en-tête vit ici : un `Stack.Screen` rendu dans l'onglet serait
-          // ignoré, et le bouton Paramètres disparaîtrait.
+          // Pas de titre « Profil » : la barre affiche le nom du compte,
+          // centré — l'icône Paramètres reste à droite. Barre opaque et
+          // réduite (statut bar + 48 px) : la couverture panoramique occupe
+          // tout l'espace sous elle, comme sur Facebook mobile.
           headerShown: true,
           headerShadowVisible: false,
-          headerStyle: { backgroundColor: theme.background },
-          headerTitleStyle: { color: theme.text },
+          headerStyle: {
+            backgroundColor: theme.background,
+            height: insets.top + ProfileMetrics.headerBarHeight,
+          },
+          headerTitleAlign: 'center',
+          headerTitle: () => <ProfileHeaderTitle />,
           headerRight: () => (
             <Pressable
               onPress={() => router.push('/settings')}
@@ -86,6 +95,16 @@ export default function TabsLayout() {
         }}
       />
     </Tabs>
+  );
+}
+
+/** Nom du compte centré dans la barre du haut de l'onglet Profil. */
+function ProfileHeaderTitle() {
+  const { user } = useAuth();
+  return (
+    <ThemedText type="sectionTitle" numberOfLines={1}>
+      {user?.displayName ?? ''}
+    </ThemedText>
   );
 }
 

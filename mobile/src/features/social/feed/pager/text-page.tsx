@@ -391,20 +391,32 @@ export function TextPage({
                   {author.verified ? (
                     <Icon icon={BadgeCheck} size={15} color={tones.verified} strokeWidth={2.4} />
                   ) : null}
-                  <ThemedText
-                    numberOfLines={1}
-                    style={[styles.authorMeta, { color: tones.textSoft }]}>
-                    · {formatRelativeTimestamp(post.createdAt)}
-                    {post.editedAt ? ` · ${fr.social.postEdited}` : ''}
-                  </ThemedText>
+                  {/* La date rejoint la localisation sur la ligne du bas
+                      quand elle existe ; sinon elle reste sur la ligne du nom. */}
+                  {post.location ? null : (
+                    <ThemedText
+                      numberOfLines={1}
+                      style={[styles.authorMeta, { color: tones.textSoft }]}>
+                      · {formatRelativeTimestamp(post.createdAt)}
+                      {post.editedAt ? ` · ${fr.social.postEdited}` : ''}
+                    </ThemedText>
+                  )}
                 </View>
                 {post.location ? (
                   <View style={styles.locationInline}>
                     <Icon icon={MapPin} size={11} color={tones.textSoft} />
+                    {/* Le lieu tronque seul : la date, en fin de ligne, reste
+                        toujours entièrement visible. */}
                     <ThemedText
                       numberOfLines={1}
                       style={[styles.authorMeta, styles.locationText, { color: tones.textSoft }]}>
                       {post.location}
+                    </ThemedText>
+                    <ThemedText
+                      numberOfLines={1}
+                      style={[styles.authorMeta, styles.locationDate, { color: tones.textSoft }]}>
+                      {' '}· {formatRelativeTimestamp(post.createdAt)}
+                      {post.editedAt ? ` · ${fr.social.postEdited}` : ''}
                     </ThemedText>
                   </View>
                 ) : null}
@@ -991,13 +1003,17 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    alignItems: 'center',
+    // flex-start : « Suivre » et « ⋯ » se posent sur la ligne du nom,
+    // au-dessus de la ligne localisation/date, comme Instagram.
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: Spacing.two,
   },
   authorRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    // flex-start : l'avatar et la première ligne de texte (nom) partagent
+    // le même sommet, alignés avec « Suivre » / « ⋯ ».
+    alignItems: 'flex-start',
     gap: Spacing.two,
     flexShrink: 1,
   },
@@ -1026,6 +1042,10 @@ const styles = StyleSheet.create({
   },
   locationText: {
     flexShrink: 1,
+  },
+  // La date ne doit jamais tronquer : c'est le lieu qui s'efface en premier.
+  locationDate: {
+    flexShrink: 0,
   },
   quotedCard: {
     borderWidth: StyleSheet.hairlineWidth,

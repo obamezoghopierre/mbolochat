@@ -24,3 +24,7 @@ tmp-shots/
 
 # Référence produit Mbolo (dépôt Git imbriqué, lecture seule)
 mbolo/
+
+# Captures d'écran et config d'agents locaux
+.shots/
+.ccode/

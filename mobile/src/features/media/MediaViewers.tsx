@@ -1,7 +1,8 @@
-import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Ionicons } from "@expo/vector-icons";
+import { Forward } from "lucide-react-native";
+import { Image } from "expo-image";
+import { useVideoPlayer, VideoView } from "expo-video";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   FlatList,
   Modal,
@@ -9,27 +10,32 @@ import {
   StyleSheet,
   Text,
   View,
+  Dimensions,
   useWindowDimensions,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-} from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+} from "react-native";
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
 import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
   withTiming,
-} from 'react-native-reanimated';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "react-native-reanimated";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { formatMediaDuration } from './mediaLayout';
-import { ImageSharePanel } from './ImageSharePanel';
-import { Radii } from '@/constants/theme';
+import { formatMediaDuration } from "./mediaLayout";
+import { ImageSharePanel } from "./ImageSharePanel";
+import { Radii } from "@/constants/theme";
 
 export interface MediaViewerItem {
-  type: 'image' | 'video';
+  type: "image" | "video";
   uri: string;
   durationMs?: number;
 }
@@ -76,11 +82,14 @@ function ZoomableImagePage({
 
   const pinch = Gesture.Pinch()
     .onUpdate((event) => {
-      'worklet';
-      scale.value = Math.min(MAX_ZOOM, Math.max(1, savedScale.value * event.scale));
+      "worklet";
+      scale.value = Math.min(
+        MAX_ZOOM,
+        Math.max(1, savedScale.value * event.scale),
+      );
     })
     .onEnd(() => {
-      'worklet';
+      "worklet";
       savedScale.value = scale.value;
       if (scale.value <= 1.02) {
         scale.value = withTiming(1);
@@ -98,15 +107,21 @@ function ZoomableImagePage({
   const panZoom = Gesture.Pan()
     .enabled(zoomed)
     .onUpdate((event) => {
-      'worklet';
+      "worklet";
       const s = scale.value;
       const maxX = (width * (s - 1)) / 2 + 60;
       const maxY = (height * (s - 1)) / 2 + 60;
-      tx.value = Math.min(maxX, Math.max(-maxX, savedTx.value + event.translationX));
-      ty.value = Math.min(maxY, Math.max(-maxY, savedTy.value + event.translationY));
+      tx.value = Math.min(
+        maxX,
+        Math.max(-maxX, savedTx.value + event.translationX),
+      );
+      ty.value = Math.min(
+        maxY,
+        Math.max(-maxY, savedTy.value + event.translationY),
+      );
     })
     .onEnd(() => {
-      'worklet';
+      "worklet";
       savedTx.value = tx.value;
       savedTy.value = ty.value;
     });
@@ -116,11 +131,11 @@ function ZoomableImagePage({
     .activeOffsetY([-12, 12])
     .failOffsetX([-40, 40])
     .onUpdate((event) => {
-      'worklet';
+      "worklet";
       dismissY.value = event.translationY;
     })
     .onEnd((event) => {
-      'worklet';
+      "worklet";
       if (Math.abs(dismissY.value) > 120 || Math.abs(event.velocityY) > 900) {
         runOnJS(onRequestClose)();
       } else {
@@ -131,7 +146,7 @@ function ZoomableImagePage({
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
     .onEnd(() => {
-      'worklet';
+      "worklet";
       if (scale.value > 1.05) {
         scale.value = withTiming(1);
         savedScale.value = 1;
@@ -147,11 +162,10 @@ function ZoomableImagePage({
       }
     });
 
-  const singleTap = Gesture.Tap()
-    .onEnd(() => {
-      'worklet';
-      runOnJS(onToggleChrome)();
-    });
+  const singleTap = Gesture.Tap().onEnd(() => {
+    "worklet";
+    runOnJS(onToggleChrome)();
+  });
 
   const gesture = Gesture.Simultaneous(
     pinch,
@@ -182,16 +196,17 @@ function ZoomableImagePage({
 }
 
 function EdgeScrim({ height, top }: { height: number; top: boolean }) {
-  const id = top ? 'scrimTop' : 'scrimBottom';
+  const id = top ? "scrimTop" : "scrimBottom";
   return (
-    <Svg style={{ height, width: '100%' }} pointerEvents="none">
+    <Svg style={{ height, width: "100%" }} pointerEvents="none">
       <Defs>
         <LinearGradient
           id={id}
           x1="0%"
-          y1={top ? '0%' : '100%'}
+          y1={top ? "0%" : "100%"}
           x2="0%"
-          y2={top ? '100%' : '0%'}>
+          y2={top ? "100%" : "0%"}
+        >
           <Stop offset="0" stopColor="#000000" stopOpacity={top ? 0.55 : 0} />
           <Stop offset="1" stopColor="#000000" stopOpacity={top ? 0 : 0.55} />
         </LinearGradient>
@@ -203,6 +218,10 @@ function EdgeScrim({ height, top }: { height: number; top: boolean }) {
 
 export function ImageViewer({ urls, initialIndex, onClose }: ImageViewerProps) {
   const { width } = useWindowDimensions();
+  // Dimensions physiques de l'écran : `useWindowDimensions` peut être plus
+  // petit que la fenêtre de la Modal — une bande non couverte laissait voir
+  // la barre du bas et le profil (« Publications ») en transparence.
+  const screen = Dimensions.get("screen");
   const insets = useSafeAreaInsets();
   const [current, setCurrent] = useState(initialIndex);
   const [chromeVisible, setChromeVisible] = useState(true);
@@ -212,7 +231,10 @@ export function ImageViewer({ urls, initialIndex, onClose }: ImageViewerProps) {
   const listRef = useRef<FlatList<string>>(null);
 
   useEffect(() => {
-    listRef.current?.scrollToOffset({ offset: initialIndex * width, animated: false });
+    listRef.current?.scrollToOffset({
+      offset: initialIndex * width,
+      animated: false,
+    });
   }, [initialIndex, width]);
 
   const handleZoomChange = useCallback((index: number, isZoomed: boolean) => {
@@ -222,11 +244,28 @@ export function ImageViewer({ urls, initialIndex, onClose }: ImageViewerProps) {
     setZoomed(set.size > 0);
   }, []);
 
-  const toggleChrome = useCallback(() => setChromeVisible((value) => !value), []);
+  const toggleChrome = useCallback(
+    () => setChromeVisible((value) => !value),
+    [],
+  );
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <GestureHandlerRootView style={styles.backdrop}>
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      {/* Dimensions physiques de l'écran : `useWindowDimensions` peut être
+          plus petit que la fenêtre de la Modal — une bande non couverte
+          laissait voir la barre du bas et le profil (« Publications »). */}
+      <GestureHandlerRootView
+        style={[
+          styles.backdrop,
+          { width: screen.width, height: screen.height },
+        ]}
+      >
         <FlatList
           ref={listRef}
           data={urls}
@@ -234,9 +273,15 @@ export function ImageViewer({ urls, initialIndex, onClose }: ImageViewerProps) {
           pagingEnabled
           scrollEnabled={!zoomed}
           keyExtractor={(_, index) => String(index)}
-          getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+          getItemLayout={(_, index) => ({
+            length: width,
+            offset: width * index,
+            index,
+          })}
           initialScrollIndex={initialIndex}
-          onMomentumScrollEnd={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          onMomentumScrollEnd={(
+            event: NativeSyntheticEvent<NativeScrollEvent>,
+          ) => {
             setCurrent(Math.round(event.nativeEvent.contentOffset.x / width));
           }}
           showsHorizontalScrollIndicator={false}
@@ -251,18 +296,26 @@ export function ImageViewer({ urls, initialIndex, onClose }: ImageViewerProps) {
           )}
         />
         <EdgeScrim height={insets.top + 72} top />
-        <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }} pointerEvents="none">
+        <View
+          style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}
+          pointerEvents="none"
+        >
           <EdgeScrim height={insets.bottom + 96} top={false} />
         </View>
         <View
-          pointerEvents={chromeVisible ? 'auto' : 'none'}
-          style={[styles.chrome, { top: insets.top + 8, opacity: chromeVisible ? 1 : 0 }]}>
+          pointerEvents={chromeVisible ? "auto" : "none"}
+          style={[
+            styles.chrome,
+            { top: insets.top + 8, opacity: chromeVisible ? 1 : 0 },
+          ]}
+        >
           <Pressable
             onPress={onClose}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Fermer la visionneuse"
-            style={styles.chromeButton}>
+            style={styles.chromeButton}
+          >
             <Ionicons name="close" size={24} color="#ffffff" />
           </Pressable>
           <Pressable
@@ -270,8 +323,9 @@ export function ImageViewer({ urls, initialIndex, onClose }: ImageViewerProps) {
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="Partager la photo"
-            style={styles.chromeButton}>
-            <Ionicons name="send-outline" size={22} color="#ffffff" />
+            style={styles.chromeButton}
+          >
+            <Forward size={22} color="#ffffff" />
           </Pressable>
         </View>
         {urls.length > 1 && chromeVisible ? (
@@ -299,7 +353,13 @@ interface VideoViewerProps {
   onClose: () => void;
 }
 
-function VideoPlayerScreen({ uri, onClose }: { uri: string; onClose: () => void }) {
+function VideoPlayerScreen({
+  uri,
+  onClose,
+}: {
+  uri: string;
+  onClose: () => void;
+}) {
   const insets = useSafeAreaInsets();
   const player = useVideoPlayer(uri, (instance) => {
     instance.play();
@@ -318,7 +378,8 @@ function VideoPlayerScreen({ uri, onClose }: { uri: string; onClose: () => void 
         hitSlop={10}
         accessibilityRole="button"
         accessibilityLabel="Fermer le lecteur vidéo"
-        style={[styles.close, { top: insets.top + 8 }]}>
+        style={[styles.close, { top: insets.top + 8 }]}
+      >
         <Ionicons name="close" size={28} color="#ffffff" />
       </Pressable>
     </View>
@@ -327,8 +388,16 @@ function VideoPlayerScreen({ uri, onClose }: { uri: string; onClose: () => void 
 
 export function VideoViewer({ visible, uri, onClose }: VideoViewerProps) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      {visible && uri ? <VideoPlayerScreen uri={uri} onClose={onClose} /> : null}
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      {visible && uri ? (
+        <VideoPlayerScreen uri={uri} onClose={onClose} />
+      ) : null}
     </Modal>
   );
 }
@@ -347,9 +416,21 @@ function AlbumVideoPage({ item }: { item: MediaViewerItem }) {
   );
 }
 
-function AlbumPage({ item, active }: { item: MediaViewerItem; active: boolean }) {
-  if (item.type === 'image') {
-    return <Image source={{ uri: item.uri }} style={styles.image} contentFit="contain" />;
+function AlbumPage({
+  item,
+  active,
+}: {
+  item: MediaViewerItem;
+  active: boolean;
+}) {
+  if (item.type === "image") {
+    return (
+      <Image
+        source={{ uri: item.uri }}
+        style={styles.image}
+        contentFit="contain"
+      />
+    );
   }
   if (active) {
     return <AlbumVideoPage item={item} />;
@@ -376,38 +457,64 @@ interface AlbumViewerProps {
 }
 
 /** Visionneuse d'un album : photos et vidéos paginées dans le même geste. */
-export function AlbumViewer({ items, initialIndex, onClose }: AlbumViewerProps) {
+export function AlbumViewer({
+  items,
+  initialIndex,
+  onClose,
+}: AlbumViewerProps) {
   const { width, height } = useWindowDimensions();
+  const screen = Dimensions.get("screen");
   const insets = useSafeAreaInsets();
   const [current, setCurrent] = useState(initialIndex);
   const listRef = useRef<FlatList<MediaViewerItem>>(null);
 
   useEffect(() => {
-    listRef.current?.scrollToOffset({ offset: initialIndex * width, animated: false });
+    listRef.current?.scrollToOffset({
+      offset: initialIndex * width,
+      animated: false,
+    });
   }, [initialIndex, width]);
 
   const updateCurrent = useCallback(
     (offset: number) => {
-      const next = Math.max(0, Math.min(items.length - 1, Math.round(offset / width)));
+      const next = Math.max(
+        0,
+        Math.min(items.length - 1, Math.round(offset / width)),
+      );
       setCurrent(next);
     },
     [items.length, width],
   );
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.backdrop}>
+    <Modal
+      visible
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
+      <View
+        style={[
+          styles.backdrop,
+          { width: screen.width, height: screen.height },
+        ]}
+      >
         <FlatList
           ref={listRef}
           data={items}
           horizontal
           pagingEnabled
           keyExtractor={(item, index) => `${index}-${item.uri}`}
-          getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+          getItemLayout={(_, index) => ({
+            length: width,
+            offset: width * index,
+            index,
+          })}
           initialScrollIndex={initialIndex}
-          onMomentumScrollEnd={(event: NativeSyntheticEvent<NativeScrollEvent>) =>
-            updateCurrent(event.nativeEvent.contentOffset.x)
-          }
+          onMomentumScrollEnd={(
+            event: NativeSyntheticEvent<NativeScrollEvent>,
+          ) => updateCurrent(event.nativeEvent.contentOffset.x)}
           showsHorizontalScrollIndicator={false}
           windowSize={3}
           renderItem={({ item, index }) => (
@@ -421,7 +528,8 @@ export function AlbumViewer({ items, initialIndex, onClose }: AlbumViewerProps) 
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel="Fermer l’album"
-          style={[styles.close, { top: insets.top + 8 }]}>
+          style={[styles.close, { top: insets.top + 8 }]}
+        >
           <Ionicons name="close" size={28} color="#ffffff" />
         </Pressable>
         <View style={[styles.counter, { bottom: insets.bottom + 16 }]}>
@@ -437,83 +545,83 @@ export function AlbumViewer({ items, initialIndex, onClose }: AlbumViewerProps) 
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: "#000000",
   },
   page: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   image: {
-    width: '100%',
-    height: '100%',
+    width: "100%",
+    height: "100%",
   },
   chrome: {
-    position: 'absolute',
+    position: "absolute",
     left: 16,
     right: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    justifyContent: "space-between",
   },
   chromeButton: {
     width: 40,
     height: 40,
     borderRadius: Radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
   },
   close: {
-    position: 'absolute',
+    position: "absolute",
     left: 16,
     width: 42,
     height: 42,
     borderRadius: Radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.45)",
   },
   counter: {
-    position: 'absolute',
-    alignSelf: 'center',
+    position: "absolute",
+    alignSelf: "center",
     borderRadius: Radii.sm,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: "rgba(0,0,0,0.5)",
   },
   counterText: {
-    color: '#ffffff',
+    color: "#ffffff",
     fontSize: 12,
-    fontVariant: ['tabular-nums'],
+    fontVariant: ["tabular-nums"],
   },
   video: {
     flex: 1,
   },
   albumVideo: {
     flex: 1,
-    width: '100%',
+    width: "100%",
   },
   albumVideoPlaceholder: {
     flex: 1,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#000000',
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#000000",
   },
   albumPlayCircle: {
     width: 64,
     height: 64,
     borderRadius: Radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.18)",
   },
   videoDurationPill: {
-    position: 'absolute',
+    position: "absolute",
     right: 16,
     bottom: 24,
     borderRadius: Radii.xs,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: "rgba(0,0,0,0.55)",
   },
 });

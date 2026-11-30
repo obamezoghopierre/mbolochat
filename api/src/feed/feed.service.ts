@@ -13,6 +13,8 @@ import {
   blocks,
   feedSessions,
   follows,
+  mediaAssets,
+  publicationMedia,
   publicationReactions,
   publicationReposts,
   publicationSaves,
@@ -160,6 +162,9 @@ function quotedPublicationVisibility(viewerId: string) {
 
 /** Republication portée par le profil listé (`/feed/reposts/:userId`). */
 const profileReposts = alias(publicationReposts, 'profile_reposts');
+
+/** Réaction « j'aime » du spectateur (`/feed/liked`), distincte de la jointure d'état. */
+const likedReactions = alias(publicationReactions, 'liked_reactions');
 
 type PublicationRow = {
   id: string;
@@ -639,6 +644,73 @@ export class FeedService {
   }
 
   /**
+   * Publications aimées par le spectateur, pour l'onglet « Aimé » de sa
+   * grille de profil. Mêmes règles de visibilité que les enregistrements.
+   */
+  async listLiked(
+    viewerId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<FeedPage> {
+    const bounded = Math.min(Math.max(1, limit), MAX_LIMIT);
+    const conditions = [
+      eq(likedReactions.userId, viewerId),
+      eq(likedReactions.kind, 'like'),
+      ...visiblePublicationConditions(viewerId),
+    ];
+    if (cursor) {
+      const decoded = decodeFeedTimeCursor(cursor);
+      conditions.push(
+        sql`(${likedReactions.createdAt}, ${publications.id}) < (${decoded.createdAt.toISOString()}::timestamptz, ${decoded.id})`,
+      );
+    }
+    const rows = await this.db
+      .select({
+        ...this.feedColumns(viewerId),
+        likedAt: likedReactions.createdAt,
+      })
+      .from(likedReactions)
+      .innerJoin(
+        publications,
+        eq(publications.id, likedReactions.publicationId),
+      )
+      .innerJoin(users, eq(users.id, publications.authorId))
+      .leftJoin(
+        publicationReactions,
+        and(
+          eq(publicationReactions.publicationId, publications.id),
+          eq(publicationReactions.userId, viewerId),
+        ),
+      )
+      .leftJoin(
+        publicationReposts,
+        and(
+          eq(publicationReposts.publicationId, publications.id),
+          eq(publicationReposts.userId, viewerId),
+        ),
+      )
+      .leftJoin(quotedPublications, quotedPublicationIdJoin())
+      .leftJoin(
+        quotedAuthors,
+        eq(quotedAuthors.id, quotedPublications.authorId),
+      )
+      .where(and(...conditions))
+      .orderBy(desc(likedReactions.createdAt), desc(publications.id))
+      .limit(bounded + 1);
+
+    const page = rows.slice(0, bounded);
+    const last = page.at(-1);
+    const items = await this.toItems(page, viewerId);
+    return {
+      items,
+      nextCursor:
+        rows.length > bounded && last?.likedAt
+          ? encodeFeedTimeCursor(last.likedAt, last.id)
+          : null,
+    };
+  }
+
+  /**
    * Publications d'un compte pour la grille de son profil, comme Instagram :
    * épinglées d'abord (3 au plus), puis les plus récentes. Mêmes règles de
    * visibilité que le fil (profil privé, blocages, modération).
@@ -648,6 +720,7 @@ export class FeedService {
     viewerId: string,
     limit: number,
     cursor?: string,
+    media?: 'video' | 'image',
   ): Promise<FeedPage> {
     const bounded = Math.min(Math.max(1, limit), MAX_LIMIT);
     const [target] = await this.db
@@ -695,6 +768,16 @@ export class FeedService {
       eq(publications.authorId, userId),
       ...this.baseConditions(viewerId),
     ];
+    // Onglets « Vidéo » / « Photo » de la grille : la publication doit
+    // contenir au moins un média du type demandé.
+    if (media === 'video' || media === 'image') {
+      conditions.push(sql`exists (
+        select 1 from ${publicationMedia}
+        join ${mediaAssets} on ${mediaAssets.id} = ${publicationMedia.assetId}
+        where ${publicationMedia.publicationId} = ${publications.id}
+          and ${mediaAssets.kind} = ${media}
+      )`);
+    }
     if (cursor) {
       const decoded = decodeFeedTimeCursor(cursor);
       conditions.push(

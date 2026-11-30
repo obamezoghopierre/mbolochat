@@ -463,6 +463,20 @@
       "when": 1795950635377,
       "tag": "0065_sleepy_magik",
       "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1795954123348,
+      "tag": "0066_flimsy_sauron",
+      "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1795957695259,
+      "tag": "0067_mixed_thaddeus_ross",
+      "breakpoints": true
     }
   ]
 }

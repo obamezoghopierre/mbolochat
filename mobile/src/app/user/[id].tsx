@@ -1,28 +1,56 @@
-import { Redirect, Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { Lock } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import {
+  Redirect,
+  Stack,
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
+import { Lock } from "lucide-react-native";
+import { useCallback, useState } from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
-import { ProfileAction, ProfileHeader, ProfileStats } from '@/components/profile-view';
-import { Icon } from '@/components/icon';
-import { useCalls } from '@/features/calls/CallProvider';
-import { followAction, followLabelKey } from '@/features/social/follow/follow-state';
-import { RepostsSection } from '@/features/social/feed/reposts-section';
-import { useTheme } from '@/hooks/use-theme';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
-import { ApiError, api } from '@/lib/api';
-import { useAuth } from '@/lib/auth-context';
-import { cache } from '@/lib/cache';
-import { fr } from '@/i18n/fr';
-import type { Gender, UserProfile } from '@/lib/types';
+import {
+  ProfileAction,
+  ProfileActionsRow,
+  ProfileHeader,
+} from "@/components/profile-view";
+import { Icon } from "@/components/icon";
+import { useCalls } from "@/features/calls/CallProvider";
+import {
+  followAction,
+  followLabelKey,
+} from "@/features/social/follow/follow-state";
+import { ConnectionsSheet } from "@/features/social/connections/connections-sheet";
+import type { ConnectionKind } from "@/features/social/connections/connections-list";
+import { ProfileGrid } from "@/features/social/profile/profile-grid";
+import { ProfileGridViewer } from "@/features/social/profile/profile-grid-viewer";
+import type { GridTabKey } from "@/features/social/profile/use-profile-grid-pages";
+import { useProfileGridPages } from "@/features/social/profile/use-profile-grid-pages";
+import { useTheme } from "@/hooks/use-theme";
+import { ThemedText } from "@/components/themed-text";
+import { ThemedView } from "@/components/themed-view";
+import { ProfileMetrics, Spacing } from "@/constants/theme";
+import { ApiError, api } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { cache } from "@/lib/cache";
+import { fr } from "@/i18n/fr";
+import type { Gender, UserProfile } from "@/lib/types";
 
 export default function UserProfileScreen() {
   // Le nom et la photo sont passés par l'écran appelant (liste, chat) : le
   // profil s'affiche ainsi instantanément, avant même la réponse du serveur.
-  const { id, name, username, avatar, gender: genderParam } = useLocalSearchParams<{
+  const {
+    id,
+    name,
+    username,
+    avatar,
+    gender: genderParam,
+  } = useLocalSearchParams<{
     id: string;
     name?: string;
     username?: string;
@@ -30,14 +58,17 @@ export default function UserProfileScreen() {
     gender?: string;
   }>();
   const initialGender: Gender | null =
-    genderParam === 'MALE' || genderParam === 'FEMALE' || genderParam === 'CUSTOM'
+    genderParam === "MALE" ||
+    genderParam === "FEMALE" ||
+    genderParam === "CUSTOM"
       ? genderParam
       : null;
   const { token, user } = useAuth();
   const calls = useCalls();
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const theme = useTheme();
+  const { height: windowHeight } = useWindowDimensions();
+  const gridHeight = windowHeight * ProfileMetrics.gridHeightRatio;
 
   const [profile, setProfile] = useState<UserProfile | null>(() => {
     if (!id) {
@@ -56,12 +87,18 @@ export default function UserProfileScreen() {
       displayName: name,
       bio: null,
       avatarUrl: avatar ? avatar : null,
+      coverUrl: null,
       gender: initialGender,
       genderCustom: null,
+      pronouns: null,
+      work: null,
+      education: null,
+      relationship: null,
+      website: null,
       notificationsEnabled: true,
       notificationSound: true,
       notificationPreview: true,
-      createdAt: '',
+      createdAt: "",
       isMe: false,
       age: null,
       city: null,
@@ -75,6 +112,23 @@ export default function UserProfileScreen() {
   const [blocked, setBlocked] = useState(false);
   const [following, setFollowing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Vrai pendant un geste commencé dans la zone vignettes de la grille :
+  // la page ne doit alors pas défiler, la grille garde le geste à elle seule.
+  const [gridTouch, setGridTouch] = useState(false);
+  const [connections, setConnections] = useState<{
+    userId: string;
+    kind: ConnectionKind;
+  } | null>(null);
+  // Pages des onglets de la grille + visionneuse plein écran ouverte sur
+  // une vignette : même liste des deux côtés, comme Découvrir.
+  const gridPages = useProfileGridPages({
+    userId: profile?.id ?? id ?? "",
+    token: token ?? "",
+  });
+  const [gridViewer, setGridViewer] = useState<{
+    kind: GridTabKey;
+    index: number;
+  } | null>(null);
 
   const load = useCallback(async () => {
     if (!token || !id) {
@@ -90,7 +144,11 @@ export default function UserProfileScreen() {
       setBlocked(blockedUsers.some((item) => item.id === id));
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible de charger ce profil.');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Impossible de charger ce profil.",
+      );
     }
   }, [token, id]);
 
@@ -111,10 +169,19 @@ export default function UserProfileScreen() {
     setStarting(true);
     setError(null);
     try {
-      const conversation = await api.createConversation(token, { memberIds: [profile.id] });
-      router.replace({ pathname: '/chat/[id]', params: { id: conversation.id } });
+      const conversation = await api.createConversation(token, {
+        memberIds: [profile.id],
+      });
+      router.replace({
+        pathname: "/chat/[id]",
+        params: { id: conversation.id },
+      });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible d’ouvrir la discussion.');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Impossible d’ouvrir la discussion.",
+      );
       setStarting(false);
     }
   };
@@ -126,10 +193,14 @@ export default function UserProfileScreen() {
     setCalling(true);
     setError(null);
     try {
-      const conversation = await api.createConversation(token, { memberIds: [profile.id] });
+      const conversation = await api.createConversation(token, {
+        memberIds: [profile.id],
+      });
       await calls.startCall(conversation.id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible de lancer l’appel.');
+      setError(
+        err instanceof ApiError ? err.message : "Impossible de lancer l’appel.",
+      );
     } finally {
       setCalling(false);
     }
@@ -147,12 +218,12 @@ export default function UserProfileScreen() {
       }
       setBlocked(!blocked);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Action impossible.');
+      setError(err instanceof ApiError ? err.message : "Action impossible.");
     }
   };
 
   const social = profile?.social;
-  const followStatus = social?.followStatus ?? 'none';
+  const followStatus = social?.followStatus ?? "none";
   const followKey = followLabelKey(followStatus);
 
   const toggleFollow = async () => {
@@ -164,7 +235,7 @@ export default function UserProfileScreen() {
     setError(null);
     try {
       const result =
-        action === 'follow'
+        action === "follow"
           ? await api.followUser(token, profile.id)
           : await api.unfollowUser(token, profile.id);
       setProfile((current) =>
@@ -183,94 +254,95 @@ export default function UserProfileScreen() {
       setError(
         err instanceof ApiError && err.status === 403
           ? fr.social.followError
-          : 'Action impossible. Réessaie.',
+          : "Action impossible. Réessaie.",
       );
     } finally {
       setFollowing(false);
     }
   };
 
-  const openConnections = (kind: 'followers' | 'following') => {
+  const openConnections = (kind: ConnectionKind) => {
     if (!profile) return;
-    router.push({ pathname: '/profile/connections/[id]', params: { id: profile.id, kind } });
+    setConnections({ userId: profile.id, kind });
   };
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: profile?.displayName ?? name ?? 'Profil' }} />
+      <Stack.Screen
+        options={{ title: profile?.displayName ?? name ?? "Profil" }}
+      />
       <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + Spacing.four },
-        ]}>
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        scrollEnabled={!gridTouch}
+      >
         {profile ? (
           <ProfileHeader
             profile={profile}
-            onPressEdit={profile.isMe ? () => router.push('/profile/edit') : undefined}
-            actions={
-              profile.isMe ? null : blocked ? (
+            onPressEdit={
+              profile.isMe ? () => router.push("/profile/edit") : undefined
+            }
+            onPressFollowers={() => openConnections("followers")}
+            onPressFollowing={() => openConnections("following")}
+          />
+        ) : null}
+
+        {/* Actions sous les compteurs, comme Instagram : Suivre, Message,
+            Appeler, Bloquer — ou « Débloquer » si le compte est bloqué. */}
+        {profile && !profile.isMe ? (
+          <ProfileActionsRow>
+            {blocked ? (
+              <ProfileAction
+                label="Débloquer le compte"
+                onPress={() => void toggleBlock()}
+                primary
+              />
+            ) : (
+              <>
+                {social ? (
+                  <ProfileAction
+                    label={fr.social[followKey]}
+                    onPress={() => void toggleFollow()}
+                    loading={following}
+                    primary={followStatus === "none"}
+                  />
+                ) : null}
                 <ProfileAction
-                  label="Débloquer le compte"
-                  onPress={() => void toggleBlock()}
+                  label={fr.profile.write}
+                  onPress={() => void startConversation()}
+                  loading={starting}
                   primary
                 />
-              ) : (
-                <>
-                  {social ? (
-                    <ProfileAction
-                      label={fr.social[followKey]}
-                      onPress={() => void toggleFollow()}
-                      loading={following}
-                      primary={followStatus === 'none'}
-                    />
-                  ) : null}
-                  <ProfileAction
-                    label={fr.profile.write}
-                    onPress={() => void startConversation()}
-                    loading={starting}
-                    primary
-                  />
-                  <ProfileAction
-                    label={fr.profile.call}
-                    onPress={() => void callUser()}
-                    loading={calling}
-                  />
-                  <ProfileAction
-                    label="Bloquer le compte"
-                    onPress={() => void toggleBlock()}
-                    danger
-                  />
-                </>
-              )
-            }
-          />
+                <ProfileAction
+                  label={fr.profile.call}
+                  onPress={() => void callUser()}
+                  loading={calling}
+                />
+                <ProfileAction
+                  label="Bloquer le compte"
+                  onPress={() => void toggleBlock()}
+                  danger
+                />
+              </>
+            )}
+          </ProfileActionsRow>
         ) : null}
 
-        {social ? (
-          <ProfileStats
-            followers={social.followerCount}
-            following={social.followingCount}
-            publications={social.publicationCount}
-            onPressFollowers={() => openConnections('followers')}
-            onPressFollowing={() => openConnections('following')}
-          />
-        ) : null}
-
-        {social && social.privateAccount && !social.contentVisible && !profile?.isMe ? (
+        {social &&
+        social.privateAccount &&
+        !social.contentVisible &&
+        !profile?.isMe ? (
           <View style={[styles.privateBox, { borderColor: theme.border }]}>
             <Icon icon={Lock} size={20} color={theme.textSecondary} />
             <View style={styles.privateText}>
-              <ThemedText style={styles.privateTitle}>{fr.social.privateTitle}</ThemedText>
+              <ThemedText style={styles.privateTitle}>
+                {fr.social.privateTitle}
+              </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 {fr.social.privateBody}
               </ThemedText>
             </View>
           </View>
-        ) : profile ? (
-          <>
-            <RepostsSection userId={profile.id} token={token} source="authored" />
-            <RepostsSection userId={profile.id} token={token} />
-          </>
         ) : null}
 
         {error ? (
@@ -278,21 +350,72 @@ export default function UserProfileScreen() {
             {error}
           </ThemedText>
         ) : null}
+
+        {/* La grille est le dernier élément du flux : elle remonte avec le
+            scroll jusqu'à sa position limite (60 % en bas), puis son scroll
+            interne prend le relais. Masquée si le profil est privé. */}
+        {profile &&
+        (!social ||
+          !social.privateAccount ||
+          social.contentVisible ||
+          profile.isMe) ? (
+          <View style={[styles.gridSlot, { minHeight: gridHeight }]}>
+            <ProfileGrid
+              grid={gridPages}
+              isOwn={profile.isMe}
+              onOpenPost={(kind, index) => setGridViewer({ kind, index })}
+              onContentTouchChange={setGridTouch}
+            />
+          </View>
+        ) : null}
       </ScrollView>
+
+      {/* Visionneuse plein écran de la grille, en calque comme celle de
+          Découvrir : même liste que l'onglet, actions partagées. */}
+      {gridViewer ? (
+        <ProfileGridViewer
+          token={token}
+          kind={gridViewer.kind}
+          index={gridViewer.index}
+          page={gridPages.pageOf(gridViewer.kind)}
+          setTabItems={gridPages.setTabItems}
+          onLoadMore={() => void gridPages.loadMoreTab(gridViewer.kind)}
+          onRefresh={() => void gridPages.loadTab(gridViewer.kind)}
+          onClose={() => setGridViewer(null)}
+        />
+      ) : null}
+
+      {/* La feuille reste HORS du ScrollView : une VirtualizedList imbriquée
+          dans un ScrollView de même orientation casserait le défilement. */}
+      {connections ? (
+        <ConnectionsSheet
+          userId={connections.userId}
+          initialKind={connections.kind}
+          onClose={() => setConnections(null)}
+        />
+      ) : null}
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  scroll: { flex: 1 },
   content: {
+    flexGrow: 1,
     paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.three,
     gap: Spacing.four,
   },
+  gridSlot: {
+    flexGrow: 1,
+    justifyContent: "flex-end",
+    // La grille va bord à bord comme Instagram : on annule le padding
+    // horizontal du contenu de la page.
+    marginHorizontal: -Spacing.three,
+  },
   privateBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.threeHalf,
     padding: Spacing.three,
     borderRadius: 12,
@@ -303,6 +426,6 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
   },
   privateTitle: {
-    fontWeight: '600',
+    fontWeight: "600",
   },
 });

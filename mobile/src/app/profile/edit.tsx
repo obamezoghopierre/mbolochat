@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing, Radii } from '@/constants/theme';
+import { Radii, Spacing } from '@/constants/theme';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
@@ -26,6 +26,14 @@ import { useAuth } from '@/lib/auth-context';
 import { useUserSettings } from '@/features/settings/useUserSettings';
 
 const BIO_MAX_LENGTH = 160;
+// Bornes alignées sur UpdateMeDto (api/src/users/dto/update-me.dto.ts).
+const ABOUT_MAX_LENGTH = {
+  pronouns: 60,
+  work: 100,
+  education: 100,
+  relationship: 60,
+  website: 200,
+} as const;
 
 /** Page « Modifier le profil ». */
 export default function EditProfileScreen() {
@@ -39,10 +47,17 @@ export default function EditProfileScreen() {
 
   const [displayName, setDisplayName] = useState(params.displayName ?? user?.displayName ?? '');
   const [bio, setBio] = useState(params.bio ?? user?.bio ?? '');
+  const [pronouns, setPronouns] = useState(user?.pronouns ?? '');
+  const [work, setWork] = useState(user?.work ?? '');
+  const [education, setEducation] = useState(user?.education ?? '');
+  const [relationship, setRelationship] = useState(user?.relationship ?? '');
+  const [website, setWebsite] = useState(user?.website ?? '');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Une seule opération média à la fois.
+  const mediaBusy = uploading || deleting;
 
   const scrollRef = useRef<ScrollViewInstance>(null);
 
@@ -62,6 +77,11 @@ export default function EditProfileScreen() {
       const updated = await api.updateProfile(token, {
         displayName: displayName.trim() || user.displayName,
         bio: bio.trim(),
+        pronouns: pronouns.trim(),
+        work: work.trim(),
+        education: education.trim(),
+        relationship: relationship.trim(),
+        website: website.trim(),
       });
       setUser(updated);
       router.back();
@@ -70,14 +90,26 @@ export default function EditProfileScreen() {
     } finally {
       setSaving(false);
     }
-  }, [token, user, displayName, bio, setUser, router]);
+  }, [
+    token,
+    user,
+    displayName,
+    bio,
+    pronouns,
+    work,
+    education,
+    relationship,
+    website,
+    setUser,
+    router,
+  ]);
 
   if (!token || !user) {
     return <Redirect href="/login" />;
   }
 
   const pickAvatar = async () => {
-    if (uploading || deleting) {
+    if (mediaBusy) {
       return;
     }
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -112,7 +144,7 @@ export default function EditProfileScreen() {
   };
 
   const removeAvatar = async () => {
-    if (!token || !user?.avatarUrl || deleting || uploading) {
+    if (!token || !user?.avatarUrl || mediaBusy) {
       return;
     }
     setDeleting(true);
@@ -128,7 +160,7 @@ export default function EditProfileScreen() {
   };
 
   const confirmDeleteAvatar = () => {
-    if (!user?.avatarUrl || deleting || uploading) {
+    if (!user?.avatarUrl || mediaBusy) {
       return;
     }
     Alert.alert(
@@ -157,7 +189,7 @@ export default function EditProfileScreen() {
               <Pressable
                 onPress={() => void save()}
                 hitSlop={8}
-                disabled={saving || uploading || deleting}>
+                disabled={saving || mediaBusy}>
                 <ThemedText style={[styles.save, { color: theme.accent }]}>
                   {saving ? '…' : 'Enregistrer'}
                 </ThemedText>
@@ -182,7 +214,7 @@ export default function EditProfileScreen() {
             <View style={styles.photoActions}>
               <Pressable
                 onPress={() => void pickAvatar()}
-                disabled={uploading || deleting}>
+                disabled={mediaBusy}>
                 <ThemedText style={[styles.changePhoto, { color: theme.accent }]}>
                   {uploading ? 'Envoi…' : 'Changer la photo'}
                 </ThemedText>
@@ -190,7 +222,7 @@ export default function EditProfileScreen() {
               {user.avatarUrl ? (
                 <Pressable
                   onPress={confirmDeleteAvatar}
-                  disabled={uploading || deleting}
+                  disabled={mediaBusy}
                   hitSlop={6}>
                   <ThemedText style={[styles.deletePhoto, { color: theme.danger }]}>
                     {deleting ? 'Suppression…' : 'Supprimer la photo'}
@@ -280,6 +312,43 @@ export default function EditProfileScreen() {
             </ThemedText>
           </View>
 
+          <EditField
+            label={fr.profile.fieldPronouns}
+            placeholder={fr.profile.fieldPronounsPlaceholder}
+            value={pronouns}
+            onChangeText={setPronouns}
+            maxLength={ABOUT_MAX_LENGTH.pronouns}
+          />
+          <EditField
+            label={fr.profile.fieldWork}
+            placeholder={fr.profile.fieldWorkPlaceholder}
+            value={work}
+            onChangeText={setWork}
+            maxLength={ABOUT_MAX_LENGTH.work}
+          />
+          <EditField
+            label={fr.profile.fieldEducation}
+            placeholder={fr.profile.fieldEducationPlaceholder}
+            value={education}
+            onChangeText={setEducation}
+            maxLength={ABOUT_MAX_LENGTH.education}
+          />
+          <EditField
+            label={fr.profile.fieldRelationship}
+            placeholder={fr.profile.fieldRelationshipPlaceholder}
+            value={relationship}
+            onChangeText={setRelationship}
+            maxLength={ABOUT_MAX_LENGTH.relationship}
+          />
+          <EditField
+            label={fr.profile.fieldWebsite}
+            placeholder={fr.profile.fieldWebsitePlaceholder}
+            value={website}
+            onChangeText={setWebsite}
+            maxLength={ABOUT_MAX_LENGTH.website}
+            keyboardType="url"
+          />
+
           {error ? (
             <ThemedText type="small" style={{ color: theme.danger }}>
               {error}
@@ -288,6 +357,44 @@ export default function EditProfileScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </ThemedView>
+  );
+}
+
+/** Champ texte simple de la fiche « À propos » (libellé + input borné). */
+function EditField({
+  label,
+  placeholder,
+  value,
+  onChangeText,
+  maxLength,
+  keyboardType,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  maxLength: number;
+  keyboardType?: 'default' | 'url';
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.field}>
+      <ThemedText type="smallBold" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <TextInput
+        value={value}
+        onChangeText={(next) => onChangeText(next.slice(0, maxLength))}
+        placeholder={placeholder}
+        placeholderTextColor={theme.textSecondary}
+        keyboardType={keyboardType}
+        autoCapitalize="none"
+        style={[
+          styles.input,
+          { backgroundColor: theme.backgroundElement, color: theme.text },
+        ]}
+      />
+    </View>
   );
 }
 

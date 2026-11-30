@@ -1,15 +1,15 @@
-import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import type { LucideIcon } from 'lucide-react-native';
+import type { BottomTabBarProps } from "expo-router/js-tabs";
+import type { LucideIcon } from "lucide-react-native";
 import {
   Bell,
   Clapperboard,
   House,
   MessageCircle,
   User,
-} from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import type { SharedValue } from 'react-native-reanimated';
+} from "lucide-react-native";
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import type { SharedValue } from "react-native-reanimated";
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
@@ -19,12 +19,12 @@ import Animated, {
   useSharedValue,
   withSpring,
   withTiming,
-} from 'react-native-reanimated';
+} from "react-native-reanimated";
 
-import { TabBarHeight, TabBarSurface } from '@/constants/theme';
-import { feedChromeHidden } from '@/lib/feed-chrome';
-import { useThemePreference } from '@/lib/theme-preference';
-import { useTheme } from '@/hooks/use-theme';
+import { TabBarHeight, TabBarSurface } from "@/constants/theme";
+import { feedChromeHidden } from "@/lib/feed-chrome";
+import { useThemePreference } from "@/lib/theme-preference";
+import { useTheme } from "@/hooks/use-theme";
 
 /**
  * Icônes des onglets, par nom de route.
@@ -41,7 +41,7 @@ const TAB_ICONS: Record<string, LucideIcon> = {
 };
 
 /** Identifiant de route du fil : la barre s'y masque au défilement. */
-export const FEED_ROUTE = 'index';
+export const FEED_ROUTE = "index";
 
 /** Opacité du fond opaque, atteinte uniquement hors du fil. */
 const OPAQUE_PROGRESS = 1;
@@ -67,11 +67,16 @@ export const TAB_COLORS = {
  * Les animations par onglet vivent dans `TabButton` : la barre elle-même ne se
  * re-rend jamais quand un onglet change d'état visuel.
  */
-export function CustomTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
+export function CustomTabBar({
+  state,
+  descriptors,
+  emitter,
+  navigateToTab,
+  insets,
+}: BottomTabBarProps) {
   // Une feuille ouverte (commentaires, etc.) masque la barre.
-  const activeOptions = descriptors[state.routes[state.index]?.key ?? '']?.options as
-    | { tabBarHidden?: boolean }
-    | undefined;
+  const activeOptions = descriptors[state.routes[state.index]?.key ?? ""]
+    ?.options as { tabBarHidden?: boolean } | undefined;
   const barHidden = activeOptions?.tabBarHidden === true;
 
   const onFeed = state.routes[state.index]?.name === FEED_ROUTE;
@@ -84,7 +89,9 @@ export function CustomTabBar({ state, descriptors, emitter, navigateToTab, inset
 
   // Sur le fil, la barre glisse hors de l'écran au défilement vers le bas et
   // revient dès qu'on remonte (valeur partagée avec la barre du haut).
-  const hiddenProgress = useDerivedValue(() => (onFeed ? feedChromeHidden.value : 0));
+  const hiddenProgress = useDerivedValue(() =>
+    onFeed ? feedChromeHidden.value : 0,
+  );
   const barSlideStyle = useAnimatedStyle(() => ({
     transform: [
       { translateY: hiddenProgress.value * (TabBarHeight + insets.bottom + 2) },
@@ -99,13 +106,16 @@ export function CustomTabBar({ state, descriptors, emitter, navigateToTab, inset
       [TRANSPARENT_PROGRESS, OPAQUE_PROGRESS],
       [
         TabBarSurface.transparent,
-        scheme === 'light' ? theme.background : TabBarSurface.opaque,
+        scheme === "light" ? theme.background : TabBarSurface.opaque,
       ],
     ),
     borderTopColor: interpolateColor(
       opaque.value,
       [TRANSPARENT_PROGRESS, OPAQUE_PROGRESS],
-      ['rgba(255,255,255,0)', scheme === 'light' ? theme.border : TabBarSurface.border],
+      [
+        "rgba(255,255,255,0)",
+        scheme === "light" ? theme.border : TabBarSurface.border,
+      ],
     ),
   }));
 
@@ -115,16 +125,16 @@ export function CustomTabBar({ state, descriptors, emitter, navigateToTab, inset
   // Sur une page texte claire, les libellés restent foncés ; sur les pages
   // média sombres et en thème sombre, ils restent blancs.
   const iconColors =
-    scheme === 'light'
+    scheme === "light"
       ? { inactive: theme.textSecondary, active: theme.accent }
-      : { inactive: TabBarSurface.inactive, active: TabBarSurface.active };
+      : { inactive: TabBarSurface.inactive, active: theme.accent };
   // Barre opaque partout : libellés aux teintes du thème, fil compris.
   const labelColors =
-    scheme === 'light'
+    scheme === "light"
       ? { inactive: theme.text, active: theme.accent }
-      : { inactive: TabBarSurface.inactive, active: TabBarSurface.active };
-  const iconStroke = scheme === 'light' ? theme.text : undefined;
-  const iconFill = scheme === 'light' ? '#FFFFFF' : undefined;
+      : { inactive: TabBarSurface.inactive, active: theme.accent };
+  const iconStroke = scheme === "light" ? theme.text : undefined;
+  const iconFill = scheme === "light" ? "#FFFFFF" : undefined;
 
   // Après tous les hooks : une feuille ouverte masque la barre.
   // On rend une vue de hauteur nulle plutôt que `null` : React Navigation
@@ -140,7 +150,8 @@ export function CustomTabBar({ state, descriptors, emitter, navigateToTab, inset
         { height: TabBarHeight + insets.bottom, paddingBottom: insets.bottom },
         containerStyle,
         barSlideStyle,
-      ]}>
+      ]}
+    >
       <View style={styles.row}>
         {/* Sur le fil, la barre est transparente et TOUTES les icônes sont
             pleines. Ailleurs, seul l'onglet actif est coloré. */}
@@ -156,14 +167,18 @@ export function CustomTabBar({ state, descriptors, emitter, navigateToTab, inset
             <TabButton
               key={route.key}
               routeName={route.name}
-              label={readLabel(options.tabBarLabel ?? options.title ?? route.name)}
+              label={readLabel(
+                options.tabBarLabel ?? options.title ?? route.name,
+              )}
               focused={focused}
               filled={onFeed}
               colors={iconColors}
               labelColors={labelColors}
               strokeColor={iconStroke}
               fillColor={iconFill}
-              onPress={() => pressTab(emitter, navigateToTab, route.key, focused)}
+              onPress={() =>
+                pressTab(emitter, navigateToTab, route.key, focused)
+              }
             />
           );
         })}
@@ -253,7 +268,8 @@ function TabButton({
       accessibilityState={{ selected: focused }}
       accessibilityLabel={label}
       style={styles.tab}
-      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}>
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+    >
       <Animated.View style={iconWrapStyle}>
         <AnimatedIcon
           Glyph={Glyph}
@@ -314,7 +330,7 @@ function AnimatedIcon({
       strokeWidth={filled ? 1.8 : 2.1}
       // Pleine + thème clair : contour noir + remplissage blanc fixes.
       color={filled && strokeColor ? strokeColor : resolved}
-      fill={filled ? (fillColor ?? resolved) : 'none'}
+      fill={filled ? (fillColor ?? resolved) : "none"}
     />
   );
 }
@@ -330,18 +346,18 @@ const ICON_SIZE = 21;
 
 /** `tabBarLabel` peut être une chaîne ou une fonction de rendu : on ne garde que le texte. */
 function readLabel(label: unknown): string {
-  return typeof label === 'string' ? label : '';
+  return typeof label === "string" ? label : "";
 }
 
 /** Un tap sur l'onglet actif ne renavigue pas : il replie les stacks enfants. */
 function pressTab(
-  emitter: BottomTabBarProps['emitter'],
-  navigateToTab: BottomTabBarProps['navigateToTab'],
+  emitter: BottomTabBarProps["emitter"],
+  navigateToTab: BottomTabBarProps["navigateToTab"],
   routeKey: string,
   focused: boolean,
 ): void {
   const event = emitter.emit({
-    type: 'tabPress',
+    type: "tabPress",
     target: routeKey,
     canPreventDefault: true,
   });
@@ -354,7 +370,7 @@ function pressTab(
 const styles = StyleSheet.create({
   hidden: { height: 0 },
   bar: {
-    position: 'absolute',
+    position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
@@ -364,16 +380,16 @@ const styles = StyleSheet.create({
   },
   row: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
   },
   tab: {
     flex: 1,
     // `minWidth: 0` autorise le rétrécissement sous la largeur du texte : sans
     // lui, « Découvrir » impose sa largeur et pousse « Profil » hors écran.
     minWidth: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     gap: 2,
     paddingTop: 6,
     paddingHorizontal: 2,
@@ -382,10 +398,10 @@ const styles = StyleSheet.create({
   // les cinq colonnes restent d'égale largeur et « Profil » ne déborde plus.
   label: {
     flexShrink: 1,
-    textAlign: 'center',
+    textAlign: "center",
     fontSize: 10,
     lineHeight: 12,
-    fontWeight: '500',
+    fontWeight: "500",
     letterSpacing: 0.1,
   },
 });
