@@ -152,14 +152,26 @@ export const Radii = {
 
 /** Échelle typographique unique. */
 export const Type = {
+  /** Titre d'écran majeur (« MboloChat ») : réservé aux écrans d'accueil. */
+  display: { fontSize: 48, lineHeight: 52, fontWeight: "600" },
+  /** Sous-titre d'écran d'accueil. */
+  displaySmall: { fontSize: 32, lineHeight: 44, fontWeight: "600" },
   screenTitle: { fontSize: 22, lineHeight: 28, fontWeight: "600" },
   sectionTitle: { fontSize: 17, lineHeight: 22, fontWeight: "600" },
+  /** Texte courant par défaut (`ThemedText` sans `type`). */
+  text: { fontSize: 16, lineHeight: 24, fontWeight: "500" },
   message: { fontSize: 16, lineHeight: 21 },
+  /** Corps secondaire, un cran sous le texte courant. */
+  small: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
+  /** Même corps que `small`, en gras : libellés d'action. */
+  smallBold: { fontSize: 14, lineHeight: 20, fontWeight: "700" },
   body: { fontSize: 15, lineHeight: 21 },
   caption: { fontSize: 13, lineHeight: 18 },
   sender: { fontSize: 12, lineHeight: 16 },
   micro: { fontSize: 11, lineHeight: 15 },
   meta: { fontSize: 10, lineHeight: 12 },
+  /** Lien textuel : interligne large, pour rester cliquable au pouce. */
+  link: { fontSize: 14, lineHeight: 30 },
   /** En-tête des boutons «‹›» du lecteur de posts texte multi-cartes. */
   pageNavLabel: { fontSize: 32, lineHeight: 36, fontWeight: "600" },
 } satisfies Record<string, TextStyle>;
