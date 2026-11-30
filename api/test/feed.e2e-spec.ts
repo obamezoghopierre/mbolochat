@@ -300,6 +300,22 @@ describe('Feed (e2e)', () => {
     }).expect(400);
   });
 
+  it('ne sert pas ses propres publications dans « Pour toi »', async () => {
+    // Fil de découverte : on n'y croise pas ses propres posts (Facebook,
+    // Instagram). Ils reviennent en tête du fil juste après la publication,
+    // insérés côté client.
+    const author = await register('SoiMeme');
+    const viewer = await register('AutreLecteur');
+    const post = await publish(author, { visibility: 'public' });
+    await setHotScore(post.id, 2_100_000_000);
+
+    const own = ids((await feed(author, { tab: 'for-you' }).expect(200)).body);
+    expect(own).not.toContain(post.id);
+
+    const other = ids((await feed(viewer, { tab: 'for-you' }).expect(200)).body);
+    expect(other).toContain(post.id);
+  });
+
   it('resert les publications déjà vues quand tout a été vu (repli « inventaire vu »)', async () => {
     // Comportement Facebook : la fenêtre « déjà vu » épuise l'inventaire neuf
     // ? Le fil resert ce qui a déjà été vu au lieu de renvoyer une liste vide.
