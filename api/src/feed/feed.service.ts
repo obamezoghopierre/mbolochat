@@ -1146,7 +1146,30 @@ export class FeedService {
       rankedRows as RankedCandidate[],
       explorationRows as RankedCandidate[],
     );
-    if (order.length === 0) {
+    // Repli « inventaire déjà vu », comme Facebook : la fenêtre « déjà vu »
+    // est une préférence de classement, pas un filtre absolu. Quand il n'y a
+    // plus rien de neuf à montrer, le fil resert ce qui a déjà été vu plutôt
+    // que de mourir sur une liste vide — et les vraies nouveautés viendront
+    // s'insérer ensuite, au fil du scroll et des actualisations.
+    let finalOrder = order;
+    if (finalOrder.length === 0) {
+      const fallbackConditions = this.baseConditions(viewerId);
+      if (tab === 'local') {
+        fallbackConditions.push(eq(users.city, city!));
+      }
+      if (format) {
+        fallbackConditions.push(...this.formatConditions(format));
+      }
+      const fallbackRows = await this.db
+        .select({ id: publications.id })
+        .from(publications)
+        .innerJoin(users, eq(users.id, publications.authorId))
+        .where(and(...fallbackConditions))
+        .orderBy(desc(publications.createdAt), desc(publications.id))
+        .limit(FEED_SESSION_SIZE);
+      finalOrder = fallbackRows.map((row) => row.id);
+    }
+    if (finalOrder.length === 0) {
       return { items: [], nextCursor: null };
     }
 
@@ -1157,12 +1180,12 @@ export class FeedService {
         tab,
         format: format ?? null,
         city: tab === 'local' ? (city ?? null) : null,
-        publicationIds: order,
+        publicationIds: finalOrder,
         expiresAt: new Date(Date.now() + FEED_SESSION_TTL_MS),
       })
       .returning({ id: feedSessions.id });
 
-    const pageIds = order.slice(0, limit);
+    const pageIds = finalOrder.slice(0, limit);
     return {
       items: await this.hydrate(pageIds, viewerId, {
         tab,
@@ -1170,7 +1193,7 @@ export class FeedService {
         city: tab === 'local' ? (city ?? null) : null,
       }),
       nextCursor:
-        order.length > limit && session
+        finalOrder.length > limit && session
           ? encodeSessionCursor(session.id, limit)
           : null,
     };
