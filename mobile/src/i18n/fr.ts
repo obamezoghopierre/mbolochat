@@ -615,6 +615,8 @@ export const fr = {
     presenceSaveError: 'Enregistrement impossible',
     presenceRetry: 'Réessayer',
     presenceRetryLabel: 'Réessayer de charger les réglages',
+    presenceReciprocityHint:
+      'Comme sur WhatsApp, ces deux réglages sont réciproques : ce que tu masques aux autres, tu ne le vois plus non plus.',
     presenceSaveErrorHint: 'Réessaie dans un instant.',
     /** Notifications du réseau social. */
     socialSection: 'RÉSEAU SOCIAL',

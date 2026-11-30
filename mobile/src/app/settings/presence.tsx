@@ -226,8 +226,7 @@ export default function PresenceSettingsScreen() {
           </ThemedView>
 
           <ThemedText type="small" themeColor="textSecondary" style={styles.explanation}>
-            Si vous masquez votre dernière connexion, vous ne verrez pas non plus celle des
-            autres.
+            {fr.settings.presenceReciprocityHint}
           </ThemedText>
           {error ? (
             <ThemedText type="small" themeColor="danger" style={styles.errorText}>
