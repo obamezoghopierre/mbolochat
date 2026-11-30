@@ -72,18 +72,6 @@ export function useProfileGridPages({
     pagesRef.current = { scope, pages };
   }, [scope, pages]);
 
-  // À chaque changement de profil/session, on ne garde que le scope courant :
-  // l'historique de navigation ne transforme pas le hook en cache illimité.
-  useEffect(() => {
-    setPagesByScope((current) => {
-      const keys = Object.keys(current);
-      if (keys.length === 1 && keys[0] === scope) {
-        return current;
-      }
-      return { [scope]: current[scope] ?? {} };
-    });
-  }, [scope]);
-
   // Une seule première page et une seule page suivante par onglet/scope, même
   // si plusieurs onglets ou la visionneuse demandent la même donnée.
   const firstLoads = useRef(new Set<string>());
@@ -91,10 +79,22 @@ export function useProfileGridPages({
 
   const updatePages = useCallback(
     (requestScope: string, updater: (current: GridPages) => GridPages) => {
-      setPagesByScope((current) => ({
-        ...current,
-        [requestScope]: updater(current[requestScope] ?? EMPTY_PAGES),
-      }));
+      setPagesByScope((current) => {
+        const next: Record<string, GridPages> = {
+          ...current,
+          [requestScope]: updater(current[requestScope] ?? EMPTY_PAGES),
+        };
+        // À chaque écriture on ne garde que le scope affiché et celui de la
+        // requête en vol : l'historique de navigation ne transforme pas le
+        // hook en cache illimité (purge dans l'updater, pas d'effet).
+        const keep = new Set([pagesRef.current.scope, requestScope]);
+        for (const key of Object.keys(next)) {
+          if (!keep.has(key)) {
+            delete next[key];
+          }
+        }
+        return next;
+      });
     },
     [],
   );
