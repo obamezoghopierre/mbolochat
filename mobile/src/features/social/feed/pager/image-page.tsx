@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useEventListener } from 'expo';
 import { BadgeCheck, Ellipsis, MapPin, Volume2, VolumeX } from 'lucide-react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Image } from 'expo-image';
@@ -483,23 +484,31 @@ export function ImagePage({
                 {media.map((entry, slide) => (
                   <View key={entry.assetId} style={{ width: mediaWidth, height: mediaHeight }}>
                     {entry.kind === 'video' ? (
-                      // Une seule vidéo vivante dans l'app : la page visible du
-                      // carrousel, sur la page active du fil. Les autres
-                      // montrent leur poster.
-                      chrome.isActive && slide === index && !chrome.hideOverlays ? (
-                        <CarouselVideo
-                          uri={entry.url!}
-                          posterUrl={entry.posterUrl}
-                          muted={muted}
-                          paused={held}
-                        />
-                      ) : entry.posterUrl ? (
-                        <Image
-                          source={{ uri: entry.posterUrl }}
-                          style={StyleSheet.absoluteFill}
-                          contentFit="cover"
-                        />
-                      ) : null
+                      <>
+                        {/* Le poster statique reste monté **sous** le lecteur :
+                            à l'activation de la page, le lecteur et son propre
+                            poster se montent par-dessus sans jamais découvrir
+                            le fond sombre de la boîte média — c'est cette
+                            bascule qui produisait le flash. Quel que soit le
+                            retard du décodeur, une image reste affichée. */}
+                        {entry.posterUrl ? (
+                          <Image
+                            source={{ uri: entry.posterUrl }}
+                            style={StyleSheet.absoluteFill}
+                            contentFit="cover"
+                          />
+                        ) : null}
+                        {/* Une seule vidéo vivante dans l'app : la page visible
+                            du carrousel, sur la page active du fil. */}
+                        {chrome.isActive && slide === index && !chrome.hideOverlays ? (
+                          <CarouselVideo
+                            uri={entry.url!}
+                            posterUrl={entry.posterUrl}
+                            muted={muted}
+                            paused={held}
+                          />
+                        ) : null}
+                      </>
                     ) : (
                       <Image
                         source={{ uri: entry.url! }}
@@ -616,6 +625,18 @@ export function ImagePage({
  * du carrousel sur la page active du fil — une seule `VideoView` vivante dans
  * l'app, comme `VideoPage` (conflit natif d'expo-video sinon).
  */
+/** Cadence des `timeUpdate` du lecteur du carrousel (révélation du poster). */
+const CAROUSEL_TIME_UPDATE_S = 0.25;
+/**
+ * Effacement du poster du carrousel : la lecture démarre **sous** la couverture
+ * et celle-ci ne s'efface qu'une fois la lecture avancée, quand le contenu
+ * réel est à l'écran. Le poster étant extrait à ~10 % de la vidéo, les
+ * premières images à t=0 sont souvent plus sombres : révélé immédiatement,
+ * elles formaient le flash avant la lecture.
+ */
+const REVEAL_S = 0.4;
+const POSTER_FADE_MS = 220;
+
 function CarouselVideo({
   uri,
   posterUrl,
@@ -630,9 +651,41 @@ function CarouselVideo({
   const player = useVideoPlayer({ uri, useCaching: true }, (instance) => {
     instance.loop = true;
     instance.muted = muted;
+    // Cadence rapprochée : la révélation du poster (cf. `REVEAL_S`) doit
+    // réagir vite au démarrage de la lecture.
+    instance.timeUpdateEventInterval = CAROUSEL_TIME_UPDATE_S;
     instance.play();
   });
   const [firstFrame, setFirstFrame] = useState(false);
+  // Le poster ne saute pas au premier frame : il couvre le démarrage réel de
+  // la lecture et ne s'efface en fondu qu'une fois le contenu réel à l'écran.
+  // Le poster est extrait à ~10 % de la vidéo (pour éviter les fondus noirs),
+  // donc les premières images à t=0 sont souvent plus sombres que lui —
+  // révélé trop tôt, elles formaient le flash avant la lecture.
+  const [revealed, setRevealed] = useState(false);
+  const [posterGone, setPosterGone] = useState(false);
+  const posterOpacity = useMemo(() => new Animated.Value(1), []);
+  useEventListener(player, 'timeUpdate', ({ currentTime }) => {
+    if (currentTime >= REVEAL_S && !revealed && firstFrame) {
+      setRevealed(true);
+    }
+  });
+  useEffect(() => {
+    if (!revealed || posterGone) {
+      return;
+    }
+    const animation = Animated.timing(posterOpacity, {
+      toValue: 0,
+      duration: POSTER_FADE_MS,
+      useNativeDriver: true,
+    });
+    animation.start(({ finished }) => {
+      if (finished) {
+        setPosterGone(true);
+      }
+    });
+    return () => animation.stop();
+  }, [posterGone, posterOpacity, revealed]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/immutability
     player.muted = muted;
@@ -655,8 +708,16 @@ function CarouselVideo({
         pointerEvents="none"
         onFirstFrameRender={() => setFirstFrame(true)}
       />
-      {!firstFrame && posterUrl ? (
-        <Image source={{ uri: posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      {!posterGone && posterUrl ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { opacity: posterOpacity }]}>
+          <Image
+            source={{ uri: posterUrl }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+          />
+        </Animated.View>
       ) : null}
     </View>
   );
