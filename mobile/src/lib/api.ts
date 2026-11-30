@@ -32,6 +32,7 @@ import type {
   PresenceSettings,
   PublicationComment,
   PresenceSnapshot,
+  ContentFeedback,
   SocialMediaAsset,
   SocialUploadTicket,
   ReportReason,
@@ -757,6 +758,11 @@ export const api = {
       token,
       body: { targetType: "author", targetId: authorId },
     });
+  },
+
+  /** Signaux négatifs du compte : publications écartées et auteurs masqués. */
+  listFeedback(token: string) {
+    return request<ContentFeedback[]>("/feedback", { token });
   },
 
   /** Lève le masquage d'un auteur. */

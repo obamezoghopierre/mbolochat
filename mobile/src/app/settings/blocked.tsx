@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing, Radii } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { fr } from '@/i18n/fr';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type { User } from '@/lib/types';
@@ -31,7 +32,7 @@ export default function BlockedUsersScreen() {
       setBlocked(list);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible de charger la liste.');
+      setError(err instanceof ApiError ? err.message : fr.settings.listLoadError);
     } finally {
       setLoading(false);
     }
@@ -52,17 +53,17 @@ export default function BlockedUsersScreen() {
       await api.unblockUser(token, id);
       setBlocked((previous) => previous.filter((item) => item.id !== id));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Débloquage impossible.');
+      setError(err instanceof ApiError ? err.message : fr.settings.listActionError);
     }
   };
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: 'Comptes bloqués' }} />
+      <Stack.Screen options={{ title: fr.settings.blocked }} />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.four }}>
         {blocked.length === 0 && !loading ? (
           <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-            Tu n’as bloqué aucun compte. Les comptes bloqués ne peuvent plus t’envoyer de messages.
+            {fr.settings.blockedEmpty}
           </ThemedText>
         ) : (
           <ThemedView style={styles.group}>
@@ -73,7 +74,7 @@ export default function BlockedUsersScreen() {
                 style={({ pressed }) => [
                   styles.row,
                   {
-                    borderBottomColor: theme.backgroundElement,
+                    borderBottomColor: theme.border,
                     borderBottomWidth: index === blocked.length - 1 ? 0 : undefined,
                   },
                   pressed ? { backgroundColor: theme.backgroundSelected } : null,
@@ -87,14 +88,16 @@ export default function BlockedUsersScreen() {
                 <View style={styles.rowBody}>
                   <ThemedText style={styles.rowName}>{item.displayName}</ThemedText>
                 </View>
-                <ThemedText style={styles.unblock}>Débloquer</ThemedText>
+                <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
+                  {fr.settings.unblock}
+                </ThemedText>
               </Pressable>
             ))}
           </ThemedView>
         )}
 
         {error ? (
-          <ThemedText type="small" style={styles.error}>
+          <ThemedText type="small" style={[styles.error, { color: theme.danger }]}>
             {error}
           </ThemedText>
         ) : null}
@@ -120,14 +123,12 @@ const styles = StyleSheet.create({
   },
   rowBody: { flex: 1, gap: 2 },
   rowName: { fontWeight: '600' },
-  unblock: { color: '#3c87f7', fontWeight: '600' },
   empty: {
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
     lineHeight: 20,
   },
   error: {
-    color: '#e5484d',
     paddingHorizontal: Spacing.three,
     marginTop: Spacing.three,
   },

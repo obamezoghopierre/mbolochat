@@ -20,6 +20,8 @@ type SettingRowProps = {
   disabled?: boolean;
   /** Interrupteur : la ligne entière bascule, l'interrupteur reste visuel. */
   toggle?: { value: boolean; onChange: (value: boolean) => void };
+  /** Dernière ligne d'un groupe : pas de trait de séparation en dessous. */
+  last?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -33,12 +35,13 @@ export function SettingRow({
   destructive,
   disabled,
   toggle,
+  last,
   style,
 }: SettingRowProps) {
   const theme = useTheme();
   const [copied, setCopied] = useState(false);
   const pressable = Boolean(onPress) || Boolean(toggle);
-  const color = destructive ? '#e5484d' : theme.text;
+  const color = destructive ? theme.danger : theme.text;
 
   useEffect(() => {
     if (!copied) {
@@ -56,7 +59,8 @@ export function SettingRow({
       accessibilityState={toggle ? { checked: toggle.value, disabled } : { disabled }}
       style={({ pressed }) => [
         styles.row,
-        { borderBottomColor: theme.backgroundElement },
+        { borderBottomColor: theme.border },
+        last && styles.last,
         pressed && pressable ? { backgroundColor: theme.backgroundSelected } : null,
         disabled && styles.disabled,
         style,
@@ -90,8 +94,8 @@ export function SettingRow({
         <View pointerEvents="none">
           <Switch
             value={toggle.value}
-            trackColor={{ false: theme.backgroundElement, true: '#3c87f7' }}
-            thumbColor="#ffffff"
+            trackColor={{ false: theme.backgroundSelected, true: theme.accentSolid }}
+            thumbColor={theme.onAccent}
           />
         </View>
       ) : pressable ? (
@@ -112,7 +116,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderRadius: Radii.md,
   },
-  label: { flex: 1, fontSize: 16 },
+  label: { flex: 1 },
   value: { maxWidth: '45%', textAlign: 'right' },
+  last: { borderBottomWidth: 0 },
   disabled: { opacity: 0.45 },
 });

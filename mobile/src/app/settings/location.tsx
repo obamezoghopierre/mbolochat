@@ -1,15 +1,15 @@
 import { Redirect, Stack, useFocusEffect } from 'expo-router';
 import { MapPin } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, AppState, Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, AppState, Linking, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SettingRow } from '@/components/setting-row';
+import { SettingsGroup } from '@/components/settings-section';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Radii, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useUserSettings } from '@/features/settings/useUserSettings';
-import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { useAuth } from '@/lib/auth-context';
 import {
@@ -33,7 +33,6 @@ const STATUS_LABELS: Record<LocationAccessStatus, string> = {
  */
 export default function LocationSettingsScreen() {
   const { token } = useAuth();
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { settings, reload } = useUserSettings();
   const [access, setAccess] = useState<LocationAccess | null>(null);
@@ -128,7 +127,7 @@ export default function LocationSettingsScreen() {
       <Stack.Screen options={{ title: fr.location.title }} />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.four }]}>
-        <View style={[styles.group, { backgroundColor: theme.backgroundElement }]}>
+        <SettingsGroup>
           <SettingRow
             icon={MapPin}
             label={fr.location.city}
@@ -145,9 +144,8 @@ export default function LocationSettingsScreen() {
                   : fr.location.loading
             }
             onPress={access && access.status !== 'unavailable' ? onAutomaticPress : undefined}
-            style={styles.lastRow}
           />
-        </View>
+        </SettingsGroup>
 
         <ThemedText type="small" themeColor="textSecondary">
           {hint}
@@ -163,6 +161,4 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
     gap: Spacing.three,
   },
-  group: { borderRadius: Radii.md, overflow: 'hidden' },
-  lastRow: { borderBottomWidth: 0 },
 });
