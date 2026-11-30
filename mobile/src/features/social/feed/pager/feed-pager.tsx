@@ -213,7 +213,7 @@ export function FeedPager({
    * `pager` : plein écran page par page (Reels).
    */
   mode?: 'flow' | 'pager';
-  /** Page affichée à l'ouverture (Reels ouverts depuis une carte). */
+  /** Page affichée à l'ouverture (Reels ouverts depuis une carte, reprise de fil). */
   initialIndex?: number;
   /**
    * Fil libre : ouvre le plein écran Reels sur la vidéo touchée.
@@ -635,7 +635,17 @@ export function FeedPager({
         getItemLayout={
           flow ? undefined : (_, index) => ({ length: height, offset: height * index, index })
         }
-        initialScrollIndex={!flow && initialIndex > 0 ? initialIndex : undefined}
+        // Reprise de lecture : le fil libre aussi démarre à la publication
+        // consultée à la fermeture (hauteurs variables → repli ci-dessous).
+        initialScrollIndex={initialIndex > 0 ? initialIndex : undefined}
+        onScrollToIndexFailed={(info) => {
+          // Index jamais mesuré (hauteurs variables en fil libre) : on
+          // approche par un écran de hauteur, la liste se cale au rendu réel.
+          listRef.current?.scrollToOffset({
+            offset: Math.max(0, info.index * height),
+            animated: false,
+          });
+        }}
         // Fil libre : la barre d'onglets du haut et celle du bas flottent
         // par-dessus ; la liste leur laisse la place.
         // Fil libre : le défilement pilote le masquage des barres haut et bas

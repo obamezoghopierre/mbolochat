@@ -58,7 +58,7 @@ import { useAuth } from "@/lib/auth-context";
 import { SuggestedAccountsCard } from "./suggested-accounts-card";
 import { DiscoverView } from "../discover/discover-view";
 import { ReelsLayer } from "./reels-layer";
-import { FeedPostSkeleton } from "./feed-skeleton";
+import { FeedLoadingLine } from "./feed-loading-line";
 
 /** Onglets du haut : Local, Découvrir (grille Explorer), puis les fils chronologiques. */
 type TopTab = FeedTab | "discover";
@@ -95,9 +95,6 @@ export function FeedScreen() {
    * montés (liste, scroll et historique préservés).
    */
   const [discoverMounted, setDiscoverMounted] = useState(false);
-  if (tab === "discover" && !discoverMounted) {
-    setDiscoverMounted(true);
-  }
   const [commentsPost, setCommentsPost] = useState<FeedPost | null>(null);
   // Plein écran Reels ouvert depuis une carte : la barre d'onglets du haut
   // s'efface, comme sur Instagram.
@@ -113,6 +110,14 @@ export function FeedScreen() {
   // qu'on regarde).
   const [homeReady, setHomeReady] = useState(false);
   const markHomeReady = useCallback(() => setHomeReady(true), []);
+
+  if ((tab === "discover" || homeReady) && !discoverMounted) {
+    // Découvrir se montait au premier clic : sa grille et sa recherche ne
+    // partaient qu'à ce moment-là, d'où un squelette devant l'onglet. Monté en
+    // arrière-plan dès que l'accueil est affiché, comme les onglets voisins, il
+    // est déjà rempli à l'ouverture.
+    setDiscoverMounted(true);
+  }
 
   // La barre d'onglets est masquée quand une feuille est ouverte.
   // Reels plein écran : barre du bas masquée aussi, comme Instagram.
@@ -607,8 +612,16 @@ function FeedSurfaceView({
     id: string;
     mediaIndex?: number;
   } | null>(null);
-  const [screenHeight, setScreenHeight] = useState(0);
-  const feed = useFeed(tab, { deferNetwork });
+  // Hauteur connue **dès le premier rendu** : partie de la hauteur de la
+  // fenêtre, corrigée ensuite par `onLayout`. Avec 0, le pager se dessinait à
+  // 0 px — donc en noir — le temps que la mesure arrive. Au démarrage avec des
+  // publications en cache, elles sont prêtes avant la mesure : c'est le noir
+  // qu'on voyait juste avant la première publication.
+  const { height: windowHeight } = useWindowDimensions();
+  const [screenHeight, setScreenHeight] = useState(windowHeight);
+  // Un onglet autre que l'accueil est un voisin : sa première page part en
+  // arrière-plan, deux requêtes à la fois au maximum.
+  const feed = useFeed(tab, { deferNetwork, prefetch: tab !== DEFAULT_TAB });
 
   // Démarrage : l'écran de lancement natif disparaît quand le fil d'accueil
   // a quelque chose à montrer (posts, état vide ou erreur), jamais avant. Le
@@ -633,15 +646,18 @@ function FeedSurfaceView({
     feed.status !== "loading" &&
     screenHeight > 0 &&
     (!firstPost || launchMediaReady);
-  // L'écran de lancement se retire dès que le fil est dessiné — squelette de
-  // chargement compris, comme Facebook et Instagram : le placeholder apparaît
-  // progressivement au lieu de laisser un écran noir pendant la requête.
+  // L'écran de lancement se retire quand le fil a quelque chose à montrer —
+  // publications en cache, état vide ou erreur — et pas avant : l'utilisateur
+  // passe du logo au contenu, jamais sur une coquille sans publication. Le
+  // garde-fou de `launch-gate` (4 s) empêche tout blocage au pire.
   const screenDrawn = screenHeight > 0;
+  const feedDrawable =
+    feed.status !== "loading" || feed.items.length > 0;
   useEffect(() => {
-    if (screenDrawn) {
+    if (screenDrawn && feedDrawable) {
       markLaunchReady();
     }
-  }, [screenDrawn]);
+  }, [screenDrawn, feedDrawable]);
   useEffect(() => {
     if (onHomeReady && homeContentReady) {
       onHomeReady();
@@ -801,6 +817,19 @@ function FeedSurfaceView({
             items={feed.items}
             height={height}
             barInset={barInset}
+            // Reprise de lecture : à l'ouverture, le fil se pose sur la
+            // publication consultée à la fermeture, pas sur la tête du fil.
+            initialIndex={
+              feed.lastId
+                ? Math.max(
+                    0,
+                    feed.items.findIndex((post) => post.id === feed.lastId),
+                  )
+                : 0
+            }
+            onActiveIndexChange={(index) =>
+              feed.markPosition(feed.items[index]?.id ?? null)
+            }
             playbackActive={playbackActive && !reelsVisible}
             refreshing={feed.refreshing}
             hasMore={feed.hasMore}
@@ -908,9 +937,14 @@ function prefetchFirstMedia(post: FeedPost): Promise<void> {
 
 function renderEmpty(feed: ReturnType<typeof useFeed>, tab: FeedTab) {
   if (feed.status === "loading") {
-    // Squelette calqué sur la publication (comme Instagram/Facebook) plutôt
-    // qu'un spinner : la forme du contenu est visible pendant le chargement.
-    return <FeedPostSkeleton />;
+    // Plus de squelette plein écran : la structure du fil reste visible et une
+    // ligne discrète sous les onglets dit que ça arrive. Dès la première
+    // publication reçue, la liste la remplace — sans passer par un écran vide.
+    return (
+      <View style={styles.initialLoading}>
+        <FeedLoadingLine label={fr.social.feedLoading} />
+      </View>
+    );
   }
   if (feed.status === "error") {
     return (
@@ -1117,6 +1151,10 @@ const styles = StyleSheet.create({
   footer: {
     position: "absolute",
     alignSelf: "center",
+  },
+  initialLoading: {
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.four,
   },
   centered: {
     flex: 1,

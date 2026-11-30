@@ -11,7 +11,7 @@ import * as SplashScreen from 'expo-splash-screen';
  *   vide/erreur) ;
  * - un plafond garantit qu'il ne reste jamais bloqué.
  */
-const LAUNCH_MAX_MS = 4000;
+const LAUNCH_MAX_MS = 8000;
 
 let hidden = false;
 

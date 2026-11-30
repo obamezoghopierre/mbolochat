@@ -91,22 +91,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Le cache disque est chargé avant tout affichage : les pages s'ouvrent
       // ensuite instantanément, avec leur contenu déjà prêt. L'écran de
       // lancement natif reste affiché pendant ce temps (cf. LaunchGate).
-      await cache.hydrate();
+      // Le cache général se charge en tâche de fond : la lecture de la
+      // session (SecureStore) et du fil (snapshots) n'en dépend pas, et
+      // l'additionner avant ralentissait le premier affichage.
+      const hydrating = cache.hydrate();
       const restoreOffline = async (
         accessToken: string,
         cachedUser: User | null,
       ): Promise<boolean> => {
         if (!cachedUser) return false;
-        await bindE2eeUser(cachedUser.id);
-        await cache.prepareForUser(cachedUser.id);
-        // Fil de la dernière visite : prêt avant le premier rendu de l'accueil.
-        await hydrateFeedSnapshots(cachedUser.id);
-        await hydrateDiscoverSnapshot(cachedUser.id);
-        await activateLocalStore(cachedUser.id).catch(() => undefined);
+        // D'abord ce qu'il faut pour **afficher** — et tout en parallèle : le
+        // plus lent des trois décide, au lieu de les additionner. Le fil de la
+        // dernière visite est lu sur l'appareil, la session est posée, et le
+        // feed rend ses publications en cache dans la foulée. Mesuré sur
+        // l'émulateur : lire le fil après E2EE + SQLite retardait la première
+        // publication de ~13 s, écran noir pendant tout ce temps.
+        await Promise.all([
+          hydrating,
+          hydrateFeedSnapshots(cachedUser.id),
+          hydrateDiscoverSnapshot(cachedUser.id),
+        ]);
         if (!cancelled) {
           setToken(getCachedAccessToken() ?? accessToken);
           setUser(cachedUser);
         }
+        // Ensuite ce qu'il faut pour **agir** : chiffrement, cache par compte,
+        // base locale. Le fil est déjà à l'écran ; les écrans qui en dépendent
+        // (discussions) ne sont pas ouverts au démarrage.
+        await bindE2eeUser(cachedUser.id);
+        await cache.prepareForUser(cachedUser.id);
+        await activateLocalStore(cachedUser.id).catch(() => undefined);
         return true;
       };
       try {
@@ -249,6 +263,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Le stockage sécurisé lui-même a échoué : ne pas détruire une session
         // potentiellement valide sur une erreur locale transitoire.
       } finally {
+        // Les chemins sans session (connexion, inscription) attendent le cache
+        // général : seuls les écrans post-connexion le lisent.
+        await hydrating.catch(() => undefined);
         if (!cancelled) {
           setLoading(false);
         }
