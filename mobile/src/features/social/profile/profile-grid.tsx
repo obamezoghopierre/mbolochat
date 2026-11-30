@@ -2,10 +2,12 @@ import { Image } from "expo-image";
 import {
   Bookmark,
   Clapperboard,
+  Eye,
   Heart,
   Images,
   Image as ImageIcon,
   LayoutGrid,
+  MessageCircle,
   Pin,
   Play,
 } from "lucide-react-native";
@@ -32,15 +34,18 @@ import { Icon } from "@/components/icon";
 import { ThemedText } from "@/components/themed-text";
 import {
   FeedSurface,
+  MediaSurface,
   Motion,
   ProfileMetrics,
   Radii,
   Spacing,
   TabBarHeight,
+  Type,
 } from "@/constants/theme";
 import { MediaFilterOverlay } from "@/features/media/media-filter";
 import { useTheme } from "@/hooks/use-theme";
 import { fr } from "@/i18n/fr";
+import { formatCompactCount } from "@/lib/format";
 import type { FeedPost, PublicationMedia } from "@/lib/types";
 import {
   extraMediaCount,
@@ -115,11 +120,45 @@ function GridCell({
   const { uri, media } = thumbnail(post);
   const extras = extraMediaCount(post);
 
+  // Compteurs de la vignette, comme Instagram et TikTok : j'aime, commentaires,
+  // vues. Un compteur à zéro est masqué (une vignette presque vide de chiffres
+  // n'apprend rien) — un compte qui masque ses j'aime renvoie déjà 0.
+  const stats = [
+    post.counters.likes > 0
+      ? {
+          key: "likes",
+          icon: Heart,
+          value: post.counters.likes,
+          label: fr.social.gridLikes(post.counters.likes),
+        }
+      : null,
+    post.counters.comments > 0
+      ? {
+          key: "comments",
+          icon: MessageCircle,
+          value: post.counters.comments,
+          label: fr.social.gridComments(post.counters.comments),
+        }
+      : null,
+    post.counters.views > 0
+      ? {
+          key: "views",
+          icon: Eye,
+          value: post.counters.views,
+          label: fr.social.gridViews(post.counters.views),
+        }
+      : null,
+  ].filter((stat) => stat !== null);
+
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={fr.social.postTitle}
+      accessibilityLabel={
+        stats.length > 0
+          ? `${fr.social.postTitle}, ${stats.map((stat) => stat.label).join(", ")}`
+          : fr.social.postTitle
+      }
       style={({ pressed }) => [
         styles.cell,
         { width, height, backgroundColor: theme.backgroundElement },
@@ -151,7 +190,8 @@ function GridCell({
         </View>
       ) : null}
       {media?.kind === "video" ? (
-        <View style={[styles.badge, styles.badgeBottomRight]}>
+        // En haut à droite : le bas de la vignette est occupé par les compteurs.
+        <View style={[styles.badge, styles.badgeTopRight]}>
           <Icon
             icon={Play}
             size={11}
@@ -162,6 +202,21 @@ function GridCell({
       ) : extras > 0 ? (
         <View style={[styles.badge, styles.badgeTopRight]}>
           <Icon icon={Images} size={11} color={FeedSurface.onMedia} />
+        </View>
+      ) : null}
+
+      {/* Compteurs en bas de la vignette : une bande sombre d'un seul tenant
+          garde les chiffres lisibles sur les photos claires, comme Instagram. */}
+      {stats.length > 0 ? (
+        <View style={styles.stats} accessibilityElementsHidden>
+          {stats.map((stat) => (
+            <View key={stat.key} style={styles.stat}>
+              <Icon icon={stat.icon} size={11} color={FeedSurface.onMedia} />
+              <ThemedText style={styles.statValue}>
+                {formatCompactCount(stat.value)}
+              </ThemedText>
+            </View>
+          ))}
         </View>
       ) : null}
     </Pressable>
@@ -556,13 +611,31 @@ const styles = StyleSheet.create({
     top: Spacing.one,
     right: Spacing.one,
   },
+  stats: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: ProfileMetrics.gridStatHeight,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.one,
+    backgroundColor: MediaSurface.overlay,
+  },
+  stat: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.half,
+  },
+  statValue: {
+    ...Type.meta,
+    color: FeedSurface.onMedia,
+    fontWeight: "700",
+  },
   badgeTopLeft: {
     top: Spacing.one,
     left: Spacing.one,
-  },
-  badgeBottomRight: {
-    bottom: Spacing.one,
-    right: Spacing.one,
   },
   textPost: {
     flex: 1,

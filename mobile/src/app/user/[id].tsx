@@ -5,11 +5,14 @@ import {
   useLocalSearchParams,
   useRouter,
 } from 'expo-router';
-import { Lock } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import { Lock, MoreHorizontal, Share2, Flag } from 'lucide-react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { ActionSheet } from '@/components/action-sheet';
 import { Icon } from '@/components/icon';
+import { PopoverMenu, type AnchorRect } from '@/components/popover-menu';
 import { ProfileAction, ProfileActionsRow, ProfileHeader } from '@/components/profile-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -18,6 +21,7 @@ import { useCalls } from '@/features/calls/CallProvider';
 import { ConnectionsSheet } from '@/features/social/connections/connections-sheet';
 import type { ConnectionKind } from '@/features/social/connections/connections-list';
 import { followAction, followLabelKey } from '@/features/social/follow/follow-state';
+import { REPORT_REASONS } from '@/features/social/report-reasons';
 import { ProfileGrid } from '@/features/social/profile/profile-grid';
 import { ProfileGridViewer } from '@/features/social/profile/profile-grid-viewer';
 import type { GridTabKey } from '@/features/social/profile/use-profile-grid-pages';
@@ -27,6 +31,7 @@ import { fr } from '@/i18n/fr';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { cache } from '@/lib/cache';
+import { userDeepLink } from '@/lib/deep-link';
 import type { Gender, UserProfile } from '@/lib/types';
 
 export default function UserProfileScreen() {
@@ -99,6 +104,13 @@ export default function UserProfileScreen() {
     userId: string;
     kind: ConnectionKind;
   } | null>(null);
+  // Menu « ⋯ » de l'en-tête : ancré au bouton (position mesurée à l'écran),
+  // puis motifs de signalement dans une feuille du bas.
+  const menuButtonRef = useRef<React.ComponentRef<typeof View>>(null);
+  const [menuAnchor, setMenuAnchor] = useState<AnchorRect | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  // Confirmation éphémère (lien copié), effacée au bout de 2,5 s.
+  const [notice, setNotice] = useState<string | null>(null);
   // Pages des onglets de la grille + visionneuse plein écran ouverte sur
   // une vignette : même liste des deux côtés, comme Découvrir.
   const gridPages = useProfileGridPages({
@@ -133,6 +145,13 @@ export default function UserProfileScreen() {
       void load();
     }, [load]),
   );
+
+  // Les confirmations (lien copié, signalement envoyé) sont éphémères.
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 2500);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   if (!token || !user) {
     return <Redirect href="/login" />;
@@ -192,6 +211,36 @@ export default function UserProfileScreen() {
     }
   };
 
+  /** Partage du profil : pour l'instant, on copie le lien (l'app n'a pas
+   *  encore d'adresse web publique de profil). */
+  const shareProfile = async () => {
+    if (!profile) return;
+    await Clipboard.setStringAsync(userDeepLink(profile.id)).catch(() => undefined);
+    setNotice(fr.profile.shareProfileCopied);
+  };
+
+  /** Signalement du compte : le motif d'abord, l'envoi ensuite. */
+  const reportProfile = async (reason: (typeof REPORT_REASONS)[number]['reason']) => {
+    if (!token || !profile) return;
+    setReportOpen(false);
+    try {
+      await api.report(token, 'user', profile.id, reason);
+      setError(null);
+      setNotice(fr.social.reportSent);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : fr.social.reportError);
+    }
+  };
+
+  /** Monte le menu sous le bouton « ⋯ », à sa position réelle à l'écran. */
+  const openMenu = () => {
+    const node = menuButtonRef.current;
+    if (!node) return;
+    node.measureInWindow((x, y, width, height) =>
+      setMenuAnchor({ x, y, width, height }),
+    );
+  };
+
   const social = profile?.social;
   const followStatus = social?.followStatus ?? 'none';
   // « Suivre en retour » quand c'est ce compte qui suit le visiteur.
@@ -240,11 +289,27 @@ export default function UserProfileScreen() {
     <ThemedView style={styles.container}>
       <Stack.Screen
         options={{
+          // Le nom d'usage vit dans la barre de navigation, à côté du retour :
+          // il n'est donc plus répété dans le corps du profil.
           title: profile?.username
             ? `@${profile.username}`
             : username
               ? `@${username}`
               : fr.tabs.profile,
+          // Centré, comme le titre de toutes les barres de l'app.
+          headerTitleAlign: 'center',
+          headerRight: () =>
+            profile && !profile.isMe ? (
+              <Pressable
+                ref={menuButtonRef}
+                onPress={openMenu}
+                hitSlop={Spacing.three}
+                accessibilityRole="button"
+                accessibilityLabel={fr.profile.menu}
+                style={({ pressed }) => pressed && { opacity: 0.6 }}>
+                <Icon icon={MoreHorizontal} size={22} color={theme.text} />
+              </Pressable>
+            ) : null,
         }}
       />
       <ScrollView
@@ -254,14 +319,16 @@ export default function UserProfileScreen() {
         {profile ? (
           <ProfileHeader
             profile={profile}
+            showUsername={false}
             onPressEdit={profile.isMe ? () => router.push('/profile/edit') : undefined}
             onPressFollowers={() => openConnections('followers')}
             onPressFollowing={() => openConnections('following')}
           />
         ) : null}
 
-        {/* Actions sous les compteurs, comme Instagram : Suivre, Message,
-            Appeler, Bloquer — ou « Débloquer » si le compte est bloqué. */}
+        {/* Actions sous les compteurs, comme Instagram : Suivre, Écrire,
+            Appeler. « Bloquer » et les autres options d'un compte vivent dans
+            le menu « ⋯ » de la barre du haut. */}
         {profile && !profile.isMe ? (
           <ProfileActionsRow>
             {blocked ? (
@@ -291,11 +358,6 @@ export default function UserProfileScreen() {
                   onPress={() => void callUser()}
                   loading={calling}
                 />
-                <ProfileAction
-                  label={fr.profile.block}
-                  onPress={() => void toggleBlock()}
-                  danger
-                />
               </>
             )}
           </ProfileActionsRow>
@@ -316,6 +378,13 @@ export default function UserProfileScreen() {
         {error ? (
           <ThemedText type="small" themeColor="danger">
             {error}
+          </ThemedText>
+        ) : null}
+
+        {/* Confirmation éphémère (lien copié, signalement envoyé). */}
+        {notice ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {notice}
           </ThemedText>
         ) : null}
 
@@ -359,6 +428,45 @@ export default function UserProfileScreen() {
           onClose={() => setConnections(null)}
         />
       ) : null}
+
+      {/* Menu « ⋯ » ancré sous le bouton : trois options — partager,
+          signaler, bloquer. Le motif de signalement vient ensuite dans une
+          feuille du bas, pour qu'un tap mal placé n'envoie pas un signalement
+          définitif. */}
+      <PopoverMenu
+        anchor={menuAnchor}
+        onClose={() => setMenuAnchor(null)}
+        items={[
+          {
+            key: 'share',
+            label: fr.profile.shareProfile,
+            icon: Share2,
+            onPress: () => void shareProfile(),
+          },
+          {
+            key: 'report',
+            label: fr.profile.reportProfile,
+            icon: Flag,
+            onPress: () => setReportOpen(true),
+          },
+          {
+            key: 'block',
+            label: blocked ? fr.profile.unblock : fr.profile.block,
+            destructive: !blocked,
+            onPress: () => void toggleBlock(),
+          },
+        ]}
+      />
+      <ActionSheet
+        visible={reportOpen}
+        title={fr.profile.reportProfile}
+        onClose={() => setReportOpen(false)}
+        actions={REPORT_REASONS.map((entry) => ({
+          key: entry.reason,
+          label: entry.label,
+          onPress: () => void reportProfile(entry.reason),
+        }))}
+      />
     </ThemedView>
   );
 }

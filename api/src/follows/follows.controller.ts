@@ -3,6 +3,7 @@ import {
   DefaultValuePipe,
   Delete,
   Get,
+  Header,
   Param,
   ParseIntPipe,
   Post,
@@ -34,7 +35,14 @@ export class FollowsController {
     return this.followsService.unfollow(current.sub, id);
   }
 
+  /**
+   * Jamais de cache HTTP sur ces listes : elles portent l'état du visiteur
+   * (`viewerState=1`) et changent dès qu'on suit ou bloque quelqu'un. Servies
+   * en 304 depuis le cache d'OkHttp, elles affichaient un « Suivre » alors que
+   * l'abonnement existait déjà.
+   */
   @Get(':id/followers')
+  @Header('Cache-Control', 'private, no-store')
   async followers(
     @CurrentUser() current: JwtPayload,
     @Param('id') id: string,
@@ -51,7 +59,9 @@ export class FollowsController {
     );
   }
 
+  /** Même raison que `/followers` : état du visiteur, jamais mis en cache. */
   @Get(':id/following')
+  @Header('Cache-Control', 'private, no-store')
   async following(
     @CurrentUser() current: JwtPayload,
     @Param('id') id: string,

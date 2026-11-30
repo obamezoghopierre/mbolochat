@@ -536,6 +536,7 @@ export function ProfileAction({
         <ActivityIndicator size="small" color={primary ? theme.onAccent : theme.text} />
       ) : (
         <ThemedText
+          numberOfLines={1}
           style={[
             styles.actionLabel,
             { color: primary ? theme.onAccent : danger ? theme.danger : theme.text },
@@ -643,17 +644,21 @@ const styles = StyleSheet.create({
   bio: { marginTop: Spacing.one },
   actions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    // Pas de retour à la ligne : « Se désabonner », « Écrire » et « Appeler »
+    // partagent une seule rangée et se répartissent la largeur à parts égales.
+    // Avec `wrap`, un libellé long poussait le troisième bouton à la ligne.
+    flexWrap: 'nowrap',
     gap: Spacing.two,
   },
   action: {
+    flex: 1,
     height: CompactButton.height,
     paddingHorizontal: CompactButton.paddingHorizontal,
     borderRadius: CompactButton.radius,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionLabel: { ...Type.caption, fontWeight: '600' },
+  actionLabel: { ...Type.caption, fontWeight: '600', textAlign: 'center' },
   avatarOverlay: {
     position: 'absolute',
     top: 0,

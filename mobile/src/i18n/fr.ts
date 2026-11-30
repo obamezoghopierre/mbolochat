@@ -657,6 +657,10 @@ export const fr = {
     /** Menu « ⋯ » d'un profil. */
     menu: 'Options du profil',
     aboutAccount: 'À propos de ce compte',
+    shareProfile: 'Partager le profil',
+    reportProfile: 'Signaler ce compte',
+    /** Pas encore d'adresse web publique de profil : on copie le lien. */
+    shareProfileCopied: 'Lien du profil copié.',
     block: 'Bloquer',
     unblock: 'Débloquer',
     blockTitle: (name: string) => `Bloquer ${name} ?`,
@@ -889,6 +893,10 @@ export const fr = {
     photosTitle: 'Photos',
     likedTitle: 'Aimés',
     gridEmpty: 'Aucun contenu pour le moment.',
+    /** Compteurs lus par les lecteurs d'écran sur une vignette de grille. */
+    gridLikes: (count: number) => `${count} j’aime`,
+    gridComments: (count: number) => `${count} commentaire${count > 1 ? 's' : ''}`,
+    gridViews: (count: number) => `${count} vue${count > 1 ? 's' : ''}`,
     unpinFromProfile: 'Retirer de l’épinglage',
     pinnedToast: 'Épinglée sur ton profil',
     unpinnedToast: 'Retirée de l’épinglage',

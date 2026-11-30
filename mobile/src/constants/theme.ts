@@ -547,6 +547,23 @@ export const CompactButton = {
   filterWidth: 160,
 } as const;
 
+/**
+ * Menu contextuel ancré à un bouton (les « ⋯ » d'un profil, par exemple).
+ * Il s'ouvre à côté du bouton qui le déclenche, pas depuis le bas de l'écran :
+ * le lien entre le bouton et ses options reste visible.
+ */
+export const PopoverMetrics = {
+  /** Largeur minimale du menu : assez pour un libellé long, une seule ligne. */
+  minWidth: 208,
+  /** Hauteur d'une ligne, donc cible tactile suffisante sans `hitSlop`. */
+  itemHeight: 44,
+  iconSize: 18,
+  /** Espace entre le bouton et le menu. */
+  offset: Spacing.one,
+  /** Marge minimale avec les bords de l'écran. */
+  screenInset: Spacing.two,
+} as const;
+
 /** Mesures de l'en-tête de profil : couverture façon Facebook, avatar qui la chevauche. */
 export const ProfileMetrics = {
   /**
@@ -567,6 +584,12 @@ export const ProfileMetrics = {
    * portrait, le format qu'Instagram applique depuis janvier 2025.
    */
   gridCellAspectRatio: 0.75,
+  /**
+   * Hauteur de la bande de compteurs au bas d'une vignette (j'aime,
+   * commentaires, vues) : assez pour des chiffres lisibles, pas assez pour
+   * manger la photo.
+   */
+  gridStatHeight: 20,
   /** Côté de l'avatar de l'en-tête de profil. */
   avatarSize: 86,
   /**
