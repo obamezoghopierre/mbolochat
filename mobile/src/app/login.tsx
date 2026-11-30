@@ -39,9 +39,10 @@ export default function LoginScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   // Reprise après connexion (ex. invitation ouverte depuis un lien partagé).
+  // Sans cible explicite : l'accueil, c'est-à-dire le fil — pas les messages.
   const destination = (next && next.startsWith('/') && !next.startsWith('//')
     ? next
-    : '/chats') as Href;
+    : '/(tabs)') as Href;
 
   if (token) {
     return <Redirect href={destination} />;
