@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SetStateAction } from "react";
 
 import { api } from "@/lib/api";
+import { connectSocket } from "@/lib/socket";
 import type { FeedPost } from "@/lib/types";
 
 /** Onglets de la grille de profil. */
@@ -110,6 +111,54 @@ export function useProfileGridPages({
     [pages],
   );
 
+  /**
+   * Compteurs en direct sur les vignettes.
+   *
+   * Le serveur pousse `publication:stats` à l'auteur (valeurs brutes) et aux
+   * lecteurs autorisés. La grille n'écoutait rien : une j'aime ou un
+   * commentaire reçu depuis un autre appareil ne bougeait qu'après un
+   * rechargement.
+   */
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+    const socket = connectSocket(token);
+    const handleStats = (payload: {
+      publicationId?: string;
+      counters?: FeedPost["counters"];
+    }) => {
+      const publicationId = payload?.publicationId;
+      const counters = payload?.counters;
+      if (!publicationId || !counters) {
+        return;
+      }
+      updatePages(scope, (state) => {
+        let changed = false;
+        const next: GridPages = { ...state };
+        for (const kind of Object.keys(state) as GridTabKey[]) {
+          const items = state[kind]?.items;
+          if (!items?.some((item) => item.id === publicationId)) {
+            continue;
+          }
+          changed = true;
+          next[kind] = {
+            ...(state[kind] ?? EMPTY_PAGE),
+            items: items.map((item) =>
+              item.id === publicationId
+                ? { ...item, counters: { ...item.counters, ...counters } }
+                : item,
+            ),
+          };
+        }
+        return changed ? next : state;
+      });
+    };
+    socket.on("publication:stats", handleStats);
+    return () => {
+      socket.off("publication:stats", handleStats);
+    };
+  }, [scope, token, updatePages]);
   const patchPage = useCallback(
     (kind: GridTabKey, patch: Partial<TabPageState>, requestScope = scope) => {
       updatePages(requestScope, (current) => ({
