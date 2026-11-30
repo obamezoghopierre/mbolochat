@@ -662,6 +662,7 @@ export class PublicationsService {
       for (const notification of mentionNotifications) {
         await this.notifications.deliver(notification);
       }
+      this.events.emitAuthorLibraryChanged(authorId, 'created');
       return this.view(inserted, authorId);
     }
     // Rejeu : on rend la publication déjà enregistrée pour ce `clientId`.
@@ -1331,6 +1332,7 @@ export class PublicationsService {
         await this.refreshHotScore(tx, row.quotedPublicationId);
       }
     });
+    this.events.emitAuthorLibraryChanged(viewerId, 'deleted');
     return { deleted: true };
   }
 

@@ -4,6 +4,7 @@ import { refreshAccessToken } from './api';
 import { API_URL } from './config';
 import { REACTION_REFS } from '@/features/stickers/reactionRules';
 import { getCachedAccessToken } from './token-storage';
+import { markSocialChanged } from './social-refresh';
 import type { ReactionSummary } from './types';
 
 /** Réactions proposées : stickers de la panthère Mbolo (liste fermée côté serveur). */
@@ -64,6 +65,12 @@ function createSocket(token: string): Socket {
   created.on('connect_error', () => {
     notifyConnection(false);
     void reconnectWithFreshToken(created);
+  });
+  // Le compte a publié ou supprimé depuis un autre appareil : le profil, les
+  // compteurs et la grille encore montés se relisent. Un seul point d'écoute,
+  // ici — c'est le serveur qui décide qui reçoit l'événement (salon du compte).
+  created.on('publication:library', () => {
+    markSocialChanged();
   });
   return created;
 }

@@ -95,6 +95,18 @@ export class PublicationEvents {
       .catch(() => undefined);
   }
 
+  /**
+   * Le compte a publié ou supprimé une publication : ses autres appareils
+   * relisent leur profil et leurs compteurs. Émis dans le salon personnel de
+   * l'auteur uniquement — les abonnés d'un compte ne reçoivent pas les
+   * publications en direct, ils les découvrent dans le fil.
+   */
+  emitAuthorLibraryChanged(authorId: string, change: 'created' | 'deleted'): void {
+    this.server
+      ?.to(userRoomOf(authorId))
+      .emit('publication:library', { authorId, change });
+  }
+
   /** Commentaire supprimé : les clients retirent aussi ses réponses directes. */
   emitCommentDeleted(publicationId: string, commentId: string): void {
     void this.emitToAuthorizedViewers(
