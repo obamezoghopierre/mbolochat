@@ -651,16 +651,9 @@ export const fr = {
     saveError: 'Enregistrement impossible.',
     nameRequired: 'Le nom ne peut pas être vide.',
     birthdateNotice: 'Renseigne ta date de naissance pour afficher ton âge sur ton profil.',
-    /** Onglets de la grille du profil. */
+    /** Onglets de la grille du profil (variante en texte). */
     tabPublications: 'Publications',
     tabReposts: 'Republications',
-    emptyPublicationsTitle: 'Aucune publication',
-    emptyPublicationsBody: 'Tes photos, vidéos et textes apparaîtront ici.',
-    emptyRepostsTitle: 'Aucune republication',
-    emptyRepostsBody: 'Les publications que tu republies apparaîtront ici.',
-    emptyPublicationsOther: 'Aucune publication pour le moment.',
-    emptyRepostsOther: 'Aucune republication pour le moment.',
-    createPublication: 'Créer une publication',
     /** Menu « ⋯ » d'un profil. */
     menu: 'Options du profil',
     aboutAccount: 'À propos de ce compte',
@@ -681,7 +674,6 @@ export const fr = {
     coverLabel: 'Photo de couverture',
     coverAdd: 'Ajouter une couverture',
     coverChange: 'Changer la couverture',
-    coverEmpty: 'Aucune couverture pour le moment.',
     coverRemove: 'Retirer la couverture',
     coverRemoveTitle: 'Retirer la couverture ?',
     coverRemoveBody: 'Ton profil affichera un bandeau uni à la place.',
@@ -691,6 +683,35 @@ export const fr = {
     avatarLabel: 'Photo de profil',
     avatarAdd: 'Ajouter une photo de profil',
     coverRatioHint: 'Format conseillé : une image bien large (3 pour 1).',
+    coverTitle: 'Photo de couverture',
+    viewCover: 'Agrandir la photo de couverture',
+    addCover: 'Ajouter une couverture',
+    changeCover: 'Changer la couverture',
+    deleteCover: 'Supprimer la couverture',
+    coverDeleteTitle: 'Supprimer la couverture ?',
+    coverDeleteBody: 'Ton profil affichera un fond neutre à la place.',
+    coverAdjustTitle: 'Recadrer la couverture',
+    coverAdjustHint: 'Pince pour zoomer, glisse pour repositionner la photo.',
+    coverAdjustError: 'Enregistrement impossible.',
+    coverEmpty: 'Aucune photo de couverture',
+    coverEditHint:
+      'Choisis une image panoramique : elle est recadrée au format de ton profil.',
+    changeCoverShort: 'Changer',
+    addCoverShort: 'Ajouter',
+    removeCoverShort: 'Supprimer',
+    editShort: 'Modifier',
+    mutualFriends: (count: number) =>
+      count > 1 ? `${count} amis en commun` : '1 ami en commun',
+    fieldPronouns: 'Pronoms',
+    fieldPronounsPlaceholder: 'ex. elle / il',
+    fieldWork: 'Lieu de travail',
+    fieldWorkPlaceholder: 'ex. MboloChat',
+    fieldEducation: 'Études',
+    fieldEducationPlaceholder: 'ex. Université de Kinshasa',
+    fieldRelationship: 'Situation relationnelle',
+    fieldRelationshipPlaceholder: 'ex. En couple',
+    fieldWebsite: 'Site web',
+    fieldWebsitePlaceholder: 'ex. mbolochat.cd',
   },
   tabs: {
     feed: 'Accueil',
@@ -757,6 +778,8 @@ export const fr = {
     unfollow: 'Se désabonner',
     followers: 'Abonnés',
     following: 'Abonnements',
+    followersEmpty: 'Aucun abonné pour le moment.',
+    followingEmpty: 'Aucun abonnement pour le moment.',
     publications: 'Publications',
     privateTitle: 'Compte privé',
     privateBody: 'Abonne-toi pour voir ses publications.',
@@ -862,6 +885,10 @@ export const fr = {
     commentsDisabledNotice: 'Les commentaires sont désactivés.',
     pinToProfile: 'Épingler sur ton profil',
     publicationsTitle: 'Publications',
+    videosTitle: 'Vidéos',
+    photosTitle: 'Photos',
+    likedTitle: 'Aimés',
+    gridEmpty: 'Aucun contenu pour le moment.',
     unpinFromProfile: 'Retirer de l’épinglage',
     pinnedToast: 'Épinglée sur ton profil',
     unpinnedToast: 'Retirée de l’épinglage',
@@ -869,8 +896,17 @@ export const fr = {
       count > 1 ? `↑ ${count} nouvelles publications` : '↑ Nouvelle publication',
     suggestedTitle: 'Suggestions pour toi',
     suggestedDismiss: 'Ne plus suggérer',
-    suggestedMutual: (count: number) =>
-      count > 1 ? `Suivi par ${count} de tes abonnements` : 'Suivi par un de tes abonnements',
+    /** « Suivi par alice, bob +3 » — la raison affichée par Instagram. */
+    suggestedFollowedBy: (names: string[], extra: number) => {
+      const base =
+        names.length === 1
+          ? `Suivi par ${names[0]}`
+          : `Suivi par ${names.join(', ')}`;
+      return extra > 0 ? `${base} +${extra}` : base;
+    },
+    /** « 3 amis en commun » — le libellé des visages Facebook. */
+    suggestedFriends: (count: number) =>
+      count > 1 ? `${count} amis en commun` : '1 ami en commun',
     suggestedPopular: 'Populaire sur MboloChat',
     suggestedFollowing: 'Abonné',
     postOptionsTitle: (name: string) => `Publication de ${name}`,
@@ -989,7 +1025,6 @@ export const fr = {
         : 'Voir les commentaires',
     /** Accessibilité : la carte texte entière ouvre le lecteur. */
     readPublication: (name: string) => `Lire la publication de ${name}`,
-    originalSound: 'Son original',
     viewsUnit: 'vues',
     notInterested: 'Pas intéressé',
     notInterestedDone: 'Moins de contenus comme celui-ci',

@@ -171,6 +171,7 @@ export function FeedPager({
    */
   muted: mutedProp,
   onMuteChange,
+  defaultMuted = false,
   /** Index de la page visible, pour que la surcouche puisse adapter sa barre. */
   onActiveIndexChange,
 }: {
@@ -183,9 +184,10 @@ export function FeedPager({
    */
   barInset: number;
   /**
-   * Distance au bord bas où se pose la ligne de progression des vidéos : juste
-   * au-dessus de la barre d'onglets quand il y en a une, au ras de la zone
-   * système sinon. Le bloc infos et le rail s'ancrent juste au-dessus.
+   * Distance au bord bas de l'écran où se pose la ligne de progression des
+   * vidéos : `0` la colle au bord (Reels, comme Instagram), la hauteur de la
+   * barre d'onglets la loge dans sa bande vide (fil immersif). Le bloc infos
+   * et le rail s'ancrent juste au-dessus, jamais dans la zone système.
    * Par défaut, `barInset`.
    */
   progressInset?: number;
@@ -228,6 +230,12 @@ export function FeedPager({
   muted?: boolean;
   /** Appelé à chaque bascule du son. */
   onMuteChange?: (muted: boolean) => void;
+  /**
+   * Son de départ quand l'utilisateur n'a jamais touché à la préférence
+   * (`null`) : `true` pour le fil (muet, comme Instagram), `false` pour les
+   * Reels. Ignoré dès qu'un choix explicite existe.
+   */
+  defaultMuted?: boolean;
   /** Appelé quand la page visible change. */
   onActiveIndexChange?: (index: number) => void;
 }) {
@@ -253,7 +261,9 @@ export function FeedPager({
   // Découvrir) ; sans contrôle, le pager garde son état. Cet état part de la
   // préférence partagée : couper le son dans les Reels le garde coupé quand on
   // ouvre un Reel depuis une carte, et après un remontage.
-  const [internalMuted, setInternalMuted] = useState(readFeedMuted);
+  const [internalMuted, setInternalMuted] = useState(
+    () => readFeedMuted() ?? defaultMuted,
+  );
   const muted = mutedProp ?? internalMuted;
   const toggleMuted = useCallback(() => {
     const next = !muted;
@@ -752,9 +762,12 @@ export function FeedPager({
               : () => void actions.follow(item),
           };
           // Le bloc infos et le rail partagent la même ancre basse : juste
-          // au-dessus de la ligne de progression, elle-même plaquée sur la
-          // barre d'onglets. Rien ne passe donc jamais dessous la barre.
-          const paddingBottom = progressBottom + Spacing.three;
+          // au-dessus de la ligne de progression. La ligne peut être collée
+          // au bord bas (`progressInset` < inset système) : les overlays ne
+          // descendent jamais dans la zone geste, elle reste au-dessus de
+          // l'inset système quoi qu'il arrive.
+          const paddingBottom =
+            Math.max(progressBottom, insets.bottom) + Spacing.three;
 
           return (
             <>

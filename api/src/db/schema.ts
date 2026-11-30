@@ -78,16 +78,18 @@ export const users = pgTable(
       .default(true),
     passwordHash: text('password_hash').notNull(),
     avatarUrl: text('avatar_url'),
-    /**
-     * Photo de couverture : bandeau large en haut du profil. Stockée comme
-     * l'avatar (disque, URL signée) mais dans un fichier distinct, avec sa
-     * propre résolution.
-     */
+    /** Photo de couverture du profil (style Facebook), même stockage que l'avatar. */
     coverUrl: text('cover_url'),
     birthday: date('birthday'),
     gender: text('gender'),
     /** Libellé libre saisi quand le genre choisi est « Personnalisé ». */
     genderCustom: text('gender_custom'),
+    /** Fiche « À propos » du profil : pronom(s), travail, études, relation, site. */
+    pronouns: text('pronouns'),
+    work: text('work'),
+    education: text('education'),
+    relationship: text('relationship'),
+    website: text('website'),
     /** Dernier passage en ligne → hors ligne, en UTC. */
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     lastSeenVisibility: lastSeenVisibilityEnum('last_seen_visibility')
@@ -1069,6 +1071,28 @@ export const follows = pgTable(
     primaryKey({ columns: [table.followerId, table.followingId] }),
     index('follows_following_status_idx').on(table.followingId, table.status),
     index('follows_follower_status_idx').on(table.followerId, table.status),
+  ],
+);
+
+/**
+ * Comptes écartés via « Ne plus suggérer » dans « Suggestions pour toi ».
+ * Persisté côté serveur : le ✕ ne doit pas réapparaître au prochain chargement.
+ */
+export const suggestionDismissals = pgTable(
+  'suggestion_dismissals',
+  {
+    viewerId: text('viewer_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    targetId: text('target_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.viewerId, table.targetId] }),
   ],
 );
 

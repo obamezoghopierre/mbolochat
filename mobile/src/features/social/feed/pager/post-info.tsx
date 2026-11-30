@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { BadgeCheck, Music2 } from 'lucide-react-native';
+import { BadgeCheck } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
@@ -13,18 +13,15 @@ import { OnMediaShadow, feedText } from './feed-tokens';
 import { renderTokens } from './rich-text';
 import type { FeedPost } from '@/lib/types';
 
-/** Longueur de légende affichée avant « voir plus ». */
-const CAPTION_PREVIEW = 80;
+/** Longueur de légende à partir de laquelle « voir plus » est proposé. */
+const CAPTION_PREVIEW = 55;
 
 /** Avatar de l'auteur, posé sur la vidéo. */
 const AUTHOR_AVATAR = FeedMetrics.authorAvatar;
 
-/** Rotation d'un tour du disque « son original ». */
-const DISC_PERIOD_MS = 3200;
-
 /**
  * Bloc d'informations posé sur le média, à gauche : auteur, légende dépliable,
- * hashtags mis en avant et ligne « son » avec disque tournant.
+ * hashtags mis en avant et ligne « son » avec disque fixe.
  *
  * Tous les textes sont blancs avec ombre portée : la lisibilité ne dépend ni du
  * thème clair/sombre, ni de la luminosité de la photo. Aucun fond opaque qui
@@ -56,7 +53,6 @@ export const PostInfoBlock = memo(function PostInfoBlock({
 
   const caption = (post.caption ?? '').trim();
   const isLong = caption.length > CAPTION_PREVIEW;
-  const shown = expanded || !isLong ? caption : `${caption.slice(0, CAPTION_PREVIEW).trimEnd()}…`;
 
   const toggleCaption = useCallback(() => setExpanded((value) => !value), []);
 
@@ -140,59 +136,125 @@ export const PostInfoBlock = memo(function PostInfoBlock({
           onPress={toggleCaption}
           accessibilityRole="button"
           accessibilityLabel={isLong ? (expanded ? fr.social.seeLess : fr.social.seeMore) : undefined}
-          accessibilityState={{ expanded }}>
-          <ThemedText style={[feedText.caption, OnMediaShadow]}>
-            {renderTokens(shown, [feedText.caption, styles.token])}
-            {isLong ? (
+          accessibilityState={{ expanded }}
+          style={styles.captionRow}>
+          {/* Une seule ligne : le texte tronque avec « … » et « voir plus »
+              reste visible en fin de ligne (hors zone de troncature). */}
+          <ThemedText
+            numberOfLines={expanded ? undefined : 1}
+            style={[feedText.caption, OnMediaShadow, styles.captionText]}>
+            {renderTokens(caption, [feedText.caption, styles.token])}
+            {expanded && isLong ? (
               <ThemedText style={feedText.captionToggle}>
-                {expanded ? ` ${fr.social.seeLess}` : ` ${fr.social.seeMore}`}
+                {` ${fr.social.seeLess}`}
               </ThemedText>
             ) : null}
           </ThemedText>
+          {expanded || !isLong ? null : (
+            <ThemedText style={[feedText.caption, OnMediaShadow]}>{` ${fr.social.seeMore}`}</ThemedText>
+          )}
         </Pressable>
       ) : null}
 
       <View style={styles.soundRow}>
-        <SpinningDisc />
+        <SoundDisc />
         <ThemedText numberOfLines={1} style={[feedText.sound, OnMediaShadow, styles.soundText]}>
-          {fr.social.originalSound} · {post.author.displayName}
+          {post.author.displayName}
         </ThemedText>
       </View>
     </View>
   );
 });
 
-/** Petit disque qui tourne, signature visuelle de la ligne « son ». */
-function SpinningDisc() {
-  const spin = useMemo(() => new Animated.Value(0), []);
+/** Égaliseur multicolore de la ligne « son », sans cercle. */
+function SoundDisc() {
+  return <EqualizerBars />;
+}
+
+/** Hauteur min d'une barre ; le max varie par barre pour un rendu organique. */
+const EQ_MIN_HEIGHT = Spacing.one;
+/** Hauteur de la rangée : au niveau de la ligne de texte, pour un bon alignement. */
+const EQ_ROW_HEIGHT = Spacing.threeHalf;
+
+/**
+ * Barres de l'égaliseur : couleurs vert/jaune/bleu alternées, durées et
+ * hauteurs max différentes pour que les pulsations ne soient jamais synchrones.
+ */
+const EQ_BARS = [
+  { color: FeedSurface.eqGreen, duration: 640, max: Spacing.threeHalf },
+  { color: FeedSurface.like, duration: 860, max: Spacing.two },
+  { color: FeedSurface.accent, duration: 560, max: Spacing.threeHalf },
+  { color: FeedSurface.eqGreen, duration: 780, max: Spacing.two + Spacing.one },
+  { color: FeedSurface.like, duration: 700, max: Spacing.two },
+] as const;
+
+/** Barres d'égaliseur animées, comme un « audio en lecture ». */
+function EqualizerBars() {
+  return (
+    <View style={styles.eqRow}>
+      {EQ_BARS.map((bar, index) => (
+        <EqBar
+          key={index}
+          color={bar.color}
+          duration={bar.duration}
+          maxHeight={bar.max}
+        />
+      ))}
+    </View>
+  );
+}
+
+function EqBar({
+  color,
+  duration,
+  maxHeight,
+}: {
+  color: string;
+  duration: number;
+  maxHeight: number;
+}) {
+  const progress = useMemo(() => new Animated.Value(0), []);
+  const easing = useMemo(() => Easing.inOut(Easing.sin), []);
 
   useEffect(() => {
     const loop = Animated.loop(
-      Animated.timing(spin, {
-        toValue: 1,
-        duration: DISC_PERIOD_MS,
-        useNativeDriver: true,
-      }),
+      Animated.sequence([
+        Animated.timing(progress, {
+          toValue: 1,
+          duration,
+          easing,
+          useNativeDriver: false,
+        }),
+        Animated.timing(progress, {
+          toValue: 0,
+          duration: Math.round(duration * 0.65),
+          easing,
+          useNativeDriver: false,
+        }),
+      ]),
     );
     loop.start();
     return () => loop.stop();
-  }, [spin]);
+  }, [progress, duration, easing]);
 
-  const rotation = spin.interpolate({
+  const height = progress.interpolate({
     inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
+    outputRange: [EQ_MIN_HEIGHT, maxHeight],
   });
 
   return (
-    <Animated.View style={[styles.disc, { transform: [{ rotate: rotation }] }]}>
-      <Icon icon={Music2} size={11} color={FeedSurface.onMedia} />
-    </Animated.View>
+    <Animated.View
+      style={[
+        styles.eqBar,
+        { height, backgroundColor: color },
+      ]}
+    />
   );
 }
 
 const styles = StyleSheet.create({
   root: {
-    gap: Spacing.two,
+    gap: Spacing.half,
     alignItems: 'flex-start',
   },
   authorRow: {
@@ -233,21 +295,28 @@ const styles = StyleSheet.create({
     ...feedText.caption,
     fontWeight: '700',
   },
+  captionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  captionText: {
+    flexShrink: 1,
+  },
   soundRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     maxWidth: '100%',
   },
-  disc: {
-    width: FeedMetrics.soundDisc,
-    height: FeedMetrics.soundDisc,
-    borderRadius: Radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: FeedSurface.glassStrong,
-    borderWidth: 1,
-    borderColor: FeedSurface.onMediaFaint,
+  eqRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: Spacing.half,
+    height: EQ_ROW_HEIGHT,
+  },
+  eqBar: {
+    width: Spacing.half,
+    borderRadius: Spacing.half,
   },
   soundText: {
     flexShrink: 1,

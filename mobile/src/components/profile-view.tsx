@@ -1,63 +1,62 @@
 import { Image } from 'expo-image';
-import { BadgeCheck, ChevronRight, ImagePlus, type LucideIcon } from 'lucide-react-native';
-import { type ReactNode } from 'react';
+import { useNavigation } from 'expo-router';
 import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  type StyleProp,
-  View,
-  type ViewStyle,
-} from 'react-native';
+  BadgeCheck,
+  Briefcase,
+  Camera,
+  GraduationCap,
+  Globe,
+  Heart,
+  type LucideIcon,
+} from 'lucide-react-native';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import {
-  FontWeight,
   Gutter,
+  Motion,
   ProfileMetrics,
   Radii,
   Scrim,
   Spacing,
   Type,
 } from '@/constants/theme';
+import { ImageViewer } from '@/features/media/MediaViewers';
+import { parseSocialText, type RichSegment } from '@/features/social/publication/rich-text';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { resolveMediaUrl } from '@/lib/media-url';
 import type { UserProfile } from '@/lib/types';
 
-/**
- * Compteurs compacts, comme Instagram : « 1,2 k » au-delà du millier, pour que
- * trois colonnes tiennent à côté de la photo sans jamais tronquer un chiffre.
- */
-function compactCount(value: number): string {
-  if (value < 1000) {
-    return String(value);
-  }
-  const thousands = value / 1000;
-  const rounded = thousands >= 10 ? Math.round(thousands) : Math.round(thousands * 10) / 10;
-  return `${String(rounded).replace('.', ',')} k`;
-}
+/** Bio repliée : nombre de lignes visibles avant « voir plus ». */
+const BIO_COLLAPSED_LINES = 3;
+/** Seuil de longueur au-delà duquel la bio est repliée d'office. */
+const BIO_LONG_CHARS = 140;
 
 interface ProfileHeaderProps {
   profile: UserProfile;
-  /** Statistiques posées à droite de la photo, comme sur un profil Instagram. */
-  stats?: ReactNode;
-  /** Boutons d'action (modifier, suivre, écrire…), sous l'identité. */
-  actions?: ReactNode;
-  /** @pseudo sous le nom ; masqué pour un compte sans pseudo public. */
+  /** Crayon à côté du nom : accès à l'édition du profil (propre profil). */
+  onPressEdit?: () => void;
+  /** Masqué sur son propre profil : le @pseudo se règle dans les paramètres. */
   showUsername?: boolean;
   onPressAvatar?: () => void;
   /** Ouvre l'écran qui gère les deux photos ; absent sur le profil d'autrui. */
   onPressCover?: () => void;
   /** Affiche un voile pendant un changement de photo. */
   avatarBusy?: boolean;
+  /** Compteurs à droite de la photo : ouvrent les listes abonnés/abonnements. */
+  onPressFollowers?: () => void;
+  onPressFollowing?: () => void;
 }
 
 /**
- * En-tête partagé des profils : couverture plein bord, puis photo et
- * statistiques sur une ligne, identité en pleine largeur, puis les actions.
+ * En-tête de profil façon Facebook : photo de couverture pleine largeur,
+ * avatar qui chevauche son bord bas, compteurs à droite de la photo, puis nom +
+ * badge vérifié + @pseudo + ville·âge, fiche « À propos » et bio.
  *
  * La couverture est la différence assumée avec Instagram — qui n'en a pas :
  * Mbolo donne à chaque compte un bandeau large, et la photo vient s'y poser à
@@ -65,15 +64,18 @@ interface ProfileHeaderProps {
  */
 export function ProfileHeader({
   profile,
-  stats,
-  actions,
+  onPressEdit,
   showUsername = true,
   onPressAvatar,
   onPressCover,
   avatarBusy = false,
+  onPressFollowers,
+  onPressFollowing,
 }: ProfileHeaderProps) {
   const theme = useTheme();
-  const cover = resolveMediaUrl(profile.coverUrl);
+  const navigation = useNavigation();
+  const coverUri = resolveMediaUrl(profile.coverUrl);
+  const avatarUri = resolveMediaUrl(profile.avatarUrl);
   const meta =
     profile.city && profile.age !== null
       ? fr.profile.cityAge(profile.city, profile.age)
@@ -82,59 +84,138 @@ export function ProfileHeader({
         : profile.age !== null
           ? fr.profile.ageOnly(profile.age)
           : null;
+  const mutuals = profile.social?.mutuals ?? [];
+  const mutualCount = profile.social?.mutualCount ?? 0;
+
+  // Visionneuse plein écran : un appui sur la couverture ou la photo agrandit
+  // l'image ; la pastille caméra reste le seul accès à l'édition.
+  const [viewerUrls, setViewerUrls] = useState<string[] | null>(null);
+  const [bioExpanded, setBioExpanded] = useState(false);
+
+  // La barre du bas se retire tant que la visionneuse est ouverte, comme pour
+  // les feuilles du fil.
+  useEffect(() => {
+    if (viewerUrls === null) {
+      return;
+    }
+    navigation.setOptions({
+      tabBarHidden: true,
+      tabBarStyle: { display: 'none', height: 0 },
+    } as never);
+    return () => {
+      navigation.setOptions({ tabBarHidden: false, tabBarStyle: undefined } as never);
+    };
+  }, [navigation, viewerUrls]);
+
+  // Fiche « À propos » : relation et site web, affichés seulement si remplis.
+  const aboutRows: { key: string; icon: LucideIcon; text: string; url?: string }[] = [];
+  if (profile.relationship) {
+    aboutRows.push({ key: 'relationship', icon: Heart, text: profile.relationship });
+  }
+  if (profile.website) {
+    const hasScheme = /^https?:\/\//i.test(profile.website);
+    aboutRows.push({
+      key: 'website',
+      icon: Globe,
+      text: profile.website.replace(/^https?:\/\//i, ''),
+      url: hasScheme ? profile.website : `https://${profile.website}`,
+    });
+  }
+
+  // Bio : liens, mentions et hashtags stylés ; au-delà de quelques lignes,
+  // « voir plus / voir moins » la replie.
+  const bio = profile.bio ?? '';
+  const bioLong =
+    bio.length > BIO_LONG_CHARS || bio.split('\n').length > BIO_COLLAPSED_LINES;
+  const bioSegments = bio ? parseSocialText(bio) : [];
+  const renderBioSegments = () =>
+    bioSegments.map((segment: RichSegment, index: number) => {
+      if (segment.kind === 'link') {
+        return (
+          <ThemedText
+            key={index}
+            type="small"
+            themeColor="text"
+            onPress={() => void Linking.openURL(segment.url).catch(() => undefined)}
+            style={{ color: theme.accent, textDecorationLine: 'underline' }}>
+            {segment.value}
+          </ThemedText>
+        );
+      }
+      if (segment.kind === 'mention' || segment.kind === 'hashtag') {
+        return (
+          <ThemedText
+            key={index}
+            type="small"
+            themeColor="text"
+            style={{ color: theme.accent, fontWeight: '600' }}>
+            {segment.value}
+          </ThemedText>
+        );
+      }
+      return (
+        <ThemedText key={index} type="small" themeColor="text">
+          {segment.value}
+        </ThemedText>
+      );
+    });
 
   return (
-    <View style={styles.header}>
-      {/* Le bandeau sort de la marge latérale que l'écran applique au contenu :
-          une couverture qui ne toucherait pas les bords ne serait pas une
-          couverture. */}
+    <View style={styles.headerBlock}>
+      {/* Couverture : marges négatives pour revenir au bord de l'écran alors
+          que le contenu du ScrollView porte `Gutter` de marge latérale. */}
       <Pressable
-        onPress={onPressCover}
-        disabled={!onPressCover}
-        accessibilityRole={onPressCover ? 'button' : 'image'}
-        accessibilityLabel={
-          onPressCover ? fr.profile.coverChange : `Couverture de ${profile.displayName}`
-        }
-        style={({ pressed }) => [
+        onPress={() => (coverUri ? setViewerUrls([coverUri]) : undefined)}
+        disabled={!coverUri}
+        accessibilityRole={coverUri ? 'imagebutton' : 'image'}
+        accessibilityLabel={fr.profile.viewCover}
+        style={[
           styles.cover,
-          { backgroundColor: theme.backgroundSelected },
-          pressed && onPressCover ? styles.pressed : null,
+          { height: ProfileMetrics.coverHeight, marginHorizontal: -Gutter },
         ]}>
-        {cover ? (
+        {coverUri ? (
           <Image
-            source={{ uri: cover }}
+            source={{ uri: coverUri }}
             style={StyleSheet.absoluteFill}
             contentFit="cover"
-            transition={140}
-            recyclingKey={cover}
-            accessibilityLabel={`Photo de couverture de ${profile.displayName}`}
+            cachePolicy="disk"
+            recyclingKey={coverUri}
+            transition={Motion.fast}
           />
-        ) : null}
+        ) : (
+          <View
+            style={[StyleSheet.absoluteFill, { backgroundColor: theme.backgroundElement }]}
+          />
+        )}
+        <CoverEdgeFades color={theme.background} />
         {onPressCover ? (
-          <View style={[styles.coverBadge, { backgroundColor: theme.backgroundElement }]}>
-            <Icon icon={ImagePlus} size={16} color={theme.text} />
-          </View>
+          <Pressable
+            onPress={onPressCover}
+            style={styles.coverBadge}
+            hitSlop={Spacing.one}
+            accessibilityRole="button"
+            accessibilityLabel={coverUri ? fr.profile.changeCover : fr.profile.addCover}>
+            <Icon icon={Camera} size={18} color={theme.text} />
+          </Pressable>
         ) : null}
       </Pressable>
 
       <View style={styles.topRow}>
-        <View style={[styles.avatarFrame, { backgroundColor: theme.background }]}>
+        <View style={styles.avatarLift}>
           <Pressable
-            onPress={onPressAvatar}
-            disabled={!onPressAvatar}
+            onPress={avatarUri ? () => setViewerUrls([avatarUri]) : onPressAvatar}
+            disabled={!avatarUri && !onPressAvatar}
             accessibilityRole="imagebutton"
-            accessibilityLabel={
-              onPressAvatar ? fr.profile.changePhoto : `Photo de profil de ${profile.displayName}`
-            }>
+            accessibilityLabel={fr.profile.changePhoto}>
             <View>
               <Avatar
                 name={profile.displayName}
                 uri={profile.avatarUrl}
-                size={ProfileMetrics.avatar}
+                size={ProfileMetrics.avatarSize}
                 gender={profile.gender}
               />
               {avatarBusy ? (
-                <View style={[styles.avatarOverlay, { borderRadius: Radii.full }]}>
+                <View style={[styles.avatarOverlay, { borderRadius: Radii.md }]}>
                   <ActivityIndicator color={theme.onAccent} />
                 </View>
               ) : null}
@@ -142,43 +223,222 @@ export function ProfileHeader({
           </Pressable>
         </View>
 
-        {stats ? <View style={styles.statsSlot}>{stats}</View> : null}
+        {profile.social ? (
+          <View style={[styles.avatarBand, styles.statsBand]}>
+            <ProfileStats
+              followers={profile.social.followerCount}
+              following={profile.social.followingCount}
+              publications={profile.social.publicationCount}
+              onPressFollowers={onPressFollowers}
+              onPressFollowing={onPressFollowing}
+            />
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.identity}>
-        <View style={styles.nameRow}>
+        <View style={styles.nameRow} accessibilityLabel={profile.displayName}>
           <ThemedText style={styles.name} numberOfLines={1}>
             {profile.displayName}
           </ThemedText>
           {profile.social?.verified ? (
-            <Icon
-              icon={BadgeCheck}
-              size={ProfileMetrics.verified}
-              color={theme.accent}
-              strokeWidth={2.4}
-            />
+            <Icon icon={BadgeCheck} size={Spacing.threeHalf} color={theme.accent} />
           ) : null}
         </View>
+
+        {/* Pronom(s) + « ville · âge » + « Modifier » sur la même ligne. */}
+        {profile.pronouns || meta || onPressEdit ? (
+          <View style={styles.nameLine}>
+            {profile.pronouns ? (
+              <ThemedText type="small" numberOfLines={1} style={styles.pronounsInline}>
+                {profile.pronouns}
+              </ThemedText>
+            ) : null}
+            {meta ? (
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                style={styles.metaInline}>
+                {meta}
+              </ThemedText>
+            ) : null}
+            {onPressEdit ? (
+              <Pressable
+                onPress={onPressEdit}
+                hitSlop={Spacing.one}
+                accessibilityRole="button"
+                accessibilityLabel={fr.profile.edit}
+                style={styles.editInline}>
+                <ThemedText
+                  type="small"
+                  style={[styles.editButtonText, { color: theme.accent }]}>
+                  {fr.profile.editShort}
+                </ThemedText>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
         {showUsername ? (
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             @{profile.username}
           </ThemedText>
         ) : null}
-        {meta ? (
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            {meta}
-          </ThemedText>
+
+        {mutualCount > 0 ? (
+          <View style={styles.mutualRow}>
+            {mutuals.slice(0, 3).map((mutual, index) => (
+              <View
+                key={`${mutual.name}-${index}`}
+                style={[
+                  styles.mutualFace,
+                  { borderColor: theme.background },
+                  index > 0 && styles.mutualFaceOverlap,
+                ]}>
+                <Avatar
+                  name={mutual.name}
+                  uri={resolveMediaUrl(mutual.avatarUrl)}
+                  size={ProfileMetrics.mutualAvatar}
+                  shape="rounded"
+                />
+              </View>
+            ))}
+            <ThemedText
+              type="small"
+              themeColor="textSecondary"
+              numberOfLines={1}
+              style={styles.mutualLabel}>
+              {fr.profile.mutualFriends(mutualCount)}
+            </ThemedText>
+          </View>
         ) : null}
-        {profile.bio ? (
-          <ThemedText themeColor="textSecondary" style={styles.bio}>
-            {profile.bio}
-          </ThemedText>
+
+        {/* Travail et études sur une même ligne : [💼 emploi] · [🎓 école]. */}
+        {profile.work || profile.education ? (
+          <View style={styles.aboutRow}>
+            {profile.work ? (
+              <View style={styles.aboutGroup}>
+                <Icon icon={Briefcase} size={14} color={theme.textSecondary} />
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  numberOfLines={1}
+                  style={styles.aboutText}>
+                  {profile.work}
+                </ThemedText>
+              </View>
+            ) : null}
+            {profile.work && profile.education ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                ·
+              </ThemedText>
+            ) : null}
+            {profile.education ? (
+              <View style={styles.aboutGroup}>
+                <Icon icon={GraduationCap} size={14} color={theme.textSecondary} />
+                <ThemedText
+                  type="small"
+                  themeColor="textSecondary"
+                  numberOfLines={1}
+                  style={styles.aboutText}>
+                  {profile.education}
+                </ThemedText>
+              </View>
+            ) : null}
+          </View>
         ) : null}
+
+        {aboutRows.map((row) => {
+          const url = row.url;
+          return (
+            <Pressable
+              key={row.key}
+              onPress={url ? () => void Linking.openURL(url) : undefined}
+              disabled={!url}
+              accessibilityRole={url ? 'link' : undefined}
+              style={styles.aboutRow}>
+              <Icon icon={row.icon} size={14} color={theme.textSecondary} />
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                style={styles.aboutText}>
+                {row.text}
+              </ThemedText>
+            </Pressable>
+          );
+        })}
       </View>
 
-      {actions ? <View style={styles.actions}>{actions}</View> : null}
+      {/* Bio pleine largeur sous l'identité : texte enrichi, repliable. */}
+      {bio ? (
+        <View>
+          <ThemedText
+            type="small"
+            themeColor="text"
+            style={styles.bio}
+            numberOfLines={bioLong && !bioExpanded ? BIO_COLLAPSED_LINES : undefined}>
+            {renderBioSegments()}
+          </ThemedText>
+          {bioLong ? (
+            <Pressable
+              onPress={() => setBioExpanded((current) => !current)}
+              hitSlop={6}
+              accessibilityRole="button">
+              <ThemedText type="micro" themeColor="textSecondary">
+                {bioExpanded ? fr.social.seeLess : fr.social.seeMore}
+              </ThemedText>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {viewerUrls ? (
+        <ImageViewer
+          urls={viewerUrls}
+          initialIndex={0}
+          onClose={() => setViewerUrls(null)}
+        />
+      ) : null}
     </View>
   );
+}
+
+/**
+ * Fondu d'assombrissement en haut et en bas de la couverture : l'image se
+ * dissout dans le fond de l'écran, comme si elle s'effaçait aux bords
+ * (dégradé SVG — `expo-linear-gradient` n'est pas embarqué dans le build).
+ * À poser en dernier dans le conteneur de la couverture.
+ */
+export function CoverEdgeFades({ color }: { color: string }) {
+  const base = `cover-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <Svg
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+      width="100%"
+      height="100%"
+      preserveAspectRatio="none">
+      <Defs>
+        <LinearGradient id={`${base}-top`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={color} />
+          <Stop offset="1" stopColor={color} stopOpacity={0} />
+        </LinearGradient>
+        <LinearGradient id={`${base}-bottom`} x1="0" y1="1" x2="0" y2="0">
+          <Stop offset="0" stopColor={color} />
+          <Stop offset="1" stopColor={color} stopOpacity={0} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100%" height="33%" fill={`url(#${base}-top)`} />
+      <Rect x="0" y="67%" width="100%" height="33%" fill={`url(#${base}-bottom)`} />
+    </Svg>
+  );
+}
+
+/** Rangée de boutons d'action sous les compteurs (suivre, message, appeler…). */
+export function ProfileActionsRow({ children }: { children: ReactNode }) {
+  return <View style={styles.actions}>{children}</View>;
 }
 
 export function ProfileStats({
@@ -196,19 +456,26 @@ export function ProfileStats({
 }) {
   return (
     <View style={styles.stats} accessibilityRole="summary">
-      <Stat label={fr.social.publications} value={publications} />
       <Stat label={fr.social.followers} value={followers} onPress={onPressFollowers} />
       <Stat label={fr.social.following} value={following} onPress={onPressFollowing} />
+      <Stat label={fr.social.publications} value={publications} />
     </View>
   );
 }
 
-function Stat({ label, value, onPress }: { label: string; value: number; onPress?: () => void }) {
-  const theme = useTheme();
+function Stat({
+  label,
+  value,
+  onPress,
+}: {
+  label: string;
+  value: number;
+  onPress?: () => void;
+}) {
   const content = (
     <>
-      <ThemedText style={styles.statValue}>{compactCount(value)}</ThemedText>
-      <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
+      <ThemedText style={styles.statValue}>{value}</ThemedText>
+      <ThemedText type="micro" themeColor="textSecondary" numberOfLines={1}>
         {label}
       </ThemedText>
     </>
@@ -236,10 +503,6 @@ interface ProfileActionProps {
   /** Style « destructif » (bloquer un compte). */
   danger?: boolean;
   loading?: boolean;
-  icon?: LucideIcon;
-  /** Remplit la largeur disponible : rangée d'actions à parts égales. */
-  grow?: boolean;
-  style?: StyleProp<ViewStyle>;
 }
 
 /** Bouton d'action compact, rayon md, hauteur tactile conservée. */
@@ -249,12 +512,8 @@ export function ProfileAction({
   primary = false,
   danger = false,
   loading = false,
-  icon,
-  grow = false,
-  style,
 }: ProfileActionProps) {
   const theme = useTheme();
-  const contentColor = primary ? theme.onAccent : danger ? theme.danger : theme.text;
   return (
     <Pressable
       onPress={onPress}
@@ -264,111 +523,120 @@ export function ProfileAction({
       accessibilityState={{ disabled: loading, busy: loading }}
       style={({ pressed }) => [
         styles.action,
-        grow && styles.actionGrow,
-        { backgroundColor: primary ? theme.accent : theme.backgroundElement },
-        (pressed || loading) && { opacity: 0.6 },
-        style,
+        {
+          backgroundColor: primary ? theme.accent : theme.backgroundElement,
+          opacity: pressed || loading ? 0.6 : 1,
+        },
       ]}>
       {loading ? (
-        <ActivityIndicator size="small" color={contentColor} />
+        <ActivityIndicator size="small" color={primary ? theme.onAccent : theme.text} />
       ) : (
-        <>
-          {icon ? <Icon icon={icon} size={ProfileMetrics.rowIcon} color={contentColor} /> : null}
-          <ThemedText style={[styles.actionLabel, { color: contentColor }]} numberOfLines={1}>
-            {label}
-          </ThemedText>
-        </>
+        <ThemedText
+          style={[
+            styles.actionLabel,
+            { color: primary ? theme.onAccent : danger ? theme.danger : theme.text },
+          ]}>
+          {label}
+        </ThemedText>
       )}
     </Pressable>
   );
 }
 
-interface ProfileNoticeProps {
-  icon: LucideIcon;
-  text: string;
-  onPress?: () => void;
-  /** Libellé lu par les lecteurs d'écran quand la ligne est actionnable. */
-  accessibilityLabel?: string;
-}
-
-/**
- * Ligne d'information du profil (date de naissance à renseigner, compte
- * bloqué…) : discrète, une seule ligne, chevron quand elle mène quelque part.
- * Elle remplace les boutons pleine largeur qui donnaient l'air d'une action
- * principale à une simple suggestion.
- */
-export function ProfileNotice({ icon, text, onPress, accessibilityLabel }: ProfileNoticeProps) {
-  const theme = useTheme();
-  const content = (
-    <>
-      <Icon icon={icon} size={ProfileMetrics.rowIcon} color={theme.textSecondary} />
-      <ThemedText type="small" themeColor="textSecondary" style={styles.noticeText}>
-        {text}
-      </ThemedText>
-      {onPress ? <Icon icon={ChevronRight} size={18} color={theme.textSecondary} /> : null}
-    </>
-  );
-
-  if (!onPress) {
-    return <View style={[styles.notice, { backgroundColor: theme.backgroundElement }]}>{content}</View>;
-  }
-
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? text}
-      style={({ pressed }) => [
-        styles.notice,
-        { backgroundColor: theme.backgroundElement },
-        pressed && { opacity: 0.7 },
-      ]}>
-      {content}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  header: { gap: Spacing.three },
+  headerBlock: { gap: Spacing.two },
   cover: {
-    height: ProfileMetrics.coverHeight,
-    // Plein bord : l'écran pose `Gutter` de marge latérale sur son contenu.
-    marginHorizontal: -Gutter,
-    marginTop: -Spacing.three,
     overflow: 'hidden',
-    justifyContent: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  // Pastille caméra sans fond, en haut à gauche de la couverture, alignée sur
+  // la gouttière du contenu — la zone est estompée par le fondu haut.
   coverBadge: {
-    alignSelf: 'flex-end',
-    margin: Spacing.three,
-    width: Spacing.four + Spacing.one,
-    height: Spacing.four + Spacing.one,
+    position: 'absolute',
+    top: 0,
+    left: Gutter,
+    width: ProfileMetrics.coverBadgeSize,
+    height: ProfileMetrics.coverBadgeSize,
     borderRadius: Radii.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
   topRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: Spacing.four,
+    alignItems: 'flex-start',
+    gap: Spacing.three,
   },
-  avatarFrame: {
-    // La photo tombe à cheval sur le bas du bandeau : son centre est posé sur
-    // le bord, l'écart de ligne (`header.gap`) est donc compensé.
-    marginTop: -ProfileMetrics.avatar / 2 - Spacing.three,
-    padding: ProfileMetrics.avatarRing,
-    borderRadius: Radii.md,
+  avatarLift: {
+    // L'avatar chevauche le bord bas de la couverture : `avatarOverlap`
+    // pixels restent sur l'image. Le `+ Spacing.two` compense le gap de
+    // `headerBlock` pour que le bord haut soit exactement à
+    // `coverBottom - avatarOverlap`.
+    marginTop: -(ProfileMetrics.avatarOverlap + Spacing.two),
   },
-  statsSlot: { flex: 1, minWidth: 0, paddingBottom: Spacing.one },
-  identity: { gap: Spacing.half },
+  // Bande de la hauteur exacte de l'avatar, remontée du même montant : son
+  // contenu est centré sur la photo de profil.
+  avatarBand: {
+    height: ProfileMetrics.avatarSize,
+    justifyContent: 'center',
+    marginTop: -(ProfileMetrics.avatarOverlap + Spacing.two),
+  },
+  statsBand: { flex: 1, minWidth: 0 },
+  editInline: {
+    marginLeft: 'auto',
+    justifyContent: 'center',
+    paddingVertical: Spacing.half,
+  },
+  editButtonText: { ...Type.caption, fontWeight: '700' },
+  identity: {
+    alignSelf: 'stretch',
+    alignItems: 'flex-start',
+    gap: Spacing.half,
+    minWidth: 0,
+  },
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.one,
-    maxWidth: '100%',
+    alignSelf: 'stretch',
+    gap: Spacing.half,
   },
-  name: { ...Type.sectionTitle, flexShrink: 1 },
-  bio: { ...Type.body, marginTop: Spacing.one },
+  name: { ...Type.screenTitle, flexShrink: 1 },
+  nameLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    gap: Spacing.two,
+  },
+  pronounsInline: { flexShrink: 1 },
+  metaInline: { flexShrink: 1 },
+  // Visages des amis en commun qui se chevauchent, cerclés du fond de page
+  // pour détacher le collage.
+  mutualRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: Spacing.half,
+  },
+  mutualFace: {
+    borderRadius: Radii.md,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  },
+  mutualFaceOverlap: { marginLeft: -Spacing.two },
+  mutualLabel: { flexShrink: 1, marginLeft: Spacing.one },
+  aboutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    alignSelf: 'stretch',
+  },
+  aboutGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  aboutText: { flexShrink: 1 },
+  bio: { marginTop: Spacing.one },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -376,15 +644,12 @@ const styles = StyleSheet.create({
   },
   action: {
     minHeight: Spacing.five + Spacing.two,
-    flexDirection: 'row',
+    paddingHorizontal: Spacing.four,
+    borderRadius: Radii.md,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Radii.button,
   },
-  actionGrow: { flex: 1 },
-  actionLabel: { ...Type.caption, fontWeight: FontWeight.semibold },
+  actionLabel: { ...Type.caption, fontWeight: '600' },
   avatarOverlay: {
     position: 'absolute',
     top: 0,
@@ -403,16 +668,5 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
     minHeight: Spacing.five,
   },
-  statValue: { ...Type.sectionTitle },
-  notice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    borderRadius: Radii.md,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.threeHalf,
-    minHeight: Spacing.five,
-  },
-  noticeText: { flex: 1 },
-  pressed: { opacity: 0.9 },
+  statValue: { ...Type.body, fontWeight: '700' },
 });

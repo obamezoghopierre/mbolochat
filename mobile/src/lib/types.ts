@@ -24,12 +24,18 @@ export interface User {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
-  /** Bandeau du profil (photo de couverture). */
+  /** Photo de couverture du profil (style Facebook). */
   coverUrl: string | null;
   /** Genre déclaré à l'inscription, pour l'avatar par défaut. */
   gender: Gender | null;
   /** Libellé libre quand le genre déclaré est « Personnalisé ». */
   genderCustom: string | null;
+  /** Fiche « À propos » : pronom(s), travail, études, relation, site. */
+  pronouns: string | null;
+  work: string | null;
+  education: string | null;
+  relationship: string | null;
+  website: string | null;
   /** Notifications dans l'application (badges de non-lus). */
   notificationsEnabled: boolean;
   /** Son des notifications poussées. */
@@ -74,6 +80,10 @@ export interface SocialProfileSummary {
   /** Le contenu social est-il visible pour le visiteur ? */
   contentVisible: boolean;
   canInteract: boolean;
+  /** Amis en commun avec le visiteur (absent des profils en cache anciens). */
+  mutualCount?: number;
+  /** Jusqu'à 3 visages d'amis en commun. */
+  mutuals?: { name: string; avatarUrl: string | null }[];
 }
 
 export interface FollowState {

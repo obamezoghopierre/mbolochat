@@ -509,22 +509,25 @@ export function VideoPage({
             </View>
           ) : null}
 
-          {/* Son : pastille toujours visible, comme sur les Reels. Un tap sur la
-              vidéo fait la même chose ; un flash confirme le changement. */}
-          <Pressable
-            onPress={onToggleSound}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityState={{ selected: muted }}
-            accessibilityLabel={muted ? fr.social.soundOn : fr.social.soundOff}
-            style={({ pressed }) => [
-              styles.roundButton,
-              styles.soundButton,
-              { top: insets.top + Spacing.six },
-              pressed && styles.pressed,
-            ]}>
-            <Icon icon={muted ? VolumeX : Volume2} size={16} color={FeedSurface.onMedia} />
-          </Pressable>
+          {/* Son : visible uniquement quand la vidéo est en pause ; en
+              lecture, un tap sur la vidéo fait la même chose, avec un flash
+              de confirmation. */}
+          {isPaused ? (
+            <Pressable
+              onPress={onToggleSound}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityState={{ selected: muted }}
+              accessibilityLabel={muted ? fr.social.soundOn : fr.social.soundOff}
+              style={({ pressed }) => [
+                styles.roundButton,
+                styles.soundButton,
+                { top: insets.top + Spacing.six },
+                pressed && styles.pressed,
+              ]}>
+              <Icon icon={muted ? VolumeX : Volume2} size={16} color={FeedSurface.onMedia} />
+            </Pressable>
+          ) : null}
           {soundFlash ? (
             <View key={soundFlash} pointerEvents="none" style={styles.centerLayer}>
               <View style={styles.playBadge}>

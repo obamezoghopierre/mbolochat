@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { ChevronLeft, Volume2, VolumeX } from 'lucide-react-native';
+import { ChevronLeft } from 'lucide-react-native';
 import { AppState, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +29,6 @@ import {
   TopScrim,
   type FeedPagerActions,
 } from '../feed/pager/feed-pager';
-import { isPlayableVideo } from '../feed/pager/feed-media';
 import { OnMediaShadow } from '../feed/pager/feed-tokens';
 import { useReportPublication } from '../feed/use-report-publication';
 import { useAuth } from '@/lib/auth-context';
@@ -79,10 +78,6 @@ export function DiscoverViewer({
   // `onLayout` en retard ne laisse jamais le pager à zéro (écran noir).
   const [measuredHeight, setMeasuredHeight] = useState(0);
   const height = measuredHeight > 0 ? measuredHeight : viewport.height;
-  // Son des reels : le pager le pilote, la barre du haut affiche l'état
-  // et permet de le basculer, comme Instagram.
-  const [muted, setMuted] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(initialIndex);
   const [commentsPost, setCommentsPost] = useState<FeedPost | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -326,9 +321,6 @@ export function DiscoverViewer({
           onLoadMore={onLoadMore}
           onRefresh={onRefresh}
           actions={pagerActions}
-          muted={muted}
-          onMuteChange={setMuted}
-          onActiveIndexChange={setActiveIndex}
         />
 
         <TopScrim inset={insets.top} />
@@ -343,11 +335,13 @@ export function DiscoverViewer({
           />
         </GestureDetector>
 
-        {/* Barre du haut : retour à gauche, comme dans le fil ; le son reste à droite. */}
+        {/* Barre du haut : retour à gauche ; le son se règle par la pastille
+            de la vidéo (visible en pause) ou d'un tap — pas de doublon ici.
+            `box-none` laisse passer les touches dans les zones vides. */}
         <View
           pointerEvents="box-none"
           style={[styles.topBar, { top: insets.top + Spacing.one }]}>
-          <View style={styles.topBarInner}>
+          <View pointerEvents="box-none" style={styles.topBarInner}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={fr.social.viewerClose}
@@ -356,22 +350,6 @@ export function DiscoverViewer({
               style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
               <Icon icon={ChevronLeft} size={Spacing.five} color={FeedSurface.onMedia} />
             </Pressable>
-            {isPlayableVideo(items[activeIndex] ?? items[0]) ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  muted ? fr.social.unmuteReel : fr.social.muteReel
-                }
-                onPress={() => setMuted((value) => !value)}
-                hitSlop={Spacing.threeHalf}
-                style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}>
-                <Icon
-                  icon={muted ? VolumeX : Volume2}
-                  size={Spacing.four}
-                  color={FeedSurface.onMedia}
-                />
-              </Pressable>
-            ) : null}
           </View>
         </View>
 

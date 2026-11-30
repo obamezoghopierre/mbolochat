@@ -1,10 +1,10 @@
-import { File } from 'expo-file-system';
-import * as Device from 'expo-device';
-import { Platform } from 'react-native';
+import { File } from "expo-file-system";
+import * as Device from "expo-device";
+import { Platform } from "react-native";
 
-import { API_URL } from './config';
-import { reportApiReachable } from './api-health';
-import { refreshAccessToken } from './token-refresh';
+import { API_URL } from "./config";
+import { reportApiReachable } from "./api-health";
+import { refreshAccessToken } from "./token-refresh";
 import type {
   AuthResult,
   CommentPage,
@@ -46,7 +46,7 @@ import type {
   User,
   UserProfile,
   UserSettings,
-} from './types';
+} from "./types";
 
 export class ApiError extends Error {
   constructor(
@@ -54,12 +54,12 @@ export class ApiError extends Error {
     message: string,
   ) {
     super(message);
-    this.name = 'ApiError';
+    this.name = "ApiError";
   }
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   token?: string;
   body?: unknown;
   headers?: Record<string, string>;
@@ -69,30 +69,37 @@ interface RequestOptions {
 /** Nom lisible de l'appareil, pour la liste des sessions. */
 function deviceHeaders(): Record<string, string> {
   return {
-    'x-device-name': (Device.modelName ?? Device.deviceName ?? 'Appareil').slice(0, 80),
-    'x-platform': Platform.OS,
+    "x-device-name": (
+      Device.modelName ??
+      Device.deviceName ??
+      "Appareil"
+    ).slice(0, 80),
+    "x-platform": Platform.OS,
   };
 }
 
 const REQUEST_TIMEOUT_MS = 15000;
 
-export { refreshAccessToken } from './token-refresh';
+export { refreshAccessToken } from "./token-refresh";
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
-      method: options.method ?? 'GET',
+      method: options.method ?? "GET",
       headers: {
-        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.body ? { "Content-Type": "application/json" } : {}),
         ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
         ...(options.headers ?? {}),
       },
       body: options.body ? JSON.stringify(options.body) : undefined,
-      credentials: 'include',
+      credentials: "include",
       signal: controller.signal,
     });
     // Toute réponse HTTP, même en erreur, prouve que l'API est joignable.
@@ -102,13 +109,19 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     reportApiReachable(false);
     throw new ApiError(
       0,
-      `Impossible de contacter le serveur (${API_URL || 'même origine'}). Vérifie ta connexion et que l'API est démarrée.`,
+      `Impossible de contacter le serveur (${API_URL || "même origine"}). Vérifie ta connexion et que l'API est démarrée.`,
     );
   } finally {
     clearTimeout(timeout);
   }
 
-  if (response.status === 401 && !options._retried && path !== '/auth/refresh' && path !== '/auth/login' && path !== '/auth/register') {
+  if (
+    response.status === 401 &&
+    !options._retried &&
+    path !== "/auth/refresh" &&
+    path !== "/auth/login" &&
+    path !== "/auth/register"
+  ) {
     try {
       const newToken = await refreshAccessToken();
       return request<T>(path, { ...options, token: newToken, _retried: true });
@@ -122,7 +135,9 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     try {
       const data = (await response.json()) as { message?: string | string[] };
       if (data.message) {
-        message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+        message = Array.isArray(data.message)
+          ? data.message.join(", ")
+          : data.message;
       }
     } catch {
       // keep default message
@@ -138,8 +153,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   try {
     return JSON.parse(text) as T;
   } catch {
-    const contentType = response.headers.get('content-type') ?? 'type inconnu';
-    const preview = text.replace(/\s+/g, ' ').trim().slice(0, 200);
+    const contentType = response.headers.get("content-type") ?? "type inconnu";
+    const preview = text.replace(/\s+/g, " ").trim().slice(0, 200);
     throw new ApiError(
       0,
       `Réponse inattendue (statut ${response.status}, ${contentType}) — début : « ${preview} »`,
@@ -148,30 +163,37 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 }
 
 /** MIME probable d'un fichier local d'après son extension. */
-function guessMime(uri: string, kind: 'image' | 'video' | 'audio'): string {
-  const ext = (uri.split('?')[0].split('.').pop() ?? '').toLowerCase();
+function guessMime(uri: string, kind: "image" | "video" | "audio"): string {
+  const ext = (uri.split("?")[0].split(".").pop() ?? "").toLowerCase();
   const table: Record<string, string> = {
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    png: 'image/png',
-    webp: 'image/webp',
-    gif: 'image/gif',
-    heic: 'image/heic',
-    heif: 'image/heif',
-    avif: 'image/avif',
-    mp4: 'video/mp4',
-    mov: 'video/quicktime',
-    m4v: 'video/x-m4v',
-    '3gp': 'video/3gpp',
-    webm: 'video/webm',
-    mkv: 'video/x-matroska',
-    m4a: 'audio/mp4',
-    mp3: 'audio/mpeg',
-    aac: 'audio/aac',
-    ogg: 'audio/ogg',
-    wav: 'audio/wav',
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+    gif: "image/gif",
+    heic: "image/heic",
+    heif: "image/heif",
+    avif: "image/avif",
+    mp4: "video/mp4",
+    mov: "video/quicktime",
+    m4v: "video/x-m4v",
+    "3gp": "video/3gpp",
+    webm: "video/webm",
+    mkv: "video/x-matroska",
+    m4a: "audio/mp4",
+    mp3: "audio/mpeg",
+    aac: "audio/aac",
+    ogg: "audio/ogg",
+    wav: "audio/wav",
   };
-  return table[ext] ?? (kind === 'image' ? 'image/jpeg' : kind === 'video' ? 'video/mp4' : 'audio/mp4');
+  return (
+    table[ext] ??
+    (kind === "image"
+      ? "image/jpeg"
+      : kind === "video"
+        ? "video/mp4"
+        : "audio/mp4")
+  );
 }
 
 /** Résultat de recherche GIF (aperçu léger + version envoyée). */
@@ -194,6 +216,8 @@ export interface SuggestedAccount {
   followerCount: number;
   /** Nombre de tes abonnements qui suivent ce compte. */
   mutualCount: number;
+  /** Amis en commun (3 max), pour les visages et la raison « Suivi par … ». */
+  mutuals: { name: string; avatarUrl: string | null }[];
 }
 
 export const api = {
@@ -207,16 +231,16 @@ export const api = {
     /** Libellé libre, envoyé uniquement pour le genre « Personnalisé ». */
     genderCustom?: string;
   }) {
-    return request<AuthResult>('/auth/register', {
-      method: 'POST',
+    return request<AuthResult>("/auth/register", {
+      method: "POST",
       body,
       headers: deviceHeaders(),
     });
   },
 
   login(body: { emailOrUsername: string; password: string }) {
-    return request<AuthResult>('/auth/login', {
-      method: 'POST',
+    return request<AuthResult>("/auth/login", {
+      method: "POST",
       body,
       headers: deviceHeaders(),
     });
@@ -224,12 +248,18 @@ export const api = {
 
   /** Suit un compte ; un compte privé renvoie `pending`. */
   followUser(token: string, userId: string) {
-    return request<FollowState>(`/users/${userId}/follow`, { method: 'POST', token });
+    return request<FollowState>(`/users/${userId}/follow`, {
+      method: "POST",
+      token,
+    });
   },
 
   /** Ne plus suivre, ou annule une demande en attente. */
   unfollowUser(token: string, userId: string) {
-    return request<FollowState>(`/users/${userId}/follow`, { method: 'DELETE', token });
+    return request<FollowState>(`/users/${userId}/follow`, {
+      method: "DELETE",
+      token,
+    });
   },
 
   /** Détail d'une publication (visibilité vérifiée par le serveur). */
@@ -255,7 +285,13 @@ export const api = {
       textBackground?: string;
       textPages?: string[];
       /** Style par page (fond/couleur), aligné sur `textPages`. */
-      textPageStyles?: ({ background?: string; color?: string; font?: string; align?: string; size?: number } | null)[];
+      textPageStyles?: ({
+        background?: string;
+        color?: string;
+        font?: string;
+        align?: string;
+        size?: number;
+      } | null)[];
       textFont?: string;
       textAlign?: string;
       textColor?: string;
@@ -271,7 +307,7 @@ export const api = {
       mediaFilter?: string;
     },
   ) {
-    return request<FeedPost>('/publications', { method: 'POST', token, body });
+    return request<FeedPost>("/publications", { method: "POST", token, body });
   },
 
   /**
@@ -289,7 +325,13 @@ export const api = {
       hideLikeCount?: boolean;
       textPages?: string[];
       /** Style par page, aligné sur `textPages` (ou pages existantes). */
-      textPageStyles?: ({ background?: string; color?: string; font?: string; align?: string; size?: number } | null)[];
+      textPageStyles?: ({
+        background?: string;
+        color?: string;
+        font?: string;
+        align?: string;
+        size?: number;
+      } | null)[];
       textTitle?: string | null;
       textBackground?: string;
       textFont?: string;
@@ -302,7 +344,7 @@ export const api = {
     },
   ) {
     return request<FeedPost>(`/publications/${publicationId}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body,
     });
@@ -327,15 +369,21 @@ export const api = {
   /** Supprime sa propre publication. */
   deletePublication(token: string, publicationId: string) {
     return request<{ deleted: true }>(`/publications/${publicationId}`, {
-      method: 'DELETE',
+      method: "DELETE",
       token,
     });
   },
 
   /** Signale un contenu ou un compte (file de modération côté serveur). */
-  report(token: string, targetType: 'publication' | 'comment' | 'story' | 'user', targetId: string, reason: ReportReason, details?: string) {
-    return request<{ id: string }>('/reports', {
-      method: 'POST',
+  report(
+    token: string,
+    targetType: "publication" | "comment" | "story" | "user",
+    targetId: string,
+    reason: ReportReason,
+    details?: string,
+  ) {
+    return request<{ id: string }>("/reports", {
+      method: "POST",
       token,
       body: { targetType, targetId, reason, details },
     });
@@ -349,33 +397,42 @@ export const api = {
   ) {
     const params = new URLSearchParams();
     if (options?.cursor) {
-      params.set('cursor', options.cursor);
+      params.set("cursor", options.cursor);
     }
-    if (options?.sort && options.sort !== 'top') {
-      params.set('sort', options.sort);
+    if (options?.sort && options.sort !== "top") {
+      params.set("sort", options.sort);
     }
-    const query = params.size > 0 ? `?${params.toString()}` : '';
-    return request<CommentPage>(`/publications/${publicationId}/comments${query}`, { token });
+    const query = params.size > 0 ? `?${params.toString()}` : "";
+    return request<CommentPage>(
+      `/publications/${publicationId}/comments${query}`,
+      { token },
+    );
   },
 
   /** Réponses directes d'un commentaire, du plus ancien au plus récent. */
   commentReplies(token: string, commentId: string, cursor?: string) {
-    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-    return request<CommentPage>(`/comments/${commentId}/replies${query}`, { token });
+    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+    return request<CommentPage>(`/comments/${commentId}/replies${query}`, {
+      token,
+    });
   },
 
   /** Épingle ou désépingle un commentaire racine (auteur de la publication). */
   pinComment(token: string, commentId: string, pinned: boolean) {
     return request<PublicationComment>(`/comments/${commentId}/pin`, {
-      method: pinned ? 'POST' : 'DELETE',
+      method: pinned ? "POST" : "DELETE",
       token,
     });
   },
 
   /** Réaction emoji sur un commentaire ; `null` retire la réaction du visiteur. */
-  reactComment(token: string, commentId: string, kind: CommentReactionKind | null) {
+  reactComment(
+    token: string,
+    commentId: string,
+    kind: CommentReactionKind | null,
+  ) {
     return request<PublicationComment>(`/comments/${commentId}/react`, {
-      method: kind === null ? 'DELETE' : 'POST',
+      method: kind === null ? "DELETE" : "POST",
       token,
       body: kind === null ? undefined : { kind },
     });
@@ -383,13 +440,16 @@ export const api = {
 
   /** Suppression d'un commentaire (auteur ou auteur de la publication). */
   deleteComment(token: string, commentId: string) {
-    return request<{ deleted: true }>(`/comments/${commentId}`, { method: 'DELETE', token });
+    return request<{ deleted: true }>(`/comments/${commentId}`, {
+      method: "DELETE",
+      token,
+    });
   },
 
   /** J'aime sur un commentaire, idempotent côté serveur. */
   likeComment(token: string, commentId: string, liked: boolean) {
     return request<PublicationComment>(`/comments/${commentId}/like`, {
-      method: liked ? 'POST' : 'DELETE',
+      method: liked ? "POST" : "DELETE",
       token,
     });
   },
@@ -397,7 +457,7 @@ export const api = {
   /** « Je n'aime pas » sur un commentaire, idempotent et exclusif du j'aime. */
   dislikeComment(token: string, commentId: string, disliked: boolean) {
     return request<PublicationComment>(`/comments/${commentId}/dislike`, {
-      method: disliked ? 'POST' : 'DELETE',
+      method: disliked ? "POST" : "DELETE",
       token,
     });
   },
@@ -415,25 +475,28 @@ export const api = {
       stickerRef?: string;
     },
   ) {
-    return request<PublicationComment>(`/publications/${publicationId}/comments`, {
-      method: 'POST',
-      token,
-      body: input,
-    });
+    return request<PublicationComment>(
+      `/publications/${publicationId}/comments`,
+      {
+        method: "POST",
+        token,
+        body: input,
+      },
+    );
   },
 
   /** Ticket d'écriture présignée pour un média social (image, vidéo, audio). */
   createSocialUpload(
     token: string,
     input: {
-      kind: 'image' | 'video' | 'audio';
+      kind: "image" | "video" | "audio";
       mime: string;
       sizeBytes: number;
       durationMs?: number;
     },
   ) {
-    return request<SocialUploadTicket>('/media/uploads', {
-      method: 'POST',
+    return request<SocialUploadTicket>("/media/uploads", {
+      method: "POST",
       token,
       body: input,
     });
@@ -442,7 +505,7 @@ export const api = {
   /** Confirme l'upload : le serveur vérifie taille et signature réelles. */
   completeSocialUpload(token: string, assetId: string) {
     return request<SocialMediaAsset>(`/media/uploads/${assetId}/complete`, {
-      method: 'POST',
+      method: "POST",
       token,
     });
   },
@@ -461,7 +524,7 @@ export const api = {
     token: string,
     input: {
       uri: string;
-      kind: 'image' | 'video' | 'audio';
+      kind: "image" | "video" | "audio";
       mime: string;
       durationMs?: number;
       sizeBytes?: number;
@@ -470,17 +533,30 @@ export const api = {
     let asset = input;
     // Photo HEIC/HEIF/AVIF (iPhone, Android récents) : convertie en JPEG sur
     // l'appareil, comme Instagram, pour être lue partout.
-    if (asset.kind === 'image' && /hei[cf]|avif/i.test(`${asset.mime} ${asset.uri}`)) {
-      const { manipulateAsync, SaveFormat } = await import('expo-image-manipulator');
+    if (
+      asset.kind === "image" &&
+      /hei[cf]|avif/i.test(`${asset.mime} ${asset.uri}`)
+    ) {
+      const { manipulateAsync, SaveFormat } =
+        await import("expo-image-manipulator");
       const converted = await manipulateAsync(asset.uri, [], {
         compress: 0.9,
         format: SaveFormat.JPEG,
       });
-      asset = { ...asset, uri: converted.uri, mime: 'image/jpeg', sizeBytes: undefined };
+      asset = {
+        ...asset,
+        uri: converted.uri,
+        mime: "image/jpeg",
+        sizeBytes: undefined,
+      };
     }
     // MIME manquant ou générique : déduit de l'extension. Le serveur lit de
     // toute façon les octets réels et corrige l'étiquette.
-    if (!asset.mime || asset.mime === 'application/octet-stream' || !asset.mime.includes('/')) {
+    if (
+      !asset.mime ||
+      asset.mime === "application/octet-stream" ||
+      !asset.mime.includes("/")
+    ) {
       asset = { ...asset, mime: guessMime(asset.uri, asset.kind) };
     }
     const sizeBytes = asset.sizeBytes ?? new File(asset.uri).size ?? 0;
@@ -493,16 +569,15 @@ export const api = {
     // PUT présigné : le fichier part directement au stockage, hors de l'API.
     // `uploadAsync` (API legacy) est le seul chemin RN qui envoie un binaire
     // avec une méthode PUT explicite.
-    const { uploadAsync, FileSystemUploadType } = await import(
-      'expo-file-system/legacy'
-    );
+    const { uploadAsync, FileSystemUploadType } =
+      await import("expo-file-system/legacy");
     const result = await uploadAsync(ticket.uploadUrl, asset.uri, {
-      httpMethod: 'PUT',
+      httpMethod: "PUT",
       uploadType: FileSystemUploadType.BINARY_CONTENT,
-      headers: { 'Content-Type': ticket.contentType },
+      headers: { "Content-Type": ticket.contentType },
     });
     if (result.status < 200 || result.status >= 300) {
-      throw new ApiError(result.status, 'Envoi du média impossible.');
+      throw new ApiError(result.status, "Envoi du média impossible.");
     }
     return api.completeSocialUpload(token, ticket.id);
   },
@@ -518,21 +593,38 @@ export const api = {
 
   /** Importe un GIF choisi comme média du compte (commentaire). */
   importGif(token: string, giphyId: string) {
-    return request<SocialMediaAsset>(`/media/uploads/gifs/${encodeURIComponent(giphyId)}`, {
-      method: 'POST',
-      token,
-    });
+    return request<SocialMediaAsset>(
+      `/media/uploads/gifs/${encodeURIComponent(giphyId)}`,
+      {
+        method: "POST",
+        token,
+      },
+    );
   },
 
   /** « Suggestions pour toi » : comptes à suivre. */
   suggestedAccounts(token: string, limit = 12) {
-    return request<SuggestedAccount[]>(`/feed/suggested-accounts?limit=${limit}`, { token });
+    return request<SuggestedAccount[]>(
+      `/feed/suggested-accounts?limit=${limit}`,
+      { token },
+    );
+  },
+
+  /** « Ne plus suggérer » : exclut le compte des prochaines suggestions. */
+  dismissSuggestedAccount(token: string, accountId: string) {
+    return request<{ ok: true }>(
+      `/feed/suggested-accounts/${accountId}/dismiss`,
+      {
+        method: "POST",
+        token,
+      },
+    );
   },
 
   /** Épingle / désépingle une publication en tête de son profil. */
   pinPublication(token: string, publicationId: string, pinned: boolean) {
     return request<FeedPost>(`/publications/${publicationId}/pin`, {
-      method: pinned ? 'POST' : 'DELETE',
+      method: pinned ? "POST" : "DELETE",
       token,
     });
   },
@@ -544,7 +636,7 @@ export const api = {
   search(
     token: string,
     query: string,
-    type: 'all' | 'users' | 'publications' | 'hashtags' = 'all',
+    type: "all" | "users" | "publications" | "hashtags" = "all",
     options: { cursor?: string; limit?: number } = {},
   ) {
     const params = new URLSearchParams({
@@ -553,26 +645,28 @@ export const api = {
       limit: String(options.limit ?? 10),
     });
     if (options.cursor) {
-      params.set('cursor', options.cursor);
+      params.set("cursor", options.cursor);
     }
     return request<SearchResult>(`/search?${params.toString()}`, { token });
   },
 
   /** Hashtags les plus utilisés, pour l'écran Découvrir. */
   trendingHashtags(token: string) {
-    return request<SearchHashtag[]>('/hashtags/trending?limit=20', { token });
+    return request<SearchHashtag[]>("/hashtags/trending?limit=20", { token });
   },
 
   /** Activité : notifications sociales, du plus récent au plus ancien. */
   notifications(token: string, cursor?: string) {
-    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-    return request<SocialNotificationPage>(`/social/notifications${query}`, { token });
+    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+    return request<SocialNotificationPage>(`/social/notifications${query}`, {
+      token,
+    });
   },
 
   /** Marque tout comme lu, ou seulement les identifiants fournis. */
   markNotificationsRead(token: string, ids?: string[]) {
-    return request<{ updated: number }>('/social/notifications/read', {
-      method: 'POST',
+    return request<{ updated: number }>("/social/notifications/read", {
+      method: "POST",
       token,
       body: ids ? { ids } : {},
     });
@@ -582,13 +676,13 @@ export const api = {
    * Fil social : Quoi de neuf, Abonnements ou Local, avec curseur. `format`
    * filtre côté serveur (`video` = fil dédié des Reels).
    */
-  feed(token: string, tab: FeedTab, cursor?: string, format?: 'video') {
-    const query = new URLSearchParams({ tab, limit: '20' });
+  feed(token: string, tab: FeedTab, cursor?: string, format?: "video") {
+    const query = new URLSearchParams({ tab, limit: "20" });
     if (cursor) {
-      query.set('cursor', cursor);
+      query.set("cursor", cursor);
     }
     if (format) {
-      query.set('format', format);
+      query.set("format", format);
     }
     return request<FeedPage>(`/feed?${query.toString()}`, { token });
   },
@@ -603,17 +697,21 @@ export const api = {
   },
 
   /** Réaction à une publication (une seule par compte, type modifiable). */
-  reactToPublication(token: string, publicationId: string, kind: SocialReaction = 'like') {
+  reactToPublication(
+    token: string,
+    publicationId: string,
+    kind: SocialReaction = "like",
+  ) {
     return request<{ reaction: SocialReaction; likeCount: number }>(
       `/publications/${publicationId}/like`,
-      { method: 'POST', token, body: { kind } },
+      { method: "POST", token, body: { kind } },
     );
   },
 
   removeReaction(token: string, publicationId: string) {
     return request<{ reaction: null; likeCount: number }>(
       `/publications/${publicationId}/like`,
-      { method: 'DELETE', token },
+      { method: "DELETE", token },
     );
   },
 
@@ -621,47 +719,50 @@ export const api = {
   savePublication(token: string, publicationId: string) {
     return request<{ saved: boolean; saveCount: number }>(
       `/publications/${publicationId}/save`,
-      { method: 'POST', token },
+      { method: "POST", token },
     );
   },
 
   unsavePublication(token: string, publicationId: string) {
     return request<{ saved: boolean; saveCount: number }>(
       `/publications/${publicationId}/save`,
-      { method: 'DELETE', token },
+      { method: "DELETE", token },
     );
   },
 
   /** « Pas intéressé » : la publication ne revient plus dans le fil. */
   notInterested(token: string, publicationId: string) {
-    return request<unknown>('/feedback', {
-      method: 'POST',
+    return request<unknown>("/feedback", {
+      method: "POST",
       token,
-      body: { targetType: 'publication', targetId: publicationId },
+      body: { targetType: "publication", targetId: publicationId },
     });
   },
 
   /** Retire un « pas intéressé » (le contenu peut revenir). */
   removeNotInterested(token: string, publicationId: string) {
-    return request<{ removed: boolean }>(`/feedback/publication/${publicationId}`, {
-      method: 'DELETE',
-      token,
-    });
+    return request<{ removed: boolean }>(
+      `/feedback/publication/${publicationId}`,
+      {
+        method: "DELETE",
+        token,
+      },
+    );
   },
 
   /** Masque toutes les publications d'un auteur dans le fil. */
   muteAuthor(token: string, authorId: string) {
-    return request<unknown>('/feedback', {
-      method: 'POST',
+    return request<unknown>("/feedback", {
+      method: "POST",
       token,
-      body: { targetType: 'author', targetId: authorId },
+      body: { targetType: "author", targetId: authorId },
     });
   },
 
   /** Lève le masquage d'un auteur. */
   unmuteAuthor(token: string, authorId: string) {
     return request<{ removed: boolean }>(`/feedback/author/${authorId}`, {
-      method: 'DELETE',
+      method: "DELETE",
       token,
     });
   },
@@ -682,47 +783,57 @@ export const api = {
       watchMs: number;
       completed: boolean;
       firstView: boolean;
-    }>(`/publications/${publicationId}/view`, { method: 'POST', token, body: input });
+    }>(`/publications/${publicationId}/view`, {
+      method: "POST",
+      token,
+      body: input,
+    });
   },
 
   /** Compte un partage de la publication (discussion, feuille OS, copie). */
   sharePublication(token: string, publicationId: string) {
-    return request<{ shareCount: number }>(`/publications/${publicationId}/share`, {
-      method: 'POST',
-      token,
-    });
+    return request<{ shareCount: number }>(
+      `/publications/${publicationId}/share`,
+      {
+        method: "POST",
+        token,
+      },
+    );
   },
 
   /** Republie la publication sur son propre profil, idempotent. */
   repostPublication(token: string, publicationId: string) {
     return request<{ reposted: boolean; repostCount: number }>(
       `/publications/${publicationId}/repost`,
-      { method: 'POST', token },
+      { method: "POST", token },
     );
   },
 
   unrepostPublication(token: string, publicationId: string) {
     return request<{ reposted: boolean; repostCount: number }>(
       `/publications/${publicationId}/repost`,
-      { method: 'DELETE', token },
+      { method: "DELETE", token },
     );
   },
 
   /** Enregistrements du compte connecté (tous, ou ceux d'une collection). */
-  saved(token: string, options: { cursor?: string; collectionId?: string } = {}) {
-    const query = new URLSearchParams({ limit: '30' });
-    if (options.cursor) query.set('cursor', options.cursor);
-    if (options.collectionId) query.set('collection', options.collectionId);
+  saved(
+    token: string,
+    options: { cursor?: string; collectionId?: string } = {},
+  ) {
+    const query = new URLSearchParams({ limit: "30" });
+    if (options.cursor) query.set("cursor", options.cursor);
+    if (options.collectionId) query.set("collection", options.collectionId);
     return request<FeedPage>(`/saved?${query.toString()}`, { token });
   },
 
   saveCollections(token: string) {
-    return request<SaveCollection[]>('/saved/collections', { token });
+    return request<SaveCollection[]>("/saved/collections", { token });
   },
 
   createSaveCollection(token: string, name: string) {
-    return request<SaveCollection>('/saved/collections', {
-      method: 'POST',
+    return request<SaveCollection>("/saved/collections", {
+      method: "POST",
       token,
       body: { name },
     });
@@ -730,7 +841,7 @@ export const api = {
 
   renameSaveCollection(token: string, collectionId: string, name: string) {
     return request<SaveCollection>(`/saved/collections/${collectionId}`, {
-      method: 'PATCH',
+      method: "PATCH",
       token,
       body: { name },
     });
@@ -738,110 +849,169 @@ export const api = {
 
   deleteSaveCollection(token: string, collectionId: string) {
     return request<{ deleted: true }>(`/saved/collections/${collectionId}`, {
-      method: 'DELETE',
+      method: "DELETE",
       token,
     });
   },
 
   /** Range une publication enregistrée (`null` = hors collection). */
-  assignSaveCollection(token: string, publicationId: string, collectionId: string | null) {
+  assignSaveCollection(
+    token: string,
+    publicationId: string,
+    collectionId: string | null,
+  ) {
     return request<{ publicationId: string; collectionId: string | null }>(
       `/saved/${publicationId}/collection`,
-      { method: 'PUT', token, body: { collectionId } },
+      { method: "PUT", token, body: { collectionId } },
     );
   },
 
   /** Publications d'un compte (grille du profil, épinglées d'abord). */
-  userPublications(token: string, userId: string, cursor?: string) {
-    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
-    return request<FeedPage>(`/feed/authored/${userId}${query}`, { token });
+  userPublications(
+    token: string,
+    userId: string,
+    cursor?: string,
+    media?: "video" | "image",
+  ) {
+    const query = new URLSearchParams();
+    if (cursor) {
+      query.set("cursor", cursor);
+    }
+    if (media) {
+      query.set("media", media);
+    }
+    const search = query.toString();
+    const suffix = search ? `?${search}` : "";
+    return request<FeedPage>(`/feed/authored/${userId}${suffix}`, { token });
+  },
+
+  /** Publications aimées par le compte courant (onglet « Aimé » du profil). */
+  liked(token: string, options: { cursor?: string } = {}) {
+    const query = new URLSearchParams();
+    if (options.cursor) {
+      query.set("cursor", options.cursor);
+    }
+    const search = query.toString();
+    const suffix = search ? `?${search}` : "";
+    return request<FeedPage>(`/feed/liked${suffix}`, { token });
   },
 
   /** Republications d'un compte (grille de profil), paginé par curseur. */
   userReposts(token: string, userId: string, cursor?: string) {
-    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : '';
+    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
     return request<FeedPage>(`/feed/reposts/${userId}${query}`, { token });
   },
 
   refresh(refreshToken: string) {
-    return request<{ accessToken: string; refreshToken?: string }>('/auth/refresh', {
-      method: 'POST',
+    return request<{ accessToken: string; refreshToken?: string }>(
+      "/auth/refresh",
+      {
+        method: "POST",
+        body: { refreshToken },
+      },
+    );
+  },
+
+  logout(refreshToken: string | undefined, token?: string) {
+    return request<void>("/auth/logout", {
+      method: "POST",
+      token,
       body: { refreshToken },
     });
   },
 
-  logout(refreshToken: string | undefined, token?: string) {
-    return request<void>('/auth/logout', { method: 'POST', token, body: { refreshToken } });
-  },
-
   me(token: string) {
-    return request<User>('/auth/me', { token });
+    return request<User>("/auth/me", { token });
   },
 
   /* ------------------------- réglages et compte ------------------------- */
 
   getUserSettings(token: string) {
-    return request<UserSettings>('/users/me/settings', { token });
+    return request<UserSettings>("/users/me/settings", { token });
   },
 
   updateUserSettings(
     token: string,
     body: {
-      privacy?: Partial<UserSettings['privacy']>;
+      privacy?: Partial<UserSettings["privacy"]>;
       readReceipts?: boolean;
       typingIndicator?: boolean;
-      notifications?: Partial<UserSettings['notifications']>;
-      quietHours?: Partial<UserSettings['quietHours']>;
+      notifications?: Partial<UserSettings["notifications"]>;
+      quietHours?: Partial<UserSettings["quietHours"]>;
     },
   ) {
-    return request<UserSettings>('/users/me/settings', { method: 'PATCH', token, body });
+    return request<UserSettings>("/users/me/settings", {
+      method: "PATCH",
+      token,
+      body,
+    });
   },
 
   setBirthdate(token: string, birthday: string) {
-    return request<UserSettings>('/users/me/birthdate', {
-      method: 'POST',
+    return request<UserSettings>("/users/me/birthdate", {
+      method: "POST",
       token,
       body: { birthday },
     });
   },
 
-  updateLocation(token: string, input: { latitude: number; longitude: number; mocked?: boolean }) {
-    return request<LocationUpdateResult>('/users/me/location', {
-      method: 'POST',
+  updateLocation(
+    token: string,
+    input: { latitude: number; longitude: number; mocked?: boolean },
+  ) {
+    return request<LocationUpdateResult>("/users/me/location", {
+      method: "POST",
       token,
       body: input,
     });
   },
 
   listSessions(token: string) {
-    return request<DeviceSession[]>('/auth/sessions', { token });
+    return request<DeviceSession[]>("/auth/sessions", { token });
   },
 
   revokeSession(token: string, id: string) {
-    return request<{ revoked: boolean }>(`/auth/sessions/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      token,
-    });
+    return request<{ revoked: boolean }>(
+      `/auth/sessions/${encodeURIComponent(id)}`,
+      {
+        method: "DELETE",
+        token,
+      },
+    );
   },
 
   changePassword(token: string, currentPassword: string, newPassword: string) {
-    return request<{ changed: boolean; signedOut: boolean }>('/auth/change-password', {
-      method: 'POST',
-      token,
-      body: { currentPassword, newPassword },
-    });
+    return request<{ changed: boolean; signedOut: boolean }>(
+      "/auth/change-password",
+      {
+        method: "POST",
+        token,
+        body: { currentPassword, newPassword },
+      },
+    );
   },
 
   deleteAccount(token: string, password: string) {
-    return request<{ scheduled: boolean; deleteAt: string }>('/auth/account', {
-      method: 'DELETE',
+    return request<{ scheduled: boolean; deleteAt: string }>("/auth/account", {
+      method: "DELETE",
       token,
       body: { password },
     });
   },
 
-  updateProfile(token: string, body: { displayName?: string; bio?: string }) {
-    return request<User>('/users/me', { method: 'PATCH', token, body });
+  updateProfile(
+    token: string,
+    body: {
+      displayName?: string;
+      bio?: string;
+      pronouns?: string;
+      work?: string;
+      education?: string;
+      relationship?: string;
+      website?: string;
+    },
+  ) {
+    return request<User>("/users/me", { method: "PATCH", token, body });
   },
 
   getUserProfile(token: string, id: string) {
@@ -850,27 +1020,34 @@ export const api = {
 
   /** Profil à partir d'un nom d'utilisateur (ouverture d'une `@mention`). */
   getUserProfileByUsername(token: string, username: string) {
-    return request<UserProfile>(`/users/by-username/${encodeURIComponent(username)}`, { token });
+    return request<UserProfile>(
+      `/users/by-username/${encodeURIComponent(username)}`,
+      { token },
+    );
   },
 
   uploadAvatar(token: string, data: string, mimeType: string) {
-    return request<User>('/users/me/avatar', { method: 'POST', token, body: { data, mimeType } });
+    return request<User>("/users/me/avatar", {
+      method: "POST",
+      token,
+      body: { data, mimeType },
+    });
   },
 
   deleteAvatar(token: string) {
-    return request<User>('/users/me/avatar', { method: 'DELETE', token });
+    return request<User>("/users/me/avatar", { method: "DELETE", token });
   },
 
-  /**
-   * Photo de couverture : bandeau large du profil. Même transport que
-   * l'avatar (base64), plafond plus large côté serveur.
-   */
   uploadCover(token: string, data: string, mimeType: string) {
-    return request<User>('/users/me/cover', { method: 'POST', token, body: { data, mimeType } });
+    return request<User>("/users/me/cover", {
+      method: "POST",
+      token,
+      body: { data, mimeType },
+    });
   },
 
   deleteCover(token: string) {
-    return request<User>('/users/me/cover', { method: 'DELETE', token });
+    return request<User>("/users/me/cover", { method: "DELETE", token });
   },
 
   /**
@@ -900,21 +1077,27 @@ export const api = {
        */
       idempotencyKey?: string;
     },
-    onProgress?: (fraction: number, uploadedBytes: number, totalBytes: number) => void,
+    onProgress?: (
+      fraction: number,
+      uploadedBytes: number,
+      totalBytes: number,
+    ) => void,
   ): Promise<UploadResult> {
     const buildForm = () => {
       const form = new FormData();
       // `File` d'expo-file-system implémente Blob et lit le fichier à la
       // demande ; le boundary multipart reste géré par la plateforme.
-      form.append('file', new File(asset.uri) as unknown as Blob);
-      if (asset.mimeType) form.append('mime', asset.mimeType);
-      if (asset.fileName) form.append('name', asset.fileName);
-      if (asset.width) form.append('width', String(Math.round(asset.width)));
-      if (asset.height) form.append('height', String(Math.round(asset.height)));
-      if (asset.durationMs) form.append('duration', String(Math.round(asset.durationMs)));
-      if (asset.encrypted) form.append('encrypted', '1');
-      if (asset.conversationId) form.append('conversationId', asset.conversationId);
-      if (asset.kind) form.append('kind', asset.kind);
+      form.append("file", new File(asset.uri) as unknown as Blob);
+      if (asset.mimeType) form.append("mime", asset.mimeType);
+      if (asset.fileName) form.append("name", asset.fileName);
+      if (asset.width) form.append("width", String(Math.round(asset.width)));
+      if (asset.height) form.append("height", String(Math.round(asset.height)));
+      if (asset.durationMs)
+        form.append("duration", String(Math.round(asset.durationMs)));
+      if (asset.encrypted) form.append("encrypted", "1");
+      if (asset.conversationId)
+        form.append("conversationId", asset.conversationId);
+      if (asset.kind) form.append("kind", asset.kind);
       return form;
     };
 
@@ -922,10 +1105,10 @@ export const api = {
     const post = (accessToken: string) =>
       new Promise<{ status: number; body: string }>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', `${API_URL}/uploads`);
-        xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+        xhr.open("POST", `${API_URL}/uploads`);
+        xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
         if (asset.idempotencyKey) {
-          xhr.setRequestHeader('Idempotency-Key', asset.idempotencyKey);
+          xhr.setRequestHeader("Idempotency-Key", asset.idempotencyKey);
         }
         xhr.timeout = 120_000;
         if (onProgress && xhr.upload) {
@@ -935,22 +1118,27 @@ export const api = {
             }
           };
         }
-        xhr.onload = () => resolve({ status: xhr.status, body: xhr.responseText });
-        xhr.onerror = () => reject(new Error('network'));
-        xhr.ontimeout = () => reject(new Error('timeout'));
-        xhr.onabort = () => reject(new Error('aborted'));
+        xhr.onload = () =>
+          resolve({ status: xhr.status, body: xhr.responseText });
+        xhr.onerror = () => reject(new Error("network"));
+        xhr.ontimeout = () => reject(new Error("timeout"));
+        xhr.onabort = () => reject(new Error("aborted"));
         xhr.send(buildForm());
       });
 
     // Certains builds natifs gèrent mal FormData/File avec XHR : le transport
     // fetch historique reste le repli sans progression.
-    const postWithFetch = async (accessToken: string): Promise<UploadResult> => {
+    const postWithFetch = async (
+      accessToken: string,
+    ): Promise<UploadResult> => {
       const send = (tokenToUse: string) =>
         fetch(`${API_URL}/uploads`, {
-          method: 'POST',
+          method: "POST",
           headers: {
             Authorization: `Bearer ${tokenToUse}`,
-            ...(asset.idempotencyKey ? { 'Idempotency-Key': asset.idempotencyKey } : {}),
+            ...(asset.idempotencyKey
+              ? { "Idempotency-Key": asset.idempotencyKey }
+              : {}),
           },
           body: buildForm(),
         });
@@ -961,9 +1149,13 @@ export const api = {
       if (!response.ok) {
         let message = `Envoi impossible (${response.status})`;
         try {
-          const data = (await response.json()) as { message?: string | string[] };
+          const data = (await response.json()) as {
+            message?: string | string[];
+          };
           if (data.message) {
-            message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+            message = Array.isArray(data.message)
+              ? data.message.join(", ")
+              : data.message;
           }
         } catch {
           // garde le message par défaut
@@ -1001,7 +1193,9 @@ export const api = {
       try {
         const data = JSON.parse(result.body) as { message?: string | string[] };
         if (data.message) {
-          message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+          message = Array.isArray(data.message)
+            ? data.message.join(", ")
+            : data.message;
         }
       } catch {
         // garde le message par défaut
@@ -1011,20 +1205,32 @@ export const api = {
     try {
       return JSON.parse(result.body) as UploadResult;
     } catch {
-      throw new ApiError(result.status, 'Réponse du serveur invalide.');
+      throw new ApiError(result.status, "Réponse du serveur invalide.");
     }
   },
 
   forgotPassword(body: { emailOrUsername: string }) {
-    return request<ForgotPasswordResult>('/auth/forgot-password', { method: 'POST', body });
+    return request<ForgotPasswordResult>("/auth/forgot-password", {
+      method: "POST",
+      body,
+    });
   },
 
-  resetPassword(body: { emailOrUsername: string; code: string; newPassword: string }) {
-    return request<ResetPasswordResult>('/auth/reset-password', { method: 'POST', body });
+  resetPassword(body: {
+    emailOrUsername: string;
+    code: string;
+    newPassword: string;
+  }) {
+    return request<ResetPasswordResult>("/auth/reset-password", {
+      method: "POST",
+      body,
+    });
   },
 
   searchUsers(token: string, query: string) {
-    return request<User[]>(`/users/search?q=${encodeURIComponent(query)}`, { token });
+    return request<User[]>(`/users/search?q=${encodeURIComponent(query)}`, {
+      token,
+    });
   },
 
   /** Suggestions : récents puis alphabétique, hors comptes bloqués. */
@@ -1036,7 +1242,7 @@ export const api = {
   },
 
   listConversations(token: string) {
-    return request<ConversationSummary[]>('/conversations', { token });
+    return request<ConversationSummary[]>("/conversations", { token });
   },
 
   getConversation(token: string, id: string) {
@@ -1048,13 +1254,17 @@ export const api = {
     body: {
       memberIds: string[];
       name?: string;
-      type?: 'DIRECT' | 'GROUP';
+      type?: "DIRECT" | "GROUP";
       emoji?: string;
       color?: string;
       description?: string;
     },
   ) {
-    return request<ConversationSummary>('/conversations', { method: 'POST', token, body });
+    return request<ConversationSummary>("/conversations", {
+      method: "POST",
+      token,
+      body,
+    });
   },
 
   updateGroup(
@@ -1065,16 +1275,20 @@ export const api = {
       description?: string;
       emoji?: string;
       color?: string;
-      whoCanSend?: 'all' | 'admins';
-      whoCanAdd?: 'all' | 'admins';
+      whoCanSend?: "all" | "admins";
+      whoCanAdd?: "all" | "admins";
     },
   ) {
-    return request<ConversationSummary>(`/conversations/${id}`, { method: 'PATCH', token, body });
+    return request<ConversationSummary>(`/conversations/${id}`, {
+      method: "PATCH",
+      token,
+      body,
+    });
   },
 
   uploadGroupPhoto(token: string, id: string, data: string, mimeType: string) {
     return request<ConversationSummary>(`/conversations/${id}/photo`, {
-      method: 'POST',
+      method: "POST",
       token,
       body: { data, mimeType },
     });
@@ -1082,24 +1296,36 @@ export const api = {
 
   deleteGroupPhoto(token: string, id: string) {
     return request<ConversationSummary>(`/conversations/${id}/photo`, {
-      method: 'DELETE',
+      method: "DELETE",
       token,
     });
   },
 
-  updateMemberRole(token: string, id: string, userId: string, role: 'admin' | 'member') {
+  updateMemberRole(
+    token: string,
+    id: string,
+    userId: string,
+    role: "admin" | "member",
+  ) {
     return request<ConversationSummary>(
       `/conversations/${id}/members/${encodeURIComponent(userId)}/role`,
-      { method: 'PATCH', token, body: { role } },
+      { method: "PATCH", token, body: { role } },
     );
   },
 
   addConversationMembers(token: string, id: string, memberIds: string[]) {
-    return request<ConversationSummary>(`/conversations/${id}/members`, { method: 'POST', token, body: { memberIds } });
+    return request<ConversationSummary>(`/conversations/${id}/members`, {
+      method: "POST",
+      token,
+      body: { memberIds },
+    });
   },
 
   removeConversationMember(token: string, id: string, userId: string) {
-    return request<void>(`/conversations/${id}/members/${userId}`, { method: 'DELETE', token });
+    return request<void>(`/conversations/${id}/members/${userId}`, {
+      method: "DELETE",
+      token,
+    });
   },
 
   /* ----------------------------- invitations ----------------------------- */
@@ -1107,10 +1333,14 @@ export const api = {
   createInvite(
     token: string,
     id: string,
-    body: { expiresInHours?: number; maxUses?: number; requiresApproval?: boolean },
+    body: {
+      expiresInHours?: number;
+      maxUses?: number;
+      requiresApproval?: boolean;
+    },
   ) {
     return request<GroupInvite>(`/conversations/${id}/invites`, {
-      method: 'POST',
+      method: "POST",
       token,
       body,
     });
@@ -1121,37 +1351,47 @@ export const api = {
   },
 
   revokeInvite(token: string, id: string, inviteId: string) {
-    return request<void>(`/conversations/${id}/invites/${encodeURIComponent(inviteId)}`, {
-      method: 'DELETE',
-      token,
-    });
+    return request<void>(
+      `/conversations/${id}/invites/${encodeURIComponent(inviteId)}`,
+      {
+        method: "DELETE",
+        token,
+      },
+    );
   },
 
   /** Aperçu public d'une invitation : fonctionne sans être connecté. */
   previewInvite(inviteToken: string) {
-    return request<InvitePreview>(`/invites/${encodeURIComponent(inviteToken)}`);
+    return request<InvitePreview>(
+      `/invites/${encodeURIComponent(inviteToken)}`,
+    );
   },
 
   joinInvite(token: string, inviteToken: string) {
-    return request<JoinInviteResult>(`/invites/${encodeURIComponent(inviteToken)}/join`, {
-      method: 'POST',
-      token,
-    });
+    return request<JoinInviteResult>(
+      `/invites/${encodeURIComponent(inviteToken)}/join`,
+      {
+        method: "POST",
+        token,
+      },
+    );
   },
 
   listJoinRequests(token: string, id: string) {
-    return request<JoinRequest[]>(`/conversations/${id}/join-requests`, { token });
+    return request<JoinRequest[]>(`/conversations/${id}/join-requests`, {
+      token,
+    });
   },
 
   resolveJoinRequest(
     token: string,
     id: string,
     requestId: string,
-    action: 'approve' | 'reject',
+    action: "approve" | "reject",
   ) {
     return request<JoinInviteResult>(
       `/conversations/${id}/join-requests/${encodeURIComponent(requestId)}/resolve`,
-      { method: 'POST', token, body: { action } },
+      { method: "POST", token, body: { action } },
     );
   },
 
@@ -1161,11 +1401,14 @@ export const api = {
     options: { before?: string; after?: string; limit?: number } = {},
   ) {
     const params = new URLSearchParams();
-    if (options.before) params.set('before', options.before);
-    if (options.after) params.set('after', options.after);
-    if (options.limit) params.set('limit', String(options.limit));
-    const query = params.toString() ? `?${params.toString()}` : '';
-    return request<Message[]>(`/conversations/${conversationId}/messages${query}`, { token });
+    if (options.before) params.set("before", options.before);
+    if (options.after) params.set("after", options.after);
+    if (options.limit) params.set("limit", String(options.limit));
+    const query = params.toString() ? `?${params.toString()}` : "";
+    return request<Message[]>(
+      `/conversations/${conversationId}/messages${query}`,
+      { token },
+    );
   },
 
   /**
@@ -1174,7 +1417,10 @@ export const api = {
    * être renvoyé : les identifiants sont à comparer.
    */
   syncSince(token: string, since: string) {
-    return request<Message[]>(`/conversations/sync?since=${encodeURIComponent(since)}`, { token });
+    return request<Message[]>(
+      `/conversations/sync?since=${encodeURIComponent(since)}`,
+      { token },
+    );
   },
 
   /** Médias (pièces jointes) et liens partagés dans la conversation. */
@@ -1195,27 +1441,37 @@ export const api = {
 
   /** Accusés de réception des messages que j'ai envoyés (coches reçue / lue). */
   listReceipts(token: string, conversationId: string) {
-    return request<MessageReceipt[]>(`/conversations/${conversationId}/receipts`, { token });
+    return request<MessageReceipt[]>(
+      `/conversations/${conversationId}/receipts`,
+      { token },
+    );
   },
 
   markRead(token: string, conversationId: string) {
-    return request<void>(`/conversations/${conversationId}/read`, { method: 'POST', token });
+    return request<void>(`/conversations/${conversationId}/read`, {
+      method: "POST",
+      token,
+    });
   },
 
   /**
    * Marque comme lus ces messages, et eux seulement : le écran chiffré ne
    * déclare « Ouvert » que pour les messages réellement visibles à l'écran.
    */
-  markMessagesRead(token: string, conversationId: string, messageIds: string[]) {
+  markMessagesRead(
+    token: string,
+    conversationId: string,
+    messageIds: string[],
+  ) {
     return request<void>(`/conversations/${conversationId}/messages/read`, {
-      method: 'POST',
+      method: "POST",
       token,
       body: { messageIds },
     });
   },
 
   markAllRead(token: string) {
-    return request<void>('/conversations/read-all', { method: 'POST', token });
+    return request<void>("/conversations/read-all", { method: "POST", token });
   },
 
   setConversationPreferences(
@@ -1223,37 +1479,48 @@ export const api = {
     conversationId: string,
     body: { pinned?: boolean; muted?: boolean; hidden?: boolean },
   ) {
-    return request<ConversationSummary>(`/conversations/${conversationId}/preferences`, {
-      method: 'PATCH',
-      token,
-      body,
-    });
+    return request<ConversationSummary>(
+      `/conversations/${conversationId}/preferences`,
+      {
+        method: "PATCH",
+        token,
+        body,
+      },
+    );
   },
 
   listHiddenConversations(token: string) {
-    return request<ConversationSummary[]>('/conversations/hidden', { token });
+    return request<ConversationSummary[]>("/conversations/hidden", { token });
   },
 
   listBlockedUsers(token: string) {
-    return request<User[]>('/users/blocked', { token });
+    return request<User[]>("/users/blocked", { token });
   },
 
   blockUser(token: string, id: string) {
-    return request<{ blocked: boolean }>(`/users/${encodeURIComponent(id)}/block`, {
-      method: 'POST',
-      token,
-    });
+    return request<{ blocked: boolean }>(
+      `/users/${encodeURIComponent(id)}/block`,
+      {
+        method: "POST",
+        token,
+      },
+    );
   },
 
   unblockUser(token: string, id: string) {
-    return request<{ blocked: boolean }>(`/users/${encodeURIComponent(id)}/block`, {
-      method: 'DELETE',
-      token,
-    });
+    return request<{ blocked: boolean }>(
+      `/users/${encodeURIComponent(id)}/block`,
+      {
+        method: "DELETE",
+        token,
+      },
+    );
   },
 
   setNotificationsEnabled(token: string, enabled: boolean) {
-    return this.setNotificationPreferences(token, { notificationsEnabled: enabled });
+    return this.setNotificationPreferences(token, {
+      notificationsEnabled: enabled,
+    });
   },
 
   setNotificationPreferences(
@@ -1264,16 +1531,16 @@ export const api = {
       notificationPreview?: boolean;
     },
   ) {
-    return request<User>('/users/me', {
-      method: 'PATCH',
+    return request<User>("/users/me", {
+      method: "PATCH",
       token,
       body: prefs,
     });
   },
 
-  registerPushToken(token: string, pushToken: string, platform = 'android') {
-    return request<{ registered: boolean }>('/users/me/push-token', {
-      method: 'POST',
+  registerPushToken(token: string, pushToken: string, platform = "android") {
+    return request<{ registered: boolean }>("/users/me/push-token", {
+      method: "POST",
       token,
       body: { token: pushToken, platform, apiBaseUrl: API_URL },
     });
@@ -1285,15 +1552,15 @@ export const api = {
       registered: boolean;
       prekeysRemaining?: number;
       fallbackAvailable?: boolean;
-    }>('/e2ee/status', { token });
+    }>("/e2ee/status", { token });
   },
 
   addE2eePrekeys(
     token: string,
     oneTimeKeys: { keyId: string; key: string; signature: string }[],
   ) {
-    return request<{ added: number }>('/e2ee/devices/prekeys', {
-      method: 'POST',
+    return request<{ added: number }>("/e2ee/devices/prekeys", {
+      method: "POST",
       token,
       body: { oneTimeKeys },
     });
@@ -1312,13 +1579,14 @@ export const api = {
       oneTimeKeys: { keyId: string; key: string; signature: string }[];
     },
   ) {
-    return request<{ deviceId: string; replaced: boolean }>('/e2ee/devices', {
-      method: 'POST',
+    return request<{ deviceId: string; replaced: boolean }>("/e2ee/devices", {
+      method: "POST",
       token,
       body: {
         ...body,
         deviceName:
-          body.deviceName ?? (Device.modelName ?? Device.deviceName ?? 'Appareil').slice(0, 80),
+          body.deviceName ??
+          (Device.modelName ?? Device.deviceName ?? "Appareil").slice(0, 80),
         platform: body.platform ?? Platform.OS,
       },
     });
@@ -1331,28 +1599,35 @@ export const api = {
       signingKey: string;
       signedPrekey: string | null;
       signedPrekeySignature: string | null;
-      oneTimeKey: { keyId: string; key: string; signature: string | null } | null;
+      oneTimeKey: {
+        keyId: string;
+        key: string;
+        signature: string | null;
+      } | null;
       fallback: { keyId: string; key: string; signature: string | null } | null;
-    }>(`/e2ee/users/${encodeURIComponent(userId)}/keys?consume=${consume ? 'true' : 'false'}`, {
-      token,
-    });
+    }>(
+      `/e2ee/users/${encodeURIComponent(userId)}/keys?consume=${consume ? "true" : "false"}`,
+      {
+        token,
+      },
+    );
   },
 
   removePushToken(token: string, pushToken: string) {
-    return request<{ registered: boolean }>('/users/me/push-token', {
-      method: 'DELETE',
+    return request<{ registered: boolean }>("/users/me/push-token", {
+      method: "DELETE",
       token,
       body: { token: pushToken },
     });
   },
 
   getPresenceSettings(token: string) {
-    return request<PresenceSettings>('/me/presence-settings', { token });
+    return request<PresenceSettings>("/me/presence-settings", { token });
   },
 
   updatePresenceSettings(token: string, body: Partial<PresenceSettings>) {
-    return request<PresenceSettings>('/me/presence-settings', {
-      method: 'PATCH',
+    return request<PresenceSettings>("/me/presence-settings", {
+      method: "PATCH",
       token,
       body,
     });
@@ -1360,7 +1635,7 @@ export const api = {
 
   getPresence(token: string, ids: string[]) {
     return request<PresenceSnapshot>(
-      `/presence?ids=${encodeURIComponent(ids.join(','))}`,
+      `/presence?ids=${encodeURIComponent(ids.join(","))}`,
       { token },
     );
   },

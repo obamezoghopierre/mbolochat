@@ -30,10 +30,17 @@ import { cache } from '@/lib/cache';
 /** Plafonds alignés sur `UpdateMeDto` : le serveur reste l'autorité. */
 const NAME_MAX_LENGTH = 48;
 const BIO_MAX_LENGTH = 200;
+const ABOUT_MAX_LENGTH = {
+  pronouns: 60,
+  work: 100,
+  education: 100,
+  relationship: 60,
+  website: 200,
+} as const;
 
 /**
- * Page « Modifier le profil » : les textes ici, les deux photos sur leur propre
- * écran (`/profile/photos`), accessible d'une ligne.
+ * Page « Modifier le profil » : les textes ici, les deux photos sur leur
+ * propre écran (`/profile/photos`), accessible d'une ligne.
  */
 export default function EditProfileScreen() {
   const { token, user, setUser } = useAuth();
@@ -46,10 +53,20 @@ export default function EditProfileScreen() {
 
   const [displayName, setDisplayName] = useState(params.displayName ?? user?.displayName ?? '');
   const [bio, setBio] = useState(params.bio ?? user?.bio ?? '');
+  const [pronouns, setPronouns] = useState(user?.pronouns ?? '');
+  const [work, setWork] = useState(user?.work ?? '');
+  const [education, setEducation] = useState(user?.education ?? '');
+  const [relationship, setRelationship] = useState(user?.relationship ?? '');
+  const [website, setWebsite] = useState(user?.website ?? '');
   /** Valeurs d'ouverture : sert à savoir s'il reste quelque chose à enregistrer. */
   const [initial] = useState(() => ({
     displayName: params.displayName ?? user?.displayName ?? '',
     bio: params.bio ?? user?.bio ?? '',
+    pronouns: user?.pronouns ?? '',
+    work: user?.work ?? '',
+    education: user?.education ?? '',
+    relationship: user?.relationship ?? '',
+    website: user?.website ?? '',
   }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +89,14 @@ export default function EditProfileScreen() {
    */
   const prefilled = params.displayName !== undefined || params.bio !== undefined;
   const dirty =
-    prefilled || trimmedName !== initial.displayName.trim() || bio.trim() !== initial.bio.trim();
+    prefilled ||
+    trimmedName !== initial.displayName.trim() ||
+    bio.trim() !== initial.bio.trim() ||
+    pronouns.trim() !== initial.pronouns.trim() ||
+    work.trim() !== initial.work.trim() ||
+    education.trim() !== initial.education.trim() ||
+    relationship.trim() !== initial.relationship.trim() ||
+    website.trim() !== initial.website.trim();
   /** Rien à envoyer ni en cours : « Enregistrer » reste sans effet. */
   const canSave = dirty && !saving && !nameIsEmpty;
 
@@ -87,18 +111,44 @@ export default function EditProfileScreen() {
       const updated = await api.updateProfile(token, {
         displayName: trimmedName,
         bio: bio.trim(),
+        pronouns: pronouns.trim(),
+        work: work.trim(),
+        education: education.trim(),
+        relationship: relationship.trim(),
+        website: website.trim(),
       });
       setUser(updated);
-      // Le profil en cache est mis à jour avant le retour : l'onglet Profil
+      // Le profil en cache est mis à jour avant le retour : l'écran Profil
       // affiche la nouvelle identité sans repasser par l'ancienne.
-      cache.patchProfile(user.id, { displayName: updated.displayName, bio: updated.bio });
+      cache.patchProfile(user.id, {
+        displayName: updated.displayName,
+        bio: updated.bio,
+        pronouns: updated.pronouns,
+        work: updated.work,
+        education: updated.education,
+        relationship: updated.relationship,
+        website: updated.website,
+      });
       router.back();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : fr.profile.saveError);
     } finally {
       setSaving(false);
     }
-  }, [bio, canSave, router, setUser, token, trimmedName, user]);
+  }, [
+    bio,
+    canSave,
+    education,
+    pronouns,
+    relationship,
+    router,
+    setUser,
+    token,
+    trimmedName,
+    user,
+    website,
+    work,
+  ]);
 
   if (!token || !user) {
     return <Redirect href="/login" />;
@@ -184,7 +234,11 @@ export default function EditProfileScreen() {
 
             <View style={[styles.row, { borderBottomColor: theme.border }]}>
               <ThemedText style={styles.rowLabel}>{fr.profile.usernameLabel}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.rowValue}>
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                style={styles.rowValue}>
                 @{user.username}
               </ThemedText>
             </View>
@@ -193,13 +247,13 @@ export default function EditProfileScreen() {
               onPress={() => router.push('/settings/location')}
               accessibilityRole="button"
               accessibilityLabel={fr.profile.cityLabel}
-              style={({ pressed }) => [
-                styles.row,
-                styles.rowLast,
-                pressed && { opacity: 0.6 },
-              ]}>
+              style={({ pressed }) => [styles.row, styles.rowLast, pressed && { opacity: 0.6 }]}>
               <ThemedText style={styles.rowLabel}>{fr.profile.cityLabel}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1} style={styles.rowValue}>
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                numberOfLines={1}
+                style={styles.rowValue}>
                 {city}
               </ThemedText>
               <Icon icon={ChevronRight} size={16} color={theme.textSecondary} />
@@ -218,9 +272,7 @@ export default function EditProfileScreen() {
               value={bio}
               onChangeText={(value) => {
                 setBio(value.slice(0, BIO_MAX_LENGTH));
-                requestAnimationFrame(() =>
-                  scrollRef.current?.scrollToEnd({ animated: false }),
-                );
+                requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: false }));
               }}
               onFocus={scrollToBio}
               placeholder={fr.profile.bioPlaceholder}
@@ -235,6 +287,47 @@ export default function EditProfileScreen() {
             </ThemedText>
           </View>
 
+          {/* Fiche « À propos » : mêmes lignes que le nom, bornées comme le DTO. */}
+          <View>
+            <EditRow
+              label={fr.profile.fieldPronouns}
+              placeholder={fr.profile.fieldPronounsPlaceholder}
+              value={pronouns}
+              onChangeText={setPronouns}
+              maxLength={ABOUT_MAX_LENGTH.pronouns}
+            />
+            <EditRow
+              label={fr.profile.fieldWork}
+              placeholder={fr.profile.fieldWorkPlaceholder}
+              value={work}
+              onChangeText={setWork}
+              maxLength={ABOUT_MAX_LENGTH.work}
+            />
+            <EditRow
+              label={fr.profile.fieldEducation}
+              placeholder={fr.profile.fieldEducationPlaceholder}
+              value={education}
+              onChangeText={setEducation}
+              maxLength={ABOUT_MAX_LENGTH.education}
+            />
+            <EditRow
+              label={fr.profile.fieldRelationship}
+              placeholder={fr.profile.fieldRelationshipPlaceholder}
+              value={relationship}
+              onChangeText={setRelationship}
+              maxLength={ABOUT_MAX_LENGTH.relationship}
+            />
+            <EditRow
+              label={fr.profile.fieldWebsite}
+              placeholder={fr.profile.fieldWebsitePlaceholder}
+              value={website}
+              onChangeText={setWebsite}
+              maxLength={ABOUT_MAX_LENGTH.website}
+              keyboardType="url"
+              last
+            />
+          </View>
+
           {error ? (
             <ThemedText type="small" style={{ color: theme.danger }}>
               {error}
@@ -243,6 +336,44 @@ export default function EditProfileScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
     </ThemedView>
+  );
+}
+
+/** Ligne de la fiche « À propos » : libellé à gauche, saisie à droite. */
+function EditRow({
+  label,
+  placeholder,
+  value,
+  onChangeText,
+  maxLength,
+  keyboardType,
+  last = false,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  maxLength: number;
+  keyboardType?: 'default' | 'url';
+  last?: boolean;
+}) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[styles.row, last && styles.rowLast, { borderBottomColor: theme.border }]}>
+      <ThemedText style={styles.rowLabel}>{label}</ThemedText>
+      <TextInput
+        value={value}
+        onChangeText={(next) => onChangeText(next.slice(0, maxLength))}
+        placeholder={placeholder}
+        placeholderTextColor={theme.textSecondary}
+        maxLength={maxLength}
+        keyboardType={keyboardType}
+        autoCapitalize="none"
+        accessibilityLabel={label}
+        style={[styles.rowInput, { color: theme.text }]}
+      />
+    </View>
   );
 }
 

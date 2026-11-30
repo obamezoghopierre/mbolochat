@@ -1,4 +1,4 @@
-import { Camera, ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft } from 'lucide-react-native';
 import { router, useFocusEffect, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -129,7 +129,6 @@ export function ReelsScreen() {
     };
   });
 
-  const openCreate = useCallback(() => router.push('/create'), []);
   const backToFeed = useCallback(() => router.navigate('/'), []);
 
   return (
@@ -142,8 +141,8 @@ export function ReelsScreen() {
         />
       </ReAnimated.View>
 
-      {/* En-tête sur la vidéo : retour au fil, titre, création — la barre du
-          bas est masquée, c'est la seule navigation de l'onglet. */}
+      {/* En-tête sur la vidéo : retour au fil seul — la barre du bas est
+          masquée, c'est la seule navigation de l'onglet. */}
       <View
         pointerEvents="box-none"
         style={[styles.header, { paddingTop: insets.top + Spacing.two }]}>
@@ -154,17 +153,6 @@ export function ReelsScreen() {
           accessibilityLabel={fr.social.reelsBackToFeed}
           style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}>
           <Icon icon={ChevronLeft} size={28} color={FeedSurface.onMedia} />
-        </Pressable>
-        <ThemedText accessibilityRole="header" style={[styles.title, OnMediaShadow]}>
-          {fr.tabs.reels}
-        </ThemedText>
-        <Pressable
-          onPress={openCreate}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={fr.social.createTitle}
-          style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}>
-          <Icon icon={Camera} size={24} color={FeedSurface.onMedia} />
         </Pressable>
       </View>
 
@@ -229,6 +217,10 @@ function ReelsPager({
           items={items}
           height={height}
           barInset={bottomInset}
+          // Ligne de progression juste au-dessus de la zone de gestes
+          // (inset système), comme les Reels d'Instagram ; le rail et les
+          // infos restent ancrés au-dessus de la même zone (géré par le pager).
+          progressInset={insets.bottom}
           playbackActive={playbackActive}
           refreshing={videos.refreshing}
           hasMore={videos.hasMore}
@@ -327,13 +319,6 @@ const styles = StyleSheet.create({
     height: FeedMetrics.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  title: {
-    ...Type.screenTitle,
-    flex: 1,
-    color: FeedSurface.onMedia,
-    fontWeight: '700',
-    textAlign: 'center',
   },
   emptyFill: {
     flex: 1,

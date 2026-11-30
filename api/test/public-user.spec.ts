@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { User } from '../src/db/schema.js';
-import { toPublicUser } from '../src/users/users.service.js';
+import { toPublicUser, toPublicUserView } from '../src/users/users.service.js';
 
 function user(overrides: Partial<User> = {}): User {
   return {
@@ -19,6 +19,11 @@ function user(overrides: Partial<User> = {}): User {
     birthday: null,
     gender: 'FEMALE',
     genderCustom: null,
+    pronouns: null,
+    work: null,
+    education: null,
+    relationship: null,
+    website: null,
     lastSeenAt: null,
     lastSeenVisibility: 'contacts',
     onlineVisibility: 'same_as_last_seen',
@@ -77,5 +82,32 @@ describe('toPublicUser', () => {
   it('ne renvoie pas de libellé libre pour les autres genres', () => {
     expect(toPublicUser(user({ gender: 'FEMALE', genderCustom: null })).genderCustom).toBeNull();
     expect(toPublicUser(user({ gender: 'MALE' })).genderCustom).toBeNull();
+  });
+
+  it('applique la visibilité du profil à la couverture et à la fiche « À propos »', () => {
+    const privateProfile = user({
+      profileVisibility: 'contacts',
+      coverUrl: '/uploads/user-1-cover.png',
+      pronouns: 'iel',
+      work: 'MboloChat',
+      education: 'Université',
+      relationship: 'En couple',
+      website: 'mbolochat.cd',
+    });
+    const hidden = toPublicUserView(privateProfile, { isContact: false, blocked: false });
+    expect(hidden.coverUrl).toBeNull();
+    expect(hidden.pronouns).toBeNull();
+    expect(hidden.work).toBeNull();
+    expect(hidden.education).toBeNull();
+    expect(hidden.relationship).toBeNull();
+    expect(hidden.website).toBeNull();
+
+    const visible = toPublicUserView(privateProfile, { isContact: true, blocked: false });
+    expect(visible.coverUrl).toBe('/uploads/user-1-cover.png');
+    expect(visible.pronouns).toBe('iel');
+    expect(visible.work).toBe('MboloChat');
+    expect(visible.education).toBe('Université');
+    expect(visible.relationship).toBe('En couple');
+    expect(visible.website).toBe('mbolochat.cd');
   });
 });

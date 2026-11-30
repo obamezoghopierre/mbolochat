@@ -13,11 +13,14 @@ import {
   blocks,
   feedSessions,
   follows,
+  mediaAssets,
+  publicationMedia,
   publicationReactions,
   publicationReposts,
   publicationSaves,
   publications,
   saveCollections,
+  suggestionDismissals,
   users,
   type TextPageStyle,
 } from '../db/schema.js';
@@ -35,8 +38,10 @@ import type {
 } from '../publications/publications.service.js';
 import {
   buildSessionOrder,
+  decodeAuthoredCursor,
   decodeFeedTimeCursor,
   decodeSessionCursor,
+  encodeAuthoredCursor,
   encodeFeedTimeCursor,
   encodeSessionCursor,
   type RankedCandidate,
@@ -159,6 +164,9 @@ function quotedPublicationVisibility(viewerId: string) {
 
 /** Republication portée par le profil listé (`/feed/reposts/:userId`). */
 const profileReposts = alias(publicationReposts, 'profile_reposts');
+
+/** Réaction « j'aime » du spectateur (`/feed/liked`), distincte de la jointure d'état. */
+const likedReactions = alias(publicationReactions, 'liked_reactions');
 
 type PublicationRow = {
   id: string;
@@ -394,33 +402,55 @@ export class FeedService {
       verified: boolean;
       followerCount: number;
       mutualCount: number;
+      /** Amis en commun (3 max) : nom et avatar, pour les visages Facebook. */
+      mutuals: Array<{ name: string; avatarUrl: string | null }>;
     }>
   > {
     const bounded = Math.min(Math.max(1, limit), 30);
     const result = await this.db.execute(sql`
       with mine as (
-        select following_id from follows where follower_id = ${viewerId}
+        select following_id, status from follows where follower_id = ${viewerId}
+      ),
+      -- Seuls les abonnements acceptés comptent comme « ami » : une demande
+      -- envoyée en attente ne doit ni exclure ni servir de raison.
+      mine_accepted as (
+        select following_id from mine where status = 'accepted'
       ),
       excluded as (
         select ${viewerId}::text as id
         union select following_id from mine
         union select blocked_id from blocks where blocker_id = ${viewerId}
         union select blocker_id from blocks where blocked_id = ${viewerId}
+        union select target_id from suggestion_dismissals where viewer_id = ${viewerId}
       ),
       mutual as (
-        select f.following_id as id, count(*)::int as n
+        select f.following_id as id, count(*)::int as n,
+               jsonb_agg(
+                 jsonb_build_object('name', mu.display_name, 'avatar', mu.avatar_url)
+                 order by mu.follower_count desc, mu.display_name
+               ) as all_mutuals
         from follows f
-        where f.follower_id in (select following_id from mine)
+        join users mu on mu.id = f.follower_id
+        where f.follower_id in (select following_id from mine_accepted)
           and f.status = 'accepted'
         group by f.following_id
+      ),
+      mutual_limited as (
+        select id, n, (
+          select jsonb_agg(e.m order by e.ord)
+          from jsonb_array_elements(all_mutuals) with ordinality as e(m, ord)
+          where e.ord <= 3
+        ) as mutuals
+        from mutual
       )
       select u.id, u.username, u.display_name, u.avatar_url, u.verified,
-             u.follower_count, coalesce(m.n, 0) as mutual_count
+             u.follower_count, coalesce(ml.n, 0) as mutual_count,
+             coalesce(ml.mutuals, '[]'::jsonb) as mutuals
       from users u
-      left join mutual m on m.id = u.id
+      left join mutual_limited ml on ml.id = u.id
       where u.deleted_at is null
         and u.id not in (select id from excluded)
-      order by coalesce(m.n, 0) desc, u.verified desc, u.follower_count desc, u.created_at desc
+      order by coalesce(ml.n, 0) desc, u.verified desc, u.follower_count desc, u.created_at desc
       limit ${bounded}
     `);
     const rows =
@@ -434,7 +464,27 @@ export class FeedService {
       verified: Boolean(row.verified),
       followerCount: Number(row.follower_count ?? 0),
       mutualCount: Number(row.mutual_count ?? 0),
+      mutuals: Array.isArray(row.mutuals)
+        ? (row.mutuals as Array<Record<string, unknown>>).map((entry) => ({
+            name: String(entry.name ?? ''),
+            avatarUrl: (entry.avatar as string | null) ?? null,
+          }))
+        : [],
     }));
+  }
+
+  /**
+   * « Ne plus suggérer » : mémorise l'écartement pour que le compte ne
+   * réapparaisse pas dans les prochaines listes de suggestions.
+   */
+  async dismissSuggestedAccount(
+    viewerId: string,
+    accountId: string,
+  ): Promise<void> {
+    await this.db
+      .insert(suggestionDismissals)
+      .values({ viewerId, targetId: accountId })
+      .onConflictDoNothing();
   }
 
   /**
@@ -596,6 +646,84 @@ export class FeedService {
   }
 
   /**
+   * Publications aimées par le spectateur, pour l'onglet « Aimé » de sa
+   * grille de profil. Mêmes règles de visibilité que les enregistrements.
+   */
+  async listLiked(
+    viewerId: string,
+    limit: number,
+    cursor?: string,
+  ): Promise<FeedPage> {
+    const bounded = Math.min(Math.max(1, limit), MAX_LIMIT);
+    // Toutes les réactions positives (« j'aime », « j'adore », « bravo »…)
+    // alimentent l'onglet « Aimé » : le client n'envoie qu'une réaction par
+    // publication, et en exclure une variante ferait disparaître des posts.
+    const conditions = [
+      eq(likedReactions.userId, viewerId),
+      ...visiblePublicationConditions(viewerId),
+    ];
+    if (cursor) {
+      const decoded = decodeFeedTimeCursor(cursor);
+      conditions.push(
+        sql`(${likedReactions.createdAt}, ${publications.id}) < (${decoded.createdAt.toISOString()}::timestamptz, ${decoded.id})`,
+      );
+    }
+    const rows = await this.db
+      .select({
+        ...this.feedColumns(viewerId),
+        likedAt: likedReactions.createdAt,
+      })
+      .from(likedReactions)
+      .innerJoin(
+        publications,
+        eq(publications.id, likedReactions.publicationId),
+      )
+      .innerJoin(users, eq(users.id, publications.authorId))
+      .leftJoin(
+        publicationReactions,
+        and(
+          eq(publicationReactions.publicationId, publications.id),
+          eq(publicationReactions.userId, viewerId),
+        ),
+      )
+      // `feedColumns` lit aussi l'état « enregistré » : sans cette jointure la
+      // requête référence une table absente du FROM et `/feed/liked` échoue.
+      .leftJoin(
+        publicationSaves,
+        and(
+          eq(publicationSaves.publicationId, publications.id),
+          eq(publicationSaves.userId, viewerId),
+        ),
+      )
+      .leftJoin(
+        publicationReposts,
+        and(
+          eq(publicationReposts.publicationId, publications.id),
+          eq(publicationReposts.userId, viewerId),
+        ),
+      )
+      .leftJoin(quotedPublications, quotedPublicationIdJoin())
+      .leftJoin(
+        quotedAuthors,
+        eq(quotedAuthors.id, quotedPublications.authorId),
+      )
+      .where(and(...conditions))
+      .orderBy(desc(likedReactions.createdAt), desc(publications.id))
+      .limit(bounded + 1);
+
+    const page = rows.slice(0, bounded);
+    const last = page.at(-1);
+    const items = await this.toItems(page, viewerId);
+    return {
+      items,
+      nextCursor:
+        rows.length > bounded && last?.likedAt
+          ? encodeFeedTimeCursor(last.likedAt, last.id)
+          : null,
+    };
+  }
+
+  /**
    * Publications d'un compte pour la grille de son profil, comme Instagram :
    * épinglées d'abord (3 au plus), puis les plus récentes. Mêmes règles de
    * visibilité que le fil (profil privé, blocages, modération).
@@ -605,6 +733,7 @@ export class FeedService {
     viewerId: string,
     limit: number,
     cursor?: string,
+    media?: 'video' | 'image',
   ): Promise<FeedPage> {
     const bounded = Math.min(Math.max(1, limit), MAX_LIMIT);
     const [target] = await this.db
@@ -652,11 +781,31 @@ export class FeedService {
       eq(publications.authorId, userId),
       ...this.baseConditions(viewerId),
     ];
+    // Onglets « Vidéo » / « Photo » de la grille : la publication doit
+    // contenir au moins un média du type demandé.
+    if (media === 'video' || media === 'image') {
+      conditions.push(sql`exists (
+        select 1 from ${publicationMedia}
+        join ${mediaAssets} on ${mediaAssets.id} = ${publicationMedia.assetId}
+        where ${publicationMedia.publicationId} = ${publications.id}
+          and ${mediaAssets.kind} = ${media}
+          and ${mediaAssets.deletedAt} is null
+      )`);
+    }
     if (cursor) {
-      const decoded = decodeFeedTimeCursor(cursor);
-      conditions.push(
-        sql`${publications.pinnedAt} is null and (${publications.createdAt}, ${publications.id}) < (${decoded.createdAt.toISOString()}::timestamptz, ${decoded.id})`,
-      );
+      const decoded = decodeAuthoredCursor(cursor);
+      // `coalesce` reproduit « épinglées d'abord » : les publications non
+      // épinglées ont la valeur `-infinity` et viennent après toutes les
+      // épinglées, sans sauter celles qui restent sur la page suivante.
+      conditions.push(sql`(
+        coalesce(${publications.pinnedAt}, '-infinity'::timestamptz),
+        ${publications.createdAt},
+        ${publications.id}
+      ) < (
+        ${decoded.pinnedAt?.toISOString() ?? '-infinity'}::timestamptz,
+        ${decoded.createdAt.toISOString()}::timestamptz,
+        ${decoded.id}
+      )`);
     }
     const rows = await this.db
       .select({
@@ -712,7 +861,11 @@ export class FeedService {
       items,
       nextCursor:
         rows.length > bounded && last
-          ? encodeFeedTimeCursor(last.createdAt, last.id)
+          ? encodeAuthoredCursor({
+              pinnedAt: last.pinnedAt,
+              createdAt: last.createdAt,
+              id: last.id,
+            })
           : null,
     };
   }

@@ -73,6 +73,8 @@ describe('Profil social (e2e)', () => {
       followsViewer: false,
       contentVisible: true,
       canInteract: true,
+      mutualCount: 0,
+      mutuals: [],
     });
   });
 

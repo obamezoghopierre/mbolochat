@@ -9,12 +9,9 @@ export interface ProfileConnection {
   avatarUrl: string | null;
   bio: string | null;
   verified: boolean;
-  /**
-   * Relation du visiteur avec ce compte. Absente si le serveur interrogé
-   * précède l'ajout du champ : l'écran retombe alors sur « Suivre ».
-   */
+  /** État du visiteur, demandé explicitement à l'API (`viewerState=1`). */
   followStatus?: 'none' | 'pending' | 'accepted';
-  /** Ce compte suit le visiteur (sert à proposer « Suivre en retour »). */
+  /** Ce compte suit le visiteur : sert au libellé « Suivre en retour ». */
   followsViewer?: boolean;
 }
 
@@ -31,7 +28,9 @@ export async function loadProfileConnections(
   kind: 'followers' | 'following',
   cursor?: string,
 ): Promise<ProfileConnectionsPage> {
-  const params = new URLSearchParams({ limit: '20' });
+  // `viewerState` garde la réponse par défaut inchangée pour les autres
+  // clients, tout en donnant à la liste l'état réel de chaque abonnement.
+  const params = new URLSearchParams({ limit: '20', viewerState: '1' });
   if (cursor) params.set('cursor', cursor);
   const path = `/users/${encodeURIComponent(userId)}/${kind}?${params.toString()}`;
   const controller = new AbortController();

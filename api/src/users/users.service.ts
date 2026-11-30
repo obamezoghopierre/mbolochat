@@ -28,12 +28,18 @@ export interface PublicUser {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
-  /** Bandeau du profil ; suit la même visibilité que la photo. */
+  /** Photo de couverture du profil (style Facebook). */
   coverUrl: string | null;
   /** Genre déclaré à l'inscription, pour choisir l'avatar par défaut. */
   gender: string | null;
   /** Libellé libre quand le genre est « Personnalisé ». */
   genderCustom: string | null;
+  /** Fiche « À propos » : pronom(s), travail, études, relation, site. */
+  pronouns: string | null;
+  work: string | null;
+  education: string | null;
+  relationship: string | null;
+  website: string | null;
   notificationsEnabled: boolean;
   /** Son des notifications poussées. */
   notificationSound: boolean;
@@ -49,10 +55,17 @@ export interface PublicUserView {
   displayName: string;
   bio: string | null;
   avatarUrl: string | null;
+  /** Couverture : même visibilité que la photo de profil. */
   coverUrl: string | null;
   gender: string | null;
   /** Libellé libre quand le genre est « Personnalisé ». */
   genderCustom: string | null;
+  /** Fiche « À propos », même visibilité que la bio. */
+  pronouns: string | null;
+  work: string | null;
+  education: string | null;
+  relationship: string | null;
+  website: string | null;
   createdAt: Date;
 }
 
@@ -66,6 +79,11 @@ export function toPublicUser(user: User): PublicUser {
     coverUrl: user.coverUrl,
     gender: user.gender,
     genderCustom: user.genderCustom,
+    pronouns: user.pronouns,
+    work: user.work,
+    education: user.education,
+    relationship: user.relationship,
+    website: user.website,
     notificationsEnabled: user.notificationsEnabled,
     notificationSound: user.notificationSound,
     notificationPreview: user.notificationPreview,
@@ -89,6 +107,11 @@ export function toPublicUserView(user: User, relation: ViewerRelation): PublicUs
     coverUrl: visible ? user.coverUrl : null,
     gender: user.gender,
     genderCustom: user.genderCustom,
+    pronouns: visible ? user.pronouns : null,
+    work: visible ? user.work : null,
+    education: visible ? user.education : null,
+    relationship: visible ? user.relationship : null,
+    website: visible ? user.website : null,
     createdAt: user.createdAt,
   };
 }
@@ -126,6 +149,10 @@ export interface UserProfile extends PublicUserView {
     contentVisible: boolean;
     /** Le visiteur peut-il commenter / mentionner / reposter ? */
     canInteract: boolean;
+    /** Amis en commun avec le visiteur (0 sur son propre profil). */
+    mutualCount: number;
+    /** Jusqu'à 3 visages d'amis en commun, triés par popularité. */
+    mutuals: Array<{ name: string; avatarUrl: string | null }>;
   };
 }
 
@@ -552,6 +579,11 @@ export class UsersService {
       bio?: string | null;
       avatarUrl?: string | null;
       coverUrl?: string | null;
+      pronouns?: string | null;
+      work?: string | null;
+      education?: string | null;
+      relationship?: string | null;
+      website?: string | null;
       notificationsEnabled?: boolean;
       notificationSound?: boolean;
       notificationPreview?: boolean;
@@ -562,6 +594,11 @@ export class UsersService {
     if (data.bio !== undefined) patch.bio = data.bio;
     if (data.avatarUrl !== undefined) patch.avatarUrl = data.avatarUrl;
     if (data.coverUrl !== undefined) patch.coverUrl = data.coverUrl;
+    if (data.pronouns !== undefined) patch.pronouns = data.pronouns;
+    if (data.work !== undefined) patch.work = data.work;
+    if (data.education !== undefined) patch.education = data.education;
+    if (data.relationship !== undefined) patch.relationship = data.relationship;
+    if (data.website !== undefined) patch.website = data.website;
     if (data.notificationsEnabled !== undefined) {
       patch.notificationsEnabled = data.notificationsEnabled;
     }
@@ -733,6 +770,13 @@ export class UsersService {
       .from(userSocialSettings)
       .where(eq(userSocialSettings.userId, user.id));
     const followStatus = isMe ? 'none' : await this.follows.followStatusOf(viewerId, user.id);
+    // « X amis en commun » façon Facebook : comptes suivis au statut
+    // « accepted » par le visiteur ET par le propriétaire du profil. Masqué
+    // sur son propre profil et quand le profil n'est pas visible.
+    const mutuals =
+      !isMe && canSeeProfile
+        ? await this.mutualFriends(viewerId, user.id)
+        : { count: 0, list: [] };
 
     const [messagesRow] = await this.db
       .select({ value: count() })
@@ -777,6 +821,11 @@ export class UsersService {
       coverUrl: view.coverUrl,
       gender: view.gender,
       genderCustom: view.genderCustom,
+      pronouns: view.pronouns,
+      work: view.work,
+      education: view.education,
+      relationship: view.relationship,
+      website: view.website,
       createdAt: view.createdAt,
       isMe,
       age: canSeeProfile ? calculateAge(user.birthday) : null,
@@ -801,7 +850,43 @@ export class UsersService {
           isMe ||
           (contentVisible &&
             canInteract(socialSettings?.commentPermission ?? 'everyone', socialFacts)),
+        mutualCount: mutuals.count,
+        mutuals: mutuals.list,
       },
+    };
+  }
+
+  /**
+   * Amis en commun entre le visiteur et un profil : les comptes que les deux
+   * suivent au statut « accepted ». Renvoie le total et jusqu'à 3 visages,
+   * triés par popularité — le rendu « X amis en commun » de Facebook.
+   */
+  private async mutualFriends(
+    viewerId: string,
+    profileId: string,
+  ): Promise<{ count: number; list: Array<{ name: string; avatarUrl: string | null }> }> {
+    const result = await this.db.execute(sql`
+      select u.display_name, u.avatar_url, count(*) over () as total
+      from follows fv
+      join follows ft
+        on ft.following_id = fv.following_id
+       and ft.follower_id = ${profileId}
+       and ft.status = 'accepted'
+      join users u on u.id = fv.following_id
+      where fv.follower_id = ${viewerId}
+        and fv.status = 'accepted'
+        and u.deleted_at is null
+      order by u.follower_count desc, u.display_name
+      limit 3
+    `);
+    const rows =
+      (result as unknown as { rows: Array<Record<string, unknown>> }).rows ?? [];
+    return {
+      count: rows.length > 0 ? Number(rows[0].total) : 0,
+      list: rows.map((row) => ({
+        name: String(row.display_name ?? ''),
+        avatarUrl: (row.avatar_url as string | null) ?? null,
+      })),
     };
   }
 

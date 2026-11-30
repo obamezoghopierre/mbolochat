@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { DRIZZLE, type Database } from '../db/db.module.js';
 import { blocks, follows, users } from '../db/schema.js';
 import { decodeKeysetCursor, encodeKeysetCursor } from '../common/keyset-cursor.js';
@@ -28,28 +29,29 @@ export interface ConnectionUser {
   avatarUrl: string | null;
   bio: string | null;
   verified: boolean;
-}
-
-/**
- * Ligne d'une liste d'abonnés vue par un visiteur précis : la relation du
- * visiteur y est jointe pour que l'app n'affiche jamais « Suivre » en face
- * d'un compte déjà suivi.
- */
-export interface ConnectionListRow extends ConnectionUser {
-  /** Relation du visiteur avec ce compte : aucune, demande envoyée, abonné. */
-  followStatus: 'none' | 'pending' | 'accepted';
-  /** Ce compte suit le visiteur. */
+  /**
+   * État du visiteur vis-à-vis de ce compte. Opt-in (`viewerState=1`) pour ne
+   * pas changer la forme des réponses des autres clients.
+   */
+  followStatus?: 'none' | 'pending' | 'accepted';
+  /**
+   * Ce compte suit le visiteur. Toujours rendu : l'app en a besoin pour
+   * proposer « Suivre en retour » sans seconde requête.
+   */
   followsViewer: boolean;
 }
 
 export interface ConnectionPage {
-  items: ConnectionListRow[];
+  items: ConnectionUser[];
   /** Curseur opaque pour la page suivante, `null` en fin de liste. */
   nextCursor: string | null;
 }
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
+
+/** Abonnements du visiteur, pour annoter une liste de connexions. */
+const viewerFollows = alias(follows, 'viewer_follows');
 
 /** Valeur par défaut des listes d'abonnés, partagée avec le contrôleur. */
 export const FOLLOW_LIST_DEFAULT_LIMIT = DEFAULT_LIMIT;
@@ -231,8 +233,16 @@ export class FollowsService {
     viewerId: string,
     limit: number,
     cursor?: string,
+    includeViewerState = false,
   ): Promise<ConnectionPage> {
-    return this.listConnections('followers', targetId, viewerId, limit, cursor);
+    return this.listConnections(
+      'followers',
+      targetId,
+      viewerId,
+      limit,
+      cursor,
+      includeViewerState,
+    );
   }
 
   /** Comptes suivis par `targetId`, filtrés par la visibilité du profil. */
@@ -241,8 +251,16 @@ export class FollowsService {
     viewerId: string,
     limit: number,
     cursor?: string,
+    includeViewerState = false,
   ): Promise<ConnectionPage> {
-    return this.listConnections('following', targetId, viewerId, limit, cursor);
+    return this.listConnections(
+      'following',
+      targetId,
+      viewerId,
+      limit,
+      cursor,
+      includeViewerState,
+    );
   }
 
   /**
@@ -277,6 +295,7 @@ export class FollowsService {
     viewerId: string,
     limit: number,
     cursor?: string,
+    includeViewerState = false,
   ): Promise<ConnectionPage> {
     const target = await this.loadTarget(targetId);
     const facts = await this.viewerFacts(viewerId, targetId);
@@ -298,29 +317,34 @@ export class FollowsService {
       );
     }
 
-    // Relation du visiteur avec chaque ligne, lue dans la même requête. Sans
-    // elle, l'app afficherait « Suivre » en face de comptes déjà suivis, et ne
-    // pourrait pas proposer « Suivre en retour ».
-    const viewerFollowStatus = sql<string | null>`(
-      select f.status from ${follows} f
-      where f.follower_id = ${viewerId} and f.following_id = ${users.id}
-      limit 1
-    )`;
+    // Relation inverse (ligne → visiteur) lue dans la même requête : sans
+    // elle, l'app ne pourrait pas proposer « Suivre en retour ». Le sens
+    // visiteur → ligne vient de la jointure `viewerFollows` ci-dessous.
     const viewerFollowedByRow = sql<boolean>`exists (
       select 1 from ${follows} f
       where f.follower_id = ${users.id} and f.following_id = ${viewerId} and f.status = 'accepted'
     )`;
 
     // Une ligne de plus que demandé : sa présence indique qu'une page suit.
+    // La jointure sur les abonnements du visiteur est toujours sûre (clé
+    // primaire), mais l'état n'est ajouté à la réponse que sur demande
+    // (`viewerState=1`) : la forme des réponses par défaut ne change pas.
     const rows = await this.db
       .select({
         ...this.connectionFields(),
-        followStatus: viewerFollowStatus,
+        viewerStatus: viewerFollows.status,
         followsViewer: viewerFollowedByRow,
         createdAtText: sql<string>`${follows.createdAt}::text`,
       })
       .from(follows)
       .innerJoin(users, eq(users.id, otherColumn))
+      .leftJoin(
+        viewerFollows,
+        and(
+          eq(viewerFollows.followerId, viewerId),
+          eq(viewerFollows.followingId, users.id),
+        ),
+      )
       .where(and(...conditions))
       .orderBy(desc(follows.createdAt), desc(otherColumn))
       .limit(bounded + 1);
@@ -329,10 +353,17 @@ export class FollowsService {
     const last = page.at(-1);
     return {
       items: page.map(
-        ({ createdAtText: _createdAtText, followStatus, ...rest }): ConnectionListRow => ({
-          ...rest,
-          followStatus: (followStatus ?? 'none') as ConnectionListRow['followStatus'],
-        }),
+        ({ createdAtText: _createdAtText, viewerStatus, followsViewer, ...rest }) => {
+          const item: ConnectionUser = {
+            ...rest,
+            followsViewer: Boolean(followsViewer),
+          };
+          if (includeViewerState) {
+            item.followStatus =
+              (viewerStatus as 'pending' | 'accepted' | null) ?? 'none';
+          }
+          return item;
+        },
       ),
       nextCursor:
         rows.length > bounded && last

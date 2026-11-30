@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -90,6 +91,17 @@ export class FeedController {
     return this.feed.suggestedAccounts(current.sub, limit);
   }
 
+  /** « Ne plus suggérer » : le compte est exclu des prochaines suggestions. */
+  @Post('suggested-accounts/:accountId/dismiss')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async dismissSuggested(
+    @CurrentUser() current: JwtPayload,
+    @Param('accountId') accountId: string,
+  ) {
+    await this.feed.dismissSuggestedAccount(current.sub, accountId);
+    return { ok: true };
+  }
+
   /** Publications d'un compte (grille du profil, épinglées d'abord). */
   @Get('authored/:userId')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
@@ -98,8 +110,21 @@ export class FeedController {
     @Param('userId') userId: string,
     @Query('limit', new DefaultValuePipe(FEED_DEFAULT_LIMIT), ParseIntPipe) limit: number,
     @Query('cursor') cursor?: string,
+    @Query('media') media?: string,
   ) {
-    return this.feed.listAuthored(userId, current.sub, limit, cursor);
+    const kind = media === 'video' || media === 'image' ? media : undefined;
+    return this.feed.listAuthored(userId, current.sub, limit, cursor, kind);
+  }
+
+  /** Publications aimées par le spectateur (onglet « Aimé » de sa grille). */
+  @Get('liked')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async liked(
+    @CurrentUser() current: JwtPayload,
+    @Query('limit', new DefaultValuePipe(FEED_DEFAULT_LIMIT), ParseIntPipe) limit: number,
+    @Query('cursor') cursor?: string,
+  ) {
+    return this.feed.listLiked(current.sub, limit, cursor);
   }
 
   /** Republications d'un compte, pour sa grille de profil. */

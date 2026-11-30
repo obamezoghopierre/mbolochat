@@ -1,6 +1,6 @@
-import { ChevronLeft, Home, MapPin, Plus, Search, Users } from 'lucide-react-native';
-import { router, useFocusEffect, useNavigation } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Home, MapPin, Plus, Search, Users } from "lucide-react-native";
+import { router, useFocusEffect, useNavigation } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -14,58 +14,63 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance,
-} from 'react-native';
+} from "react-native";
 import ReAnimated, {
   interpolate,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
-} from 'react-native-reanimated';
-import { useNetworkState } from 'expo-network';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FadeIn } from '@/components/fade-in';
-import { Icon } from '@/components/icon';
-import { ThemedText } from '@/components/themed-text';
+import { FadeIn } from "@/components/fade-in";
+import { Icon } from "@/components/icon";
+import { ThemedText } from "@/components/themed-text";
 import {
   FeedSurface,
   Motion,
-  Radii,
   Spacing,
   TabBarHeight,
-  TabBarSurface,
   Type,
-} from '@/constants/theme';
-import { fr } from '@/i18n/fr';
-import type { FeedPost, FeedTab } from '@/lib/types';
-import { COMMENTS_SHEET_SNAP_RATIO, CommentsSheet } from './pager/comments-sheet';
-import { FLOW_TOP_BAR, FeedPager, type FeedPagerActions } from './pager/feed-pager';
-import { OnMediaShadow, useTextPostTones } from './pager/feed-tokens';
-import { useFeed } from './use-feed';
-import { apiReachable, subscribeApiHealth } from '@/lib/api-health';
-import { feedChromeHidden, resetFeedChromeTracking, showFeedChrome } from '@/lib/feed-chrome';
-import { markLaunchReady } from '@/lib/launch-gate';
-import { resolveMediaUrl } from '@/lib/media-url';
-import { Image } from 'expo-image';
-import { isPlayableVideo, primaryMedia } from './pager/feed-media';
-import { useReportPublication } from './use-report-publication';
-import { useAuth } from '@/lib/auth-context';
-import { SuggestedAccountsCard } from './suggested-accounts-card';
-import { DiscoverView } from '../discover/discover-view';
-import { renderReelsEmpty } from './reels-view';
-import { FeedPostSkeleton } from './feed-skeleton';
+} from "@/constants/theme";
+import { useTheme } from "@/hooks/use-theme";
+import { fr } from "@/i18n/fr";
+import type { FeedPost, FeedTab } from "@/lib/types";
+import {
+  COMMENTS_SHEET_SNAP_RATIO,
+  CommentsSheet,
+} from "./pager/comments-sheet";
+import { FLOW_TOP_BAR, FeedPager } from "./pager/feed-pager";
+import { OnMediaShadow, useTextPostTones } from "./pager/feed-tokens";
+import { useFeed } from "./use-feed";
+import { apiReachable, subscribeApiHealth } from "@/lib/api-health";
+import {
+  feedChromeHidden,
+  resetFeedChromeTracking,
+  showFeedChrome,
+} from "@/lib/feed-chrome";
+import { markLaunchReady } from "@/lib/launch-gate";
+import { resolveMediaUrl } from "@/lib/media-url";
+import { Image } from "expo-image";
+import { isPlayableVideo, primaryMedia } from "./pager/feed-media";
+import { useReportPublication } from "./use-report-publication";
+import { useAuth } from "@/lib/auth-context";
+import { SuggestedAccountsCard } from "./suggested-accounts-card";
+import { DiscoverView } from "../discover/discover-view";
+import { ReelsLayer } from "./reels-layer";
+import { FeedPostSkeleton } from "./feed-skeleton";
 
 /** Onglets du haut : Local, Découvrir (grille Explorer), puis les fils chronologiques. */
-type TopTab = FeedTab | 'discover';
+type TopTab = FeedTab | "discover";
 
 const TABS: { id: TopTab; label: string }[] = [
-  { id: 'local', label: fr.social.feedTabs.local },
-  { id: 'discover', label: fr.social.feedTabs.discover },
-  { id: 'for-you', label: fr.social.feedTabs.forYou },
-  { id: 'following', label: fr.social.feedTabs.following },
+  { id: "local", label: fr.social.feedTabs.local },
+  { id: "discover", label: fr.social.feedTabs.discover },
+  { id: "for-you", label: fr.social.feedTabs.forYou },
+  { id: "following", label: fr.social.feedTabs.following },
 ];
 
-const DEFAULT_TAB: FeedTab = 'for-you';
+const DEFAULT_TAB: FeedTab = "for-you";
 const NOTICE_DURATION = 2600;
 /** Largeur du voyant d'onglet : partagée entre le style et le centrage animé. */
 const TAB_UNDERLINE_WIDTH = 18;
@@ -90,7 +95,7 @@ export function FeedScreen() {
    * montés (liste, scroll et historique préservés).
    */
   const [discoverMounted, setDiscoverMounted] = useState(false);
-  if (tab === 'discover' && !discoverMounted) {
+  if (tab === "discover" && !discoverMounted) {
     setDiscoverMounted(true);
   }
   const [commentsPost, setCommentsPost] = useState<FeedPost | null>(null);
@@ -117,7 +122,7 @@ export function FeedScreen() {
       tabBarHidden: hidden,
       // Le conteneur du tab bar doit aussi se rétracter, sinon React
       // Navigation réserve 58 px vides sous la feuille.
-      tabBarStyle: hidden ? { display: 'none', height: 0 } : undefined,
+      tabBarStyle: hidden ? { display: "none", height: 0 } : undefined,
     } as never);
     return () => {
       navigation.setOptions({
@@ -149,24 +154,31 @@ export function FeedScreen() {
   const feedTransformStyle = useAnimatedStyle(() => {
     const spaceAbove = Math.min(Math.max(sheetPosition.value, 0), screenHeight);
     // Échelle continue : 1 quand la feuille est fermée ou basse, ~0.25 en haut.
-    const scale = Math.min(1, Math.max(0.2, (spaceAbove - Spacing.two) / feedHeight));
+    const scale = Math.min(
+      1,
+      Math.max(0.2, (spaceAbove - Spacing.two) / feedHeight),
+    );
     // Poids du rétrécissement : 0 = feed plein écran, 1 = carte épinglée en haut.
     const shrink = Math.min(
       1,
       Math.max(0, (cardTopLimit - spaceAbove) / (cardTopLimit - sheetOpenTop)),
     );
     // Bas de la carte visuelle au ras du bord haut de la feuille.
-    const pinnedTy = spaceAbove - Spacing.two - (screenHeight + feedHeight * scale) / 2;
+    const pinnedTy =
+      spaceAbove - Spacing.two - (screenHeight + feedHeight * scale) / 2;
     return {
       transform: [{ translateY: pinnedTy * shrink }, { scale }],
     };
   });
   const feedRadiusStyle = useAnimatedStyle(() => {
     const spaceAbove = Math.min(Math.max(sheetPosition.value, 0), screenHeight);
-    const scale = Math.min(1, Math.max(0.2, (spaceAbove - Spacing.two) / feedHeight));
+    const scale = Math.min(
+      1,
+      Math.max(0.2, (spaceAbove - Spacing.two) / feedHeight),
+    );
     return {
       borderRadius: interpolate(scale, [1, 0.2], [0, 18]),
-      overflow: 'hidden',
+      overflow: "hidden",
     };
   });
 
@@ -174,7 +186,9 @@ export function FeedScreen() {
   // en arrière-plan. `Tabs` garde les écrans montés : sans ces deux signaux, la
   // vidéo continuait de jouer sous l'onglet Messages.
   const [screenFocused, setScreenFocused] = useState(true);
-  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
+  const [appActive, setAppActive] = useState(
+    AppState.currentState === "active",
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -184,8 +198,8 @@ export function FeedScreen() {
   );
 
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      setAppActive(state === 'active');
+    const subscription = AppState.addEventListener("change", (state) => {
+      setAppActive(state === "active");
     });
     return () => subscription.remove();
   }, []);
@@ -224,7 +238,9 @@ export function FeedScreen() {
 
   const onPagerSettled = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const index = Math.round(event.nativeEvent.contentOffset.x / Math.max(1, width));
+      const index = Math.round(
+        event.nativeEvent.contentOffset.x / Math.max(1, width),
+      );
       const next = TABS[index]?.id;
       if (next) {
         setTab(next);
@@ -235,45 +251,57 @@ export function FeedScreen() {
 
   return (
     <View style={styles.screen}>
-      <ReAnimated.View style={[styles.screen, feedTransformStyle, feedRadiusStyle]}>
-      <Animated.ScrollView
-        ref={pager}
-        testID="feed-horizontal-pager"
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        bounces={false}
-        scrollEnabled
-        directionalLockEnabled
-        onScroll={Animated.event(
-          [{ nativeEvent: { contentOffset: { x: pagerScrollX } } }],
-          { useNativeDriver: true },
-        )}
-        onMomentumScrollEnd={onPagerSettled}
-        style={styles.screen}>
-        {TABS.map((entry) => (
-          <View key={entry.id} style={[styles.screen, { width }]}>
-            {entry.id === 'discover' ? (
-              discoverMounted ? (
-                <DiscoverView topPadding={insets.top + FLOW_TOP_BAR} />
+      <ReAnimated.View
+        style={[styles.screen, feedTransformStyle, feedRadiusStyle]}
+      >
+        <Animated.ScrollView
+          ref={pager}
+          testID="feed-horizontal-pager"
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          bounces={false}
+          scrollEnabled
+          directionalLockEnabled
+          onScroll={Animated.event(
+            [{ nativeEvent: { contentOffset: { x: pagerScrollX } } }],
+            { useNativeDriver: true },
+          )}
+          onMomentumScrollEnd={onPagerSettled}
+          style={styles.screen}
+        >
+          {TABS.map((entry) => (
+            <View key={entry.id} style={[styles.screen, { width }]}>
+              {entry.id === "discover" ? (
+                discoverMounted ? (
+                  <DiscoverView
+                    topPadding={insets.top + FLOW_TOP_BAR}
+                    onReelsOpenChange={setReelsOpen}
+                  />
+                ) : (
+                  <View style={[styles.screen, { width }]} />
+                )
               ) : (
-                <View style={[styles.screen, { width }]} />
-              )
-            ) : (
-            <FeedSurfaceView
-              tab={entry.id}
-              deferNetwork={entry.id !== DEFAULT_TAB && !homeReady}
-              onHomeReady={entry.id === DEFAULT_TAB ? markHomeReady : undefined}
-              topInset={insets.top}
-              onOpenComments={setCommentsPost}
-              hideOverlays={commentsPost !== null}
-              playbackActive={entry.id === tab && screenFocused && appActive}
-              onReelsOpenChange={entry.id === tab ? setReelsOpen : undefined}
-            />
-            )}
-          </View>
-        ))}
-      </Animated.ScrollView>
+                <FeedSurfaceView
+                  tab={entry.id}
+                  deferNetwork={entry.id !== DEFAULT_TAB && !homeReady}
+                  onHomeReady={
+                    entry.id === DEFAULT_TAB ? markHomeReady : undefined
+                  }
+                  topInset={insets.top}
+                  onOpenComments={setCommentsPost}
+                  hideOverlays={commentsPost !== null}
+                  playbackActive={
+                    entry.id === tab && screenFocused && appActive
+                  }
+                  onReelsOpenChange={
+                    entry.id === tab ? setReelsOpen : undefined
+                  }
+                />
+              )}
+            </View>
+          ))}
+        </Animated.ScrollView>
       </ReAnimated.View>
 
       {/* Barre du haut FIXE : posée une seule fois au-dessus du pager, elle ne
@@ -318,16 +346,17 @@ function FeedTopBar({
   // Fil libre façon Instagram : bandeau opaque à la teinte des cartes, les
   // posts défilent dessous.
   const tones = useTextPostTones();
+  const theme = useTheme();
   // La loupe ouvre la page de recherche dédiée (`/search`), comme Instagram :
   // la grille Découvrir, elle, n'a plus de champ de recherche.
-  const openSearch = useCallback(() => router.push('/search'), []);
+  const openSearch = useCallback(() => router.push("/search"), []);
   // Masquée au défilement vers le bas, comme Instagram : la barre remonte de
   // toute sa hauteur et revient dès qu'on remonte un peu.
   const barHeight = topInset + FLOW_TOP_BAR;
   const slideStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -barHeight * feedChromeHidden.value }],
   }));
-  const openCreate = useCallback(() => router.push('/create'), []);
+  const openCreate = useCallback(() => router.push("/create"), []);
 
   // Rangée d'onglets scrollable (façon TikTok) : les libellés défilent et
   // l'onglet actif se centre, mais « + » et la loupe restent fixes — ils sont
@@ -363,19 +392,16 @@ function FeedTopBar({
   }, []);
 
   // Centre l'onglet actif dans la bande visible, comme TikTok.
-  const centerTab = useCallback(
-    (id: TopTab, animated: boolean) => {
-      const vw = viewportW.current;
-      const layout = tabLayouts.current.get(id);
-      if (!vw || !layout) {
-        return;
-      }
-      const maxX = Math.max(0, contentW.current - vw);
-      const x = Math.min(Math.max(layout.x + layout.width / 2 - vw / 2, 0), maxX);
-      strip.current?.scrollTo({ x, animated });
-    },
-    [],
-  );
+  const centerTab = useCallback((id: TopTab, animated: boolean) => {
+    const vw = viewportW.current;
+    const layout = tabLayouts.current.get(id);
+    if (!vw || !layout) {
+      return;
+    }
+    const maxX = Math.max(0, contentW.current - vw);
+    const x = Math.min(Math.max(layout.x + layout.width / 2 - vw / 2, 0), maxX);
+    strip.current?.scrollTo({ x, animated });
+  }, []);
 
   useEffect(() => {
     centerTab(tab, true);
@@ -398,17 +424,24 @@ function FeedTopBar({
     [updateMetrics],
   );
 
-  const measureTab = useCallback((id: TopTab, x: number, width: number) => {
-    tabLayouts.current.set(id, { x, width });
-    if (tabLayouts.current.size === TABS.length) {
-      setTabCenters(
-        TABS.map((entry) => {
-          const layout = tabLayouts.current.get(entry.id);
-          return layout ? layout.x + layout.width / 2 : 0;
-        }),
-      );
-    }
-  }, []);
+  const measureTab = useCallback(
+    (id: TopTab, x: number, width: number) => {
+      tabLayouts.current.set(id, { x, width });
+      if (tabLayouts.current.size === TABS.length) {
+        setTabCenters(
+          TABS.map((entry) => {
+            const layout = tabLayouts.current.get(entry.id);
+            return layout ? layout.x + layout.width / 2 : 0;
+          }),
+        );
+        // Tous les onglets sont mesurés : on centre l'actif tout de suite —
+        // les appels précédents (montage, onLayout de la bande) tombaient
+        // avant les mesures et ne faisaient rien.
+        centerTab(tab, false);
+      }
+    },
+    [centerTab, tab],
+  );
 
   // Indicateur unique glissant d'un onglet à l'autre : scrollX du pager (en
   // pixels) → position entre les centres mesurés. `clamp` évite le dépassement
@@ -420,113 +453,125 @@ function FeedTopBar({
     return scrollX.interpolate({
       inputRange: TABS.map((_, index) => index * pageWidth),
       outputRange: tabCenters.map((center) => center - TAB_UNDERLINE_WIDTH / 2),
-      extrapolate: 'clamp',
+      extrapolate: "clamp",
     });
   }, [pageWidth, scrollX, tabCenters]);
 
   return (
     <>
-    <ReAnimated.View
-      pointerEvents="box-none"
-      style={[
-        styles.fixedTop,
-        { height: barHeight, backgroundColor: tones.surface },
-        slideStyle,
-      ]}>
-      <View
-        style={[styles.topBar, { paddingTop: topInset + Spacing.two }]}
-        pointerEvents="box-none">
-        <View style={styles.topBarSide} />
-        <ScrollView
-          ref={strip}
-          horizontal
-          scrollEnabled={canScroll}
-          showsHorizontalScrollIndicator={false}
-          snapToOffsets={snapOffsets}
-          decelerationRate="fast"
-          onLayout={onStripLayout}
-          onContentSizeChange={onStripContentSize}
-          contentContainerStyle={styles.tabsContent}
-          style={styles.tabsScroll}>
-          <View style={styles.tabsRow} accessibilityRole="tablist">
-            {TABS.map((entry) => {
-              const active = entry.id === tab;
-              return (
-                <Pressable
-                  key={entry.id}
-                  onPress={() => onTabChange(entry.id)}
-                  onLayout={(event) =>
-                    measureTab(
-                      entry.id,
-                      event.nativeEvent.layout.x,
-                      event.nativeEvent.layout.width,
-                    )
-                  }
-                  hitSlop={8}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  style={styles.tab}>
-                  <ThemedText
-                    numberOfLines={1}
-                    style={[
-                      styles.tabLabel,
-                      { color: tones.textFaint },
-                      active && styles.tabLabelActive,
-                    ]}>
-                    {entry.label}
-                  </ThemedText>
-                  <View style={styles.tabUnderline} />
-                </Pressable>
-              );
-            })}
-            {/* Voyant unique qui glisse avec le pager : il prend la place des
+      <ReAnimated.View
+        pointerEvents="box-none"
+        style={[
+          styles.fixedTop,
+          { height: barHeight, backgroundColor: tones.surface },
+          slideStyle,
+        ]}
+      >
+        <View
+          style={[styles.topBar, { paddingTop: topInset + Spacing.two }]}
+          pointerEvents="box-none"
+        >
+          <View style={styles.topBarSide} />
+          <ScrollView
+            ref={strip}
+            horizontal
+            scrollEnabled={canScroll}
+            showsHorizontalScrollIndicator={false}
+            snapToOffsets={snapOffsets}
+            decelerationRate="fast"
+            onLayout={onStripLayout}
+            onContentSizeChange={onStripContentSize}
+            contentContainerStyle={styles.tabsContent}
+            style={styles.tabsScroll}
+          >
+            <View style={styles.tabsRow} accessibilityRole="tablist">
+              {TABS.map((entry) => {
+                const active = entry.id === tab;
+                return (
+                  <Pressable
+                    key={entry.id}
+                    onPress={() => onTabChange(entry.id)}
+                    onLayout={(event) =>
+                      measureTab(
+                        entry.id,
+                        event.nativeEvent.layout.x,
+                        event.nativeEvent.layout.width,
+                      )
+                    }
+                    hitSlop={8}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    style={styles.tab}
+                  >
+                    <ThemedText
+                      numberOfLines={1}
+                      style={[
+                        styles.tabLabel,
+                        { color: tones.textFaint },
+                        active && styles.tabLabelActive,
+                        active && { color: theme.accent },
+                      ]}
+                    >
+                      {entry.label}
+                    </ThemedText>
+                    <View style={styles.tabUnderline} />
+                  </Pressable>
+                );
+              })}
+              {/* Voyant unique qui glisse avec le pager : il prend la place des
                 anciens underline par onglet, qui sautaient à la fin du swipe. */}
-            {indicatorX ? (
-              <Animated.View
-                pointerEvents="none"
-                style={[
-                  styles.tabUnderline,
-                  styles.tabIndicator,
-                  { transform: [{ translateX: indicatorX }] },
-                ]}
-              />
-            ) : null}
+              {indicatorX ? (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[
+                    styles.tabUnderline,
+                    styles.tabIndicator,
+                    { backgroundColor: theme.accent },
+                    { transform: [{ translateX: indicatorX }] },
+                  ]}
+                />
+              ) : null}
+            </View>
+          </ScrollView>
+          <View style={[styles.topBarSide, styles.topBarSideRight]}>
+            <Pressable
+              onPress={openSearch}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={fr.social.discoverSearch}
+              style={({ pressed }) => [
+                styles.roundButton,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Icon icon={Search} size={22} color={tones.text} />
+            </Pressable>
           </View>
-        </ScrollView>
-        <View style={[styles.topBarSide, styles.topBarSideRight]}>
-          <Pressable
-            onPress={openSearch}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={fr.social.discoverSearch}
-            style={({ pressed }) => [styles.roundButton, pressed && styles.pressed]}>
-            <Icon icon={Search} size={22} color={tones.text} />
-          </Pressable>
         </View>
-      </View>
 
-      <Pressable
-        onPress={openCreate}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={fr.social.createTitle}
-        style={({ pressed }) => [
-          styles.createFab,
-          { top: topInset + Spacing.two, left: Spacing.three },
-          pressed && styles.pressed,
-        ]}>
-        <Icon icon={Plus} size={24} color={tones.text} strokeWidth={2.6} />
-      </Pressable>
-    </ReAnimated.View>
-    {/* Zone de la barre d'état : reste couverte quand la barre glisse, comme
+        <Pressable
+          onPress={openCreate}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={fr.social.createTitle}
+          style={({ pressed }) => [
+            styles.createFab,
+            { top: topInset + Spacing.two, left: Spacing.three },
+            pressed && styles.pressed,
+          ]}
+        >
+          <Icon icon={Plus} size={24} color={tones.text} strokeWidth={2.6} />
+        </Pressable>
+      </ReAnimated.View>
+      {/* Zone de la barre d'état : reste couverte quand la barre glisse, comme
         Instagram — le fil ne passe jamais sous l'heure et la batterie. */}
-    <View
-      pointerEvents="none"
-      style={[
-        styles.fixedTop,
-        { height: topInset, backgroundColor: tones.surface },
-      ]}
-    />
+      <View
+        pointerEvents="none"
+        style={[
+          styles.fixedTop,
+          { height: topInset, backgroundColor: tones.surface },
+        ]}
+      />
     </>
   );
 }
@@ -558,9 +603,10 @@ function FeedSurfaceView({
   // Reels ouverts depuis une vidéo du fil : la vidéo touchée puis les
   // suivantes, page par page. `mediaIndex` désigne la diapositive vidéo
   // quand elle appartient à un carrousel.
-  const [reelsFrom, setReelsFrom] = useState<{ id: string; mediaIndex?: number } | null>(
-    null,
-  );
+  const [reelsFrom, setReelsFrom] = useState<{
+    id: string;
+    mediaIndex?: number;
+  } | null>(null);
   const [screenHeight, setScreenHeight] = useState(0);
   const feed = useFeed(tab, { deferNetwork });
 
@@ -584,7 +630,9 @@ function FeedSurfaceView({
     };
   }, [firstPost, launchMediaReady, onHomeReady]);
   const homeContentReady =
-    feed.status !== 'loading' && screenHeight > 0 && (!firstPost || launchMediaReady);
+    feed.status !== "loading" &&
+    screenHeight > 0 &&
+    (!firstPost || launchMediaReady);
   // L'écran de lancement se retire dès que le fil est dessiné — squelette de
   // chargement compris, comme Facebook et Instagram : le placeholder apparaît
   // progressivement au lieu de laisser un écran noir pendant la requête.
@@ -600,16 +648,14 @@ function FeedSurfaceView({
     }
   }, [homeContentReady, onHomeReady]);
   // État réseau : le fil reste lisible hors ligne (contenu déjà chargé), mais
-  // l'utilisateur doit savoir pourquoi rien de nouveau n'arrive.
-  const network = useNetworkState();
-  // Joignabilité réelle de l'API : `expo-network` peut annoncer « hors
-  // ligne » à tort (VPN, réseau privé, validation « internet »), alors que
-  // les requêtes passent. La bannière ne s'affiche que si l'API est
-  // injoignable ou si le réseau est coupé sans preuve du contraire.
+  // l'utilisateur doit savoir pourquoi rien de nouveau n'arrive. La bannière
+  // suit uniquement la joignabilité prouvée par les requêtes (`apiHealth`) :
+  // `expo-network` annonce « hors ligne » à tort au démarrage (VPN, réseau
+  // privé, validation « internet »), ce qui faisait réapparaître la bannière
+  // pendant que le fil chargeait normalement.
   const [apiHealth, setApiHealth] = useState<boolean | null>(apiReachable());
   useEffect(() => subscribeApiHealth(setApiHealth), []);
-  const offline =
-    apiHealth === false || (network.isConnected === false && apiHealth !== true);
+  const offline = apiHealth === false;
   // La vidéo couvre tout l'écran, y compris sous la zone de gestes système —
   // comme un fil vidéo immersif. La barre d'onglets (transparente sur le fil)
   // flotte par-dessus : les overlays remontent de sa hauteur + l'inset pour ne
@@ -643,12 +689,17 @@ function FeedSurfaceView({
     // Une vidéo de carrousel s'ouvre comme une-Reel : la publication est
     // réduite à la seule diapositive touchée (même id, donc mêmes actions).
     const slide =
-      reelsFrom.mediaIndex != null ? tapped.media?.[reelsFrom.mediaIndex] : undefined;
+      reelsFrom.mediaIndex != null
+        ? tapped.media?.[reelsFrom.mediaIndex]
+        : undefined;
     const head: FeedPost =
-      slide?.kind === 'video' && slide.url ? { ...tapped, media: [slide] } : tapped;
-    return [head, ...feed.items.slice(start + 1).filter(isPlayableVideo)].filter(
-      isPlayableVideo,
-    );
+      slide?.kind === "video" && slide.url
+        ? { ...tapped, media: [slide] }
+        : tapped;
+    return [
+      head,
+      ...feed.items.slice(start + 1).filter(isPlayableVideo),
+    ].filter(isPlayableVideo);
   }, [feed.items, reelsFrom]);
   const reelsVisible = reelSeed.length > 0;
   const closeReels = useCallback(() => setReelsFrom(null), []);
@@ -660,10 +711,13 @@ function FeedSurfaceView({
     if (!reelsVisible) {
       return;
     }
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      closeReels();
-      return true;
-    });
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        closeReels();
+        return true;
+      },
+    );
     return () => subscription.remove();
   }, [closeReels, reelsVisible]);
   const pagerActions = {
@@ -680,7 +734,9 @@ function FeedSurfaceView({
     // Réouverture du compositeur texte en mode édition.
     edit: (post: FeedPost) =>
       router.push(
-        post.format === 'text' ? `/create/text?id=${post.id}` : `/post/edit/${post.id}`,
+        post.format === "text"
+          ? `/create/text?id=${post.id}`
+          : `/post/edit/${post.id}`,
       ),
     report: (post: FeedPost) => report.open(post),
     onOpenComments,
@@ -714,23 +770,28 @@ function FeedSurfaceView({
   return (
     <View
       style={styles.container}
-      onLayout={(event) => setScreenHeight(event.nativeEvent.layout.height)}>
+      onLayout={(event) => setScreenHeight(event.nativeEvent.layout.height)}
+    >
       {feed.items.length === 0 ? (
         // Centré entre la barre du haut et la barre d'onglets flottante :
         // sans ces marges, le bas (suggestions) passe sous la navigation.
-        <View
-          style={[
+        // ScrollView : quand le message vide + la carte suggestions dépassent
+        // la hauteur, le contenu défile au lieu d'être rogné en haut/bas.
+        <ScrollView
+          style={styles.container}
+          contentContainerStyle={[
             styles.emptyFill,
             { paddingTop: topInset + FLOW_TOP_BAR, paddingBottom: barInset },
-          ]}>
+          ]}
+        >
           {renderEmpty(feed, tab)}
           {/* Fil vide (nouveau compte) : des comptes à suivre pour démarrer. */}
-          {feed.status === 'ready' && token ? (
+          {feed.status === "ready" && token ? (
             <View style={styles.emptySuggestions}>
               <SuggestedAccountsCard token={token} />
             </View>
           ) : null}
-        </View>
+        </ScrollView>
       ) : (
         // Le fil se pose en fondu sur le squelette : le passage des blocs gris
         // aux vraies cartes ne fait pas de saut visuel.
@@ -746,9 +807,13 @@ function FeedSurfaceView({
             hideOverlays={hideOverlays}
             onLoadMore={feed.loadMore}
             onRefresh={feed.refresh}
-            onOpenReels={(post, mediaIndex) => setReelsFrom({ id: post.id, mediaIndex })}
+            onOpenReels={(post, mediaIndex) =>
+              setReelsFrom({ id: post.id, mediaIndex })
+            }
             freshPosts={feed.freshPosts}
             onShowFresh={feed.refresh}
+            // Fil muet par défaut, comme Instagram ; les Reels gardent le son.
+            defaultMuted
             actions={pagerActions}
           />
         </FadeIn>
@@ -757,15 +822,16 @@ function FeedSurfaceView({
       {reelsVisible ? (
         <ReelsLayer
           // Nouvelle ouverture = nouvelle séquence, en partant de la vidéo touchée.
-          key={`${reelsFrom?.id ?? ''}:${reelsFrom?.mediaIndex ?? ''}`}
+          key={`${reelsFrom?.id ?? ""}:${reelsFrom?.mediaIndex ?? ""}`}
           tab={tab}
           seed={reelSeed}
           homeActions={pagerActions}
           onOpenComments={onOpenComments}
           height={height}
-          // Barre du bas masquée en Reels : les infos et le rail descendent
-          // au-dessus de la seule zone système, et la ligne de progression s'y
-          // plaque.
+          // Barre du bas masquée en Reels : la ligne de progression se plaque
+          // juste au-dessus de la zone de gestes, comme les Reels
+          // d'Instagram ; les infos et le rail restent au-dessus de la même
+          // zone.
           barInset={insets.bottom + Spacing.four}
           progressInset={insets.bottom}
           topInset={topInset}
@@ -776,7 +842,10 @@ function FeedSurfaceView({
       ) : null}
 
       {offline ? (
-        <View style={[styles.offline, { top: topInset + Spacing.six }]} pointerEvents="none">
+        <View
+          style={[styles.offline, { top: topInset + Spacing.six }]}
+          pointerEvents="none"
+        >
           <ThemedText type="small" style={styles.offlineText}>
             {fr.social.offlineNotice}
           </ThemedText>
@@ -792,10 +861,15 @@ function FeedSurfaceView({
               opacity: noticeOpacity,
               top: topInset + Spacing.six,
               backgroundColor:
-                feed.notice.tone === 'error' ? FeedSurface.noticeError : FeedSurface.noticeInfo,
+                feed.notice.tone === "error"
+                  ? FeedSurface.noticeError
+                  : FeedSurface.noticeInfo,
             },
-          ]}>
-          <ThemedText style={styles.noticeText}>{feed.notice.message}</ThemedText>
+          ]}
+        >
+          <ThemedText style={styles.noticeText}>
+            {feed.notice.message}
+          </ThemedText>
         </Animated.View>
       ) : null}
 
@@ -811,153 +885,15 @@ function FeedSurfaceView({
 }
 
 /**
- * Reels plein écran ouverts depuis une vidéo du fil, comme Instagram : la vidéo
- * touchée et celles qui la suivent dans le fil, puis le fil vidéo dédié de
- * l'onglet (`?format=video`), chargé au fur et à mesure. Les doublons avec le
- * fil d'accueil sont écartés.
- */
-function ReelsLayer({
-  tab,
-  seed,
-  homeActions,
-  onOpenComments,
-  height,
-  barInset,
-  progressInset,
-  topInset,
-  playbackActive,
-  hideOverlays,
-  onClose,
-}: {
-  tab: FeedTab;
-  seed: FeedPost[];
-  homeActions: FeedPagerActions;
-  onOpenComments: (post: FeedPost) => void;
-  height: number;
-  barInset: number;
-  /** Distance au bord bas de la ligne de progression (sans barre : l'inset système). */
-  progressInset: number;
-  topInset: number;
-  playbackActive: boolean;
-  hideOverlays: boolean;
-  onClose: () => void;
-}) {
-  const videos = useFeed(tab, { format: 'video' });
-  // La séquence de départ est figée à l'ouverture : la liste ne saute pas
-  // sous le doigt si le fil d'accueil se recharge pendant le visionnage.
-  const [seedIds] = useState(() => seed.map((post) => post.id));
-  const homeById = useMemo(() => new Map(seed.map((post) => [post.id, post])), [seed]);
-  const items = useMemo(() => {
-    const head = seedIds
-      .map((id) => homeById.get(id))
-      .filter((post): post is FeedPost => Boolean(post));
-    const taken = new Set(head.map((post) => post.id));
-    const more = videos.items.filter((post) => isPlayableVideo(post) && !taken.has(post.id));
-    return [...head, ...more];
-  }, [homeById, seedIds, videos.items]);
-  const loadMoreVideos = videos.loadMore;
-  useEffect(() => {
-    if (items.length === 0 && videos.status === 'ready' && videos.hasMore && !videos.loadingMore) {
-      loadMoreVideos();
-    }
-  }, [items.length, videos.hasMore, videos.loadingMore, videos.status, loadMoreVideos]);
-
-  // Une action part vers le fil qui détient la publication : le fil d'accueil
-  // pour la séquence de départ, le fil vidéo pour la suite.
-  const actions = useMemo<FeedPagerActions>(() => {
-    const home = (post: FeedPost) => homeById.has(post.id);
-    return {
-      ...homeActions,
-      toggleLike: (post) => (home(post) ? homeActions.toggleLike(post) : videos.toggleLike(post)),
-      setReaction: (post, kind) =>
-        home(post) ? homeActions.setReaction(post, kind) : videos.setReaction(post, kind),
-      dismiss: (post) => (home(post) ? homeActions.dismiss(post) : videos.dismiss(post)),
-      muteAuthor: (post) =>
-        home(post) ? homeActions.muteAuthor(post) : videos.muteAuthor(post),
-      toggleSave: (post) =>
-        home(post) ? homeActions.toggleSave(post) : videos.toggleSave(post),
-      toggleRepost: (post) =>
-        home(post) ? homeActions.toggleRepost(post) : videos.toggleRepost(post),
-      follow: (post) => (home(post) ? homeActions.follow(post) : videos.follow(post)),
-      unfollow: (post) => (home(post) ? homeActions.unfollow(post) : videos.unfollow(post)),
-      remove: (post) => (home(post) ? homeActions.remove(post) : videos.remove(post)),
-      replacePost: (post) =>
-        home(post) ? homeActions.replacePost(post) : videos.replacePost(post),
-      onOpenComments,
-    };
-  }, [homeActions, homeById, onOpenComments, videos]);
-
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <FeedPager
-        mode="pager"
-        items={items}
-        initialIndex={0}
-        height={height}
-        barInset={barInset}
-        progressInset={progressInset}
-        playbackActive={playbackActive}
-        refreshing={false}
-        hasMore={videos.hasMore || videos.status === 'loading'}
-        hideOverlays={hideOverlays}
-        onLoadMore={videos.loadMore}
-        onRefresh={() => undefined}
-        actions={actions}
-      />
-      {items.length === 0 ? (
-        <View
-          style={[
-            styles.emptyFill,
-            styles.reelsEmpty,
-            { paddingBottom: barInset },
-          ]}>
-          {renderReelsEmpty(videos)}
-        </View>
-      ) : null}
-      {items.length > 0 && videos.loadingMore ? (
-        <View style={[styles.footer, { bottom: barInset + Spacing.five }]}>
-          <ActivityIndicator color={FeedSurface.onMedia} />
-        </View>
-      ) : null}
-      {items.length > 0 && videos.status === 'error' ? (
-        <Pressable
-          onPress={videos.loadMore}
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            styles.retry,
-            styles.reelsRetry,
-            { bottom: barInset + Spacing.five },
-            pressed && styles.pressed,
-          ]}>
-          <ThemedText style={styles.retryText}>{fr.social.feedRetry}</ThemedText>
-        </Pressable>
-      ) : null}
-      {hideOverlays ? null : (
-        <Pressable
-          onPress={onClose}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel={fr.social.reelsClose}
-          style={({ pressed }) => [
-            styles.reelsBack,
-            { top: topInset + Spacing.two },
-            pressed && styles.pressed,
-          ]}>
-          <Icon icon={ChevronLeft} size={28} color={FeedSurface.onMedia} />
-        </Pressable>
-      )}
-    </View>
-  );
-}
-
-/**
  * Précharge le premier média du fil (image, ou poster d'une vidéo) dans le
  * cache d'`expo-image`, plafonné pour ne jamais retenir l'écran de lancement.
  */
 const FIRST_MEDIA_TIMEOUT_MS = 1500;
 function prefetchFirstMedia(post: FeedPost): Promise<void> {
   const media = primaryMedia(post);
-  const url = resolveMediaUrl(media?.kind === 'video' ? media.posterUrl : media?.url ?? null);
+  const url = resolveMediaUrl(
+    media?.kind === "video" ? media.posterUrl : (media?.url ?? null),
+  );
   if (!url) {
     return Promise.resolve();
   }
@@ -970,16 +906,13 @@ function prefetchFirstMedia(post: FeedPost): Promise<void> {
   ]);
 }
 
-function renderEmpty(
-  feed: ReturnType<typeof useFeed>,
-  tab: FeedTab,
-) {
-  if (feed.status === 'loading') {
+function renderEmpty(feed: ReturnType<typeof useFeed>, tab: FeedTab) {
+  if (feed.status === "loading") {
     // Squelette calqué sur la publication (comme Instagram/Facebook) plutôt
     // qu'un spinner : la forme du contenu est visible pendant le chargement.
     return <FeedPostSkeleton />;
   }
-  if (feed.status === 'error') {
+  if (feed.status === "error") {
     return (
       <View style={styles.centered}>
         <ThemedText style={[styles.centeredTitle, OnMediaShadow]}>
@@ -991,13 +924,16 @@ function renderEmpty(
         <Pressable
           onPress={feed.retry}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.retry, pressed && styles.pressed]}>
-          <ThemedText style={styles.retryText}>{fr.social.feedRetry}</ThemedText>
+          style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
+        >
+          <ThemedText style={styles.retryText}>
+            {fr.social.feedRetry}
+          </ThemedText>
         </Pressable>
       </View>
     );
   }
-  if (tab === 'following') {
+  if (tab === "following") {
     return (
       <View style={styles.centered}>
         <Icon icon={Users} size={40} color={FeedSurface.onMediaFaint} />
@@ -1010,7 +946,7 @@ function renderEmpty(
       </View>
     );
   }
-  if (tab === 'local') {
+  if (tab === "local") {
     return (
       <View style={styles.centered}>
         <Icon icon={MapPin} size={40} color={FeedSurface.onMediaFaint} />
@@ -1026,8 +962,12 @@ function renderEmpty(
   return (
     <View style={styles.centered}>
       <Icon icon={Home} size={40} color={FeedSurface.onMediaFaint} />
-      <ThemedText style={[styles.centeredTitle, OnMediaShadow]}>{fr.social.feedTitle}</ThemedText>
-      <ThemedText style={[styles.centeredText, OnMediaShadow]}>{fr.social.feedBody}</ThemedText>
+      <ThemedText style={[styles.centeredTitle, OnMediaShadow]}>
+        {fr.social.feedTitle}
+      </ThemedText>
+      <ThemedText style={[styles.centeredText, OnMediaShadow]}>
+        {fr.social.feedBody}
+      </ThemedText>
     </View>
   );
 }
@@ -1040,35 +980,37 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  emptySuggestions: { alignSelf: 'stretch', marginTop: Spacing.four },
+  emptySuggestions: { alignSelf: "stretch", marginTop: Spacing.four },
   emptyFill: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    // flexGrow (et non flex) : dans un contentContainer de ScrollView, le
+    // contenu reste centré quand il tient, et grandit/défile sinon.
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   // Calque unique posé au-dessus du pager horizontal : la barre reste fixe
   // pendant le swipe, contrairement aux anciennes copies par onglet.
   reelsBack: {
-    position: 'absolute',
+    position: "absolute",
     left: Spacing.three,
     width: 40,
     height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   fixedTop: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
   },
   topBar: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: Spacing.three,
     paddingBottom: Spacing.two,
   },
@@ -1076,134 +1018,127 @@ const styles = StyleSheet.create({
     // Même largeur que le bouton de création : les onglets se centrent dans
     // l'espace restant et ne passent jamais dessous.
     width: 44,
-    alignItems: 'flex-start',
+    alignItems: "flex-start",
   },
   topBarSideRight: {
-    alignItems: 'flex-end',
+    alignItems: "flex-end",
   },
   // Rangée d'onglets scrollable entre les deux boutons fixes : le ScrollView
   // prend toute la place restante, les libellés dépassent et se coupent au
   // bord sans jamais passer sous « + » ou la loupe.
   tabsScroll: {
     flex: 1,
-    alignSelf: 'stretch',
+    alignSelf: "stretch",
   },
   // `flexGrow` + `justifyContent: 'center'` : les onglets restent centrés
   // quand tout tient à l'écran, et le conteneur s'élargit pour défiler
   // quand ça déborde (façon barre TikTok).
   tabsContent: {
     flexGrow: 1,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
   },
   tabsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.two,
     paddingHorizontal: Spacing.one,
   },
   tab: {
-    alignItems: 'center',
+    alignItems: "center",
     paddingVertical: Spacing.one,
   },
   tabLabel: {
     ...Type.body,
-    fontWeight: '600',
+    fontWeight: "600",
     color: FeedSurface.onMediaFaint,
   },
   tabLabelActive: {
-    // Même cyan que l'onglet actif de la barre du bas.
-    color: TabBarSurface.active,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   tabUnderline: {
     marginTop: Spacing.one,
     height: 2,
     width: TAB_UNDERLINE_WIDTH,
     borderRadius: 1,
-    backgroundColor: 'transparent',
+    backgroundColor: "transparent",
   },
   // Voyant glissant : calqué sur la place de l'underline (même hauteur, même
   // retrait bas) mais positionné en absolu dans la rangée et transléaté par
   // l'animation du pager.
   tabIndicator: {
-    position: 'absolute',
+    position: "absolute",
     left: 0,
     bottom: Spacing.one,
     marginTop: 0,
-    backgroundColor: TabBarSurface.active,
   },
   roundButton: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
   },
   offline: {
-    position: 'absolute',
-    alignSelf: 'center',
+    position: "absolute",
+    alignSelf: "center",
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     borderRadius: 12,
-    backgroundColor: 'rgba(20,22,26,0.86)',
+    backgroundColor: "rgba(20,22,26,0.86)",
   },
   offlineText: {
     color: FeedSurface.onMedia,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   notice: {
-    position: 'absolute',
-    alignSelf: 'center',
-    maxWidth: '86%',
+    position: "absolute",
+    alignSelf: "center",
+    maxWidth: "86%",
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     borderRadius: 12,
   },
   noticeText: {
     color: FeedSurface.onMedia,
-    fontWeight: '600',
-    textAlign: 'center',
+    fontWeight: "600",
+    textAlign: "center",
   },
-  // Calque transparent cerclé de bleu : le média reste visible dessous et le
-  // bouton ne se confond plus avec la pastille « Suivre » (rouge, plus bas).
+  // « + » nu sur le média : pas de fond ni de contour, comme les autres
+  // actions de l'en-tête.
   createFab: {
-    position: 'absolute',
+    position: "absolute",
     width: 44,
     height: 44,
-    borderRadius: Radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: FeedSurface.accent,
+    alignItems: "center",
+    justifyContent: "center",
   },
   footer: {
-    position: 'absolute',
-    alignSelf: 'center',
+    position: "absolute",
+    alignSelf: "center",
   },
   centered: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     gap: Spacing.two,
     paddingHorizontal: Spacing.four,
   },
   centeredTitle: {
     ...Type.sectionTitle,
     color: FeedSurface.onMedia,
-    textAlign: 'center',
+    textAlign: "center",
   },
   centeredText: {
     ...Type.body,
     color: FeedSurface.onMediaSoft,
-    textAlign: 'center',
+    textAlign: "center",
     maxWidth: 320,
   },
   reelsRetry: {
-    position: 'absolute',
-    alignSelf: 'center',
+    position: "absolute",
+    alignSelf: "center",
   },
   reelsEmpty: {
     backgroundColor: FeedSurface.background,
@@ -1217,7 +1152,7 @@ const styles = StyleSheet.create({
   },
   retryText: {
     ...Type.caption,
-    fontWeight: '700',
+    fontWeight: "700",
     color: FeedSurface.onFollow,
   },
   pressed: {

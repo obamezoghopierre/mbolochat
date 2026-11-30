@@ -1,10 +1,17 @@
 import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { Redirect, Stack } from 'expo-router';
+import { Redirect, Stack, useRouter } from 'expo-router';
 import { ImagePlus } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
@@ -19,41 +26,37 @@ import { useAuth } from '@/lib/auth-context';
 import { cache } from '@/lib/cache';
 import { resolveMediaUrl } from '@/lib/media-url';
 
-/**
- * Grand côté envoyé. L'avatar est réduit à une vignette carrée ; la couverture
- * garde assez de détail pour couvrir toute la largeur d'un écran, sans jamais
- * approcher le plafond serveur (4 Mo décodés).
- */
+/** Grand côté envoyé pour la photo de profil, sous le plafond serveur. */
 const AVATAR_MAX_EDGE = 1080;
-const COVER_MAX_EDGE = 1600;
 const JPEG_QUALITY = 0.85;
 
-/** Les deux photos du profil, gérées au même endroit. */
+/** Photo en cours d'envoi : une seule opération média à la fois. */
 type PhotoTarget = 'avatar' | 'cover';
 
 /**
  * « Photos du profil » : la couverture et la photo de profil se changent ici,
  * sans passer par la modification du profil. Deux formats différents, un seul
- * écran, une seule logique de permission et d'envoi.
+ * écran — la couverture garde son ajusteur dédié (`/profile/cover-edit`),
+ * puisqu'elle se recadre dans le cadre exact du profil.
  */
 export default function ProfilePhotosScreen() {
   const { token, user, setUser } = useAuth();
   const theme = useTheme();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState<PhotoTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const send = useCallback(
-    async (target: PhotoTarget, uri: string) => {
+  /** Envoi de la seule photo qui se recadre ici : la photo de profil. */
+  const sendAvatar = useCallback(
+    async (uri: string) => {
       if (!token || !user) {
         return;
       }
-      setBusy(target);
+      setBusy('avatar');
       setError(null);
       try {
-        const context = ImageManipulator.manipulate(uri, {
-          maxWidth: target === 'cover' ? COVER_MAX_EDGE : AVATAR_MAX_EDGE,
-        });
+        const context = ImageManipulator.manipulate(uri, { maxWidth: AVATAR_MAX_EDGE });
         const rendered = await context.renderAsync();
         const reduced = await rendered.saveAsync({
           compress: JPEG_QUALITY,
@@ -63,27 +66,13 @@ export default function ProfilePhotosScreen() {
         if (!reduced.base64) {
           throw new Error('Image vide');
         }
-        const updated =
-          target === 'cover'
-            ? await api.uploadCover(token, reduced.base64, 'image/jpeg')
-            : await api.uploadAvatar(token, reduced.base64, 'image/jpeg');
+        const updated = await api.uploadAvatar(token, reduced.base64, 'image/jpeg');
         setUser(updated);
         // Le cache du profil suit : l'onglet Profil affiche la nouvelle photo
         // sans repasser par l'ancienne au retour.
-        cache.patchProfile(
-          updated.id,
-          target === 'cover'
-            ? { coverUrl: updated.coverUrl }
-            : { avatarUrl: updated.avatarUrl },
-        );
+        cache.patchProfile(updated.id, { avatarUrl: updated.avatarUrl });
       } catch (err) {
-        setError(
-          err instanceof ApiError
-            ? err.message
-            : target === 'cover'
-              ? fr.profile.coverUploadError
-              : fr.profile.uploadError,
-        );
+        setError(err instanceof ApiError ? err.message : fr.profile.uploadError);
       } finally {
         setBusy(null);
       }
@@ -91,83 +80,80 @@ export default function ProfilePhotosScreen() {
     [setUser, token, user],
   );
 
-  const pick = useCallback(
-    async (target: PhotoTarget) => {
-      if (!token || busy) {
-        return;
-      }
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        setError(fr.profile.photoPermission);
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: target === 'cover' ? [ProfileMetrics.coverRatio, 1] : [1, 1],
-        quality: 1,
-      });
-      const asset = result.canceled ? null : result.assets?.[0];
-      if (asset) {
-        await send(target, asset.uri);
-      }
-    },
-    [busy, send, token],
-  );
+  const pickAvatar = useCallback(async () => {
+    if (!token || busy) {
+      return;
+    }
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setError(fr.profile.photoPermission);
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 1,
+    });
+    const asset = result.canceled ? null : result.assets?.[0];
+    if (asset) {
+      await sendAvatar(asset.uri);
+    }
+  }, [busy, sendAvatar, token]);
 
-  const remove = useCallback(
-    async (target: PhotoTarget) => {
-      if (!token || !user || busy) {
-        return;
-      }
-      setBusy(target);
-      setError(null);
-      try {
-        const updated =
-          target === 'cover' ? await api.deleteCover(token) : await api.deleteAvatar(token);
-        setUser(updated);
-        cache.patchProfile(
-          updated.id,
-          target === 'cover'
-            ? { coverUrl: updated.coverUrl }
-            : { avatarUrl: updated.avatarUrl },
-        );
-      } catch (err) {
-        setError(
-          err instanceof ApiError
-            ? err.message
-            : target === 'cover'
-              ? fr.profile.coverRemoveError
-              : fr.profile.removePhotoError,
-        );
-      } finally {
-        setBusy(null);
-      }
-    },
-    [busy, setUser, token, user],
-  );
+  const removeCover = useCallback(async () => {
+    if (!token || !user || busy) {
+      return;
+    }
+    setBusy('cover');
+    setError(null);
+    try {
+      const updated = await api.deleteCover(token);
+      setUser(updated);
+      cache.patchProfile(updated.id, { coverUrl: updated.coverUrl });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : fr.profile.coverRemoveError);
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, setUser, token, user]);
 
-  const confirmRemove = useCallback(
-    (target: PhotoTarget) => {
-      if (busy) {
-        return;
-      }
-      const cover = target === 'cover';
-      Alert.alert(
-        cover ? fr.profile.coverRemoveTitle : fr.profile.removePhotoTitle,
-        cover ? fr.profile.coverRemoveBody : fr.profile.removePhotoBody,
-        [
-          { text: fr.common.cancel, style: 'cancel' },
-          {
-            text: cover ? fr.profile.coverRemove : fr.profile.removePhoto,
-            style: 'destructive',
-            onPress: () => void remove(target),
-          },
-        ],
-      );
-    },
-    [busy, remove],
-  );
+  const removeAvatar = useCallback(async () => {
+    if (!token || !user || busy) {
+      return;
+    }
+    setBusy('avatar');
+    setError(null);
+    try {
+      const updated = await api.deleteAvatar(token);
+      setUser(updated);
+      cache.patchProfile(updated.id, { avatarUrl: updated.avatarUrl });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : fr.profile.removePhotoError);
+    } finally {
+      setBusy(null);
+    }
+  }, [busy, setUser, token, user]);
+
+  const confirmRemoveCover = useCallback(() => {
+    if (busy) {
+      return;
+    }
+    Alert.alert(fr.profile.coverRemoveTitle, fr.profile.coverRemoveBody, [
+      { text: fr.common.cancel, style: 'cancel' },
+      { text: fr.profile.coverRemove, style: 'destructive', onPress: () => void removeCover() },
+    ]);
+  }, [busy, removeCover]);
+
+  const confirmRemoveAvatar = useCallback(() => {
+    if (busy) {
+      return;
+    }
+    Alert.alert(fr.profile.removePhotoTitle, fr.profile.removePhotoBody, [
+      { text: fr.common.cancel, style: 'cancel' },
+      { text: fr.profile.removePhoto, style: 'destructive', onPress: () => void removeAvatar() },
+    ]);
+  }, [busy, removeAvatar]);
 
   if (!token || !user) {
     return <Redirect href="/login" />;
@@ -186,8 +172,10 @@ export default function ProfilePhotosScreen() {
 
         <View style={styles.slot}>
           <ThemedText style={styles.slotLabel}>{fr.profile.coverLabel}</ThemedText>
+          {/* Aperçu du bandeau tel qu'il apparaît sur le profil ; il ouvre
+              l'ajusteur qui recadre dans ce cadre exact. */}
           <Pressable
-            onPress={() => void pick('cover')}
+            onPress={() => router.push('/profile/cover-edit')}
             disabled={busy !== null}
             accessibilityRole="button"
             accessibilityLabel={cover ? fr.profile.coverChange : fr.profile.coverAdd}
@@ -221,22 +209,18 @@ export default function ProfilePhotosScreen() {
           </ThemedText>
           <View style={styles.actions}>
             <Pressable
-              onPress={() => void pick('cover')}
+              onPress={() => router.push('/profile/cover-edit')}
               disabled={busy !== null}
               accessibilityRole="button"
               hitSlop={6}
               style={({ pressed }) => [(pressed || busy !== null) && styles.pressed]}>
               <ThemedText style={[styles.action, { color: theme.accent }]}>
-                {busy === 'cover'
-                  ? fr.profile.coverUploading
-                  : cover
-                    ? fr.profile.coverChange
-                    : fr.profile.coverAdd}
+                {cover ? fr.profile.coverChange : fr.profile.coverAdd}
               </ThemedText>
             </Pressable>
             {cover ? (
               <Pressable
-                onPress={() => confirmRemove('cover')}
+                onPress={confirmRemoveCover}
                 disabled={busy !== null}
                 accessibilityRole="button"
                 hitSlop={6}
@@ -253,7 +237,7 @@ export default function ProfilePhotosScreen() {
           <ThemedText style={styles.slotLabel}>{fr.profile.avatarLabel}</ThemedText>
           <View style={styles.avatarRow}>
             <Pressable
-              onPress={() => void pick('avatar')}
+              onPress={() => void pickAvatar()}
               disabled={busy !== null}
               accessibilityRole="button"
               accessibilityLabel={user.avatarUrl ? fr.profile.changePhoto : fr.profile.avatarAdd}
@@ -263,7 +247,7 @@ export default function ProfilePhotosScreen() {
                 <Avatar
                   name={user.displayName}
                   uri={user.avatarUrl}
-                  size={ProfileMetrics.avatar}
+                  size={ProfileMetrics.avatarSize}
                   gender={user.gender}
                 />
                 {busy === 'avatar' ? (
@@ -275,7 +259,7 @@ export default function ProfilePhotosScreen() {
             </Pressable>
             <View style={styles.avatarActions}>
               <Pressable
-                onPress={() => void pick('avatar')}
+                onPress={() => void pickAvatar()}
                 disabled={busy !== null}
                 accessibilityRole="button"
                 hitSlop={6}
@@ -290,7 +274,7 @@ export default function ProfilePhotosScreen() {
               </Pressable>
               {user.avatarUrl ? (
                 <Pressable
-                  onPress={() => confirmRemove('avatar')}
+                  onPress={confirmRemoveAvatar}
                   disabled={busy !== null}
                   accessibilityRole="button"
                   hitSlop={6}

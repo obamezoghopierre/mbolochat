@@ -5,50 +5,50 @@
  * durées d'animation. Les écrans ne doivent plus écrire de valeur en dur.
  */
 
-import '@/global.css';
+import "@/global.css";
 
-import { Platform, type TextStyle } from 'react-native';
+import { Platform, type TextStyle } from "react-native";
 
-const ACCENT = '#3C87F7';
+const ACCENT = "#3C87F7";
 
 export const Colors = {
   light: {
-    text: '#0B0F14',
-    textSecondary: '#5B6672',
-    background: '#F5F7FA',
-    backgroundElement: '#FFFFFF',
-    backgroundElevated: '#FFFFFF',
-    backgroundSelected: '#E9EEF5',
-    border: '#DFE5EC',
-    accent: '#2F6FDB',
-    accentSoft: '#E3EDFF',
-    onAccent: '#FFFFFF',
-    danger: '#D92D20',
-    error: '#D92D20',
-    buttonGlass: 'rgba(255,255,255,0.38)',
-    buttonGlassBorder: 'rgba(11,15,20,0.14)',
-    buttonGlassHighlight: 'rgba(255,255,255,0.90)',
+    text: "#0B0F14",
+    textSecondary: "#5B6672",
+    background: "#F5F7FA",
+    backgroundElement: "#FFFFFF",
+    backgroundElevated: "#FFFFFF",
+    backgroundSelected: "#E9EEF5",
+    border: "#DFE5EC",
+    accent: "#2F6FDB",
+    accentSoft: "#E3EDFF",
+    onAccent: "#FFFFFF",
+    danger: "#D92D20",
+    error: "#D92D20",
+    buttonGlass: "rgba(255,255,255,0.38)",
+    buttonGlassBorder: "rgba(11,15,20,0.14)",
+    buttonGlassHighlight: "rgba(255,255,255,0.90)",
     /** Balayage lumineux des squelettes de chargement (sur `backgroundSelected`). */
-    skeletonShimmer: 'rgba(255,255,255,0.6)',
+    skeletonShimmer: "rgba(255,255,255,0.6)",
   },
   dark: {
-    text: '#F2F5F8',
-    textSecondary: '#8A97A8',
-    background: '#0B0F14',
-    backgroundElement: '#121820',
-    backgroundElevated: '#1A222D',
-    backgroundSelected: '#1F2936',
-    border: '#1E2833',
+    text: "#F2F5F8",
+    textSecondary: "#8A97A8",
+    background: "#0B0F14",
+    backgroundElement: "#121820",
+    backgroundElevated: "#1A222D",
+    backgroundSelected: "#1F2936",
+    border: "#1E2833",
     accent: ACCENT,
-    accentSoft: '#13243D',
-    onAccent: '#FFFFFF',
-    danger: '#FF5A5F',
-    error: '#FF5A5F',
-    buttonGlass: 'rgba(255,255,255,0.10)',
-    buttonGlassBorder: 'rgba(255,255,255,0.20)',
-    buttonGlassHighlight: 'rgba(255,255,255,0.26)',
+    accentSoft: "#13243D",
+    onAccent: "#FFFFFF",
+    danger: "#FF5A5F",
+    error: "#FF5A5F",
+    buttonGlass: "rgba(255,255,255,0.10)",
+    buttonGlassBorder: "rgba(255,255,255,0.20)",
+    buttonGlassHighlight: "rgba(255,255,255,0.26)",
     /** Balayage lumineux des squelettes de chargement (sur `backgroundSelected`). */
-    skeletonShimmer: 'rgba(255,255,255,0.08)',
+    skeletonShimmer: "rgba(255,255,255,0.08)",
   },
 } as const;
 
@@ -62,25 +62,25 @@ export type ThemeScheme = keyof typeof Colors;
 export const Fonts = Platform.select({
   ios: {
     /** iOS `UIFontDescriptorSystemDesignDefault` */
-    sans: 'system-ui',
+    sans: "system-ui",
     /** iOS `UIFontDescriptorSystemDesignSerif` */
-    serif: 'ui-serif',
+    serif: "ui-serif",
     /** iOS `UIFontDescriptorSystemDesignRounded` */
-    rounded: 'ui-rounded',
+    rounded: "ui-rounded",
     /** iOS `UIFontDescriptorSystemDesignMonospaced` */
-    mono: 'ui-monospace',
+    mono: "ui-monospace",
   },
   default: {
-    sans: 'normal',
-    serif: 'serif',
-    rounded: 'normal',
-    mono: 'monospace',
+    sans: "normal",
+    serif: "serif",
+    rounded: "normal",
+    mono: "monospace",
   },
   web: {
-    sans: 'var(--font-display)',
-    serif: 'var(--font-serif)',
-    rounded: 'var(--font-rounded)',
-    mono: 'var(--font-mono)',
+    sans: "var(--font-display)",
+    serif: "var(--font-serif)",
+    rounded: "var(--font-rounded)",
+    mono: "var(--font-mono)",
   },
 });
 
@@ -122,8 +122,8 @@ export const Radii = {
 
 /** Échelle typographique unique. */
 export const Type = {
-  screenTitle: { fontSize: 22, lineHeight: 28, fontWeight: '600' },
-  sectionTitle: { fontSize: 17, lineHeight: 22, fontWeight: '600' },
+  screenTitle: { fontSize: 22, lineHeight: 28, fontWeight: "600" },
+  sectionTitle: { fontSize: 17, lineHeight: 22, fontWeight: "600" },
   message: { fontSize: 16, lineHeight: 21 },
   body: { fontSize: 15, lineHeight: 21 },
   caption: { fontSize: 13, lineHeight: 18 },
@@ -131,12 +131,12 @@ export const Type = {
   micro: { fontSize: 11, lineHeight: 15 },
   meta: { fontSize: 10, lineHeight: 12 },
   /** En-tête des boutons «‹›» du lecteur de posts texte multi-cartes. */
-  pageNavLabel: { fontSize: 32, lineHeight: 36, fontWeight: '600' },
+  pageNavLabel: { fontSize: 32, lineHeight: 36, fontWeight: "600" },
 } satisfies Record<string, TextStyle>;
 
 /** Graisses de texte : semi-gras pour les libellés d'action et les titres courts. */
 export const FontWeight = {
-  semibold: '600',
+  semibold: "600",
 } as const;
 
 /** Durées courtes : jamais d'animation linéaire. */
@@ -150,10 +150,10 @@ export const Motion = {
 } as const;
 
 /** Voile sombre derrière les feuilles et modales. */
-export const Scrim = 'rgba(0, 0, 0, 0.45)';
+export const Scrim = "rgba(0, 0, 0, 0.45)";
 
 /** Fond blanc fixe des QR codes : indispensable à la lecture par une caméra. */
-export const QrSurface = '#FFFFFF';
+export const QrSurface = "#FFFFFF";
 
 /** Bouton : réduction d'échelle à l'appui. */
 export const PressScale = 0.97;
@@ -168,14 +168,14 @@ export const PressScale = 0.97;
  */
 export const GlassColors = {
   light: {
-    tint: 'light',
+    tint: "light",
     fallback: Colors.light.background,
-    border: 'rgba(11,15,20,0.08)',
+    border: "rgba(11,15,20,0.08)",
   },
   dark: {
-    tint: 'dark',
+    tint: "dark",
     fallback: Colors.dark.background,
-    border: 'rgba(255,255,255,0.14)',
+    border: "rgba(255,255,255,0.14)",
   },
 } as const;
 
@@ -190,41 +190,47 @@ export const BlurIntensity = 72;
  * vidéo. Les rouges d'interaction sont distincts du rouge d'erreur.
  */
 export const FeedSurface = {
-  background: '#000000',
+  background: "#000000",
   /** Liseré des éléments d'identité posés sur le média (avatar de l'auteur). */
   accent: ACCENT,
-  onMedia: '#FFFFFF',
-  onMediaSoft: 'rgba(255,255,255,0.86)',
-  onMediaFaint: 'rgba(255,255,255,0.62)',
-  scrimTop: 'rgba(0,0,0,0.38)',
-  glass: 'rgba(255,255,255,0.16)',
-  glassStrong: 'rgba(255,255,255,0.26)',
-  glassPressed: 'rgba(255,255,255,0.32)',
+  onMedia: "#FFFFFF",
+  onMediaSoft: "rgba(255,255,255,0.86)",
+  onMediaFaint: "rgba(255,255,255,0.62)",
+  scrimTop: "rgba(0,0,0,0.38)",
+  glass: "rgba(255,255,255,0.16)",
+  glassStrong: "rgba(255,255,255,0.26)",
+  glassPressed: "rgba(255,255,255,0.32)",
   /** Réaction et abonnement : jaune clair, cohérent sur le média sombre. */
   /** Cœur rempli : le jaune de la marque, partout dans le fil. */
-  like: '#FFFC00',
-  follow: '#FFFC00',
+  like: "#FFFC00",
+  follow: "#FFFC00",
   /** Texte noir sur les boutons jaunes du feed. */
-  onFollow: '#000000',
+  onFollow: "#000000",
   /** Fond des notifications temporaires posées sur le feed. */
-  noticeInfo: 'rgba(20,22,26,0.92)',
-  noticeError: 'rgba(180,28,40,0.94)',
+  noticeInfo: "rgba(20,22,26,0.92)",
+  noticeError: "rgba(180,28,40,0.94)",
   /** Blocs du squelette de chargement du fil (surface sombre, thème indépendant). */
-  skeleton: '#161B24',
+  skeleton: "#232B36",
   /** Balayage lumineux du squelette du fil et des Reels. */
-  skeletonShimmer: 'rgba(255,255,255,0.12)',
+  skeletonShimmer: "rgba(255,255,255,0.16)",
+  /** Égaliseur de la ligne « son » : même vert que la validation d'appel. */
+  eqGreen: "#0BC167",
   /** Piste du tirer-pour-actualiser sur le média sombre. */
-  refreshTrack: 'rgba(0,0,0,0.6)',
+  refreshTrack: "rgba(0,0,0,0.6)",
   /** Badge de compte vérifié, lisible sur le média sombre. */
-  verified: '#5AA9FF',
+  verified: "#5AA9FF",
   /** Enregistrement actif : même jaune que le cœur et « Suivre ». */
-  save: '#FFFC00',
+  save: "#FFFC00",
   /** Republication active : même jaune que le cœur, le suivi et l'enregistrement. */
-  reposted: '#FFFC00',
+  reposted: "#FFFC00",
   /** Dégradé bas du média : transparent → noir, pour la lisibilité du texte. */
-  gradientBottom: ['transparent', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.82)'] as const,
+  gradientBottom: [
+    "transparent",
+    "rgba(0,0,0,0.55)",
+    "rgba(0,0,0,0.82)",
+  ] as const,
   /** Dégradé haut du média, sous les onglets. */
-  gradientTop: ['rgba(0,0,0,0.55)', 'transparent'] as const,
+  gradientTop: ["rgba(0,0,0,0.55)", "transparent"] as const,
 } as const;
 
 /** Mesures du feed plein écran : rail d'actions, avatar, pastille. */
@@ -233,10 +239,10 @@ export const FeedMetrics = {
   touchTarget: 44,
   /** Avatar de l'auteur dans le bloc infos Reels. */
   authorAvatar: 32,
-  /** Disque de la ligne « son original ». */
-  soundDisc: 19,
   /** Carte de suggestion dans le fil libre. */
-  suggestedCardWidth: 150,
+  suggestedCardWidth: 190,
+  /** Visage d'un ami en commun dans la carte de suggestion (3 max, qui se chevauchent). */
+  mutualAvatar: 26,
   /** Icônes du rail d'action : taille généreuse (assez grandes pour être tactiles). */
   actionIcon: 30,
   actionGap: Spacing.threeHalf,
@@ -282,43 +288,64 @@ export const ShareSheetMetrics = {
   filterWidth: 160,
 } as const;
 
-/**
- * Mesures des écrans de profil (en-tête, onglets et grille), calées sur
- * Instagram : photo généreuse à gauche, statistiques à droite sur la même
- * ligne, onglets soulignés et grille de vignettes bord à bord.
- */
+/** Mesures de l'en-tête de profil : couverture façon Facebook, avatar qui la chevauche. */
 export const ProfileMetrics = {
-  /** Photo de profil de l'en-tête et de l'écran d'édition. */
-  avatar: 86,
-  /** Vignette carrée de la photo de profil dans une liste. */
-  avatarThumb: 36,
-  /** Bandeau de couverture de l'en-tête : pleine largeur, coins droits. */
+  /**
+   * Hauteur totale de la photo de couverture : bande panoramique ~2,8:1,
+   * le ratio de la couverture Facebook. Identique sur le profil onglet et
+   * sur le profil d'un autre utilisateur — c'est le cadre exact de
+   * l'ajusteur avant import.
+   */
   coverHeight: 140,
-  /** Rapport largeur/hauteur du bandeau (recadrage et aperçu). */
+  /** Part de l'écran occupée par la grille de profil (onglets + contenu). */
+  gridHeightRatio: 0.6,
+  /** Largeur du voyant sous l'onglet actif de la grille de profil. */
+  gridTabIndicatorWidth: 18,
+  /** Hauteur du voyant sous l'onglet actif de la grille de profil. */
+  gridTabIndicatorHeight: 2,
+  /**
+   * Ratio largeur/hauteur des vignettes de la grille de profil : 3:4
+   * portrait, le format qu'Instagram applique depuis janvier 2025.
+   */
+  gridCellAspectRatio: 0.75,
+  /** Côté de l'avatar de l'en-tête de profil. */
+  avatarSize: 86,
+  /**
+   * Part de l'avatar au-dessus du bord bas de la couverture : ~65 % de
+   * l'avatar repose sur l'image, le reste descend sur le fond de l'écran.
+   */
+  avatarOverlap: 56,
+  /** Zoom maximal dans l'ajusteur de couverture. */
+  coverMaxZoom: 3,
+  /**
+   * Hauteur du contenu de la barre du haut de profil (hors statut bar) :
+   * réduite à 48 px pour laisser la couverture panoramique respirer.
+   */
+  headerBarHeight: 48,
+  /** Pastille caméra d'édition de la couverture, en haut à gauche de l'image. */
+  coverBadgeSize: 36,
+  /** Visage d'un ami en commun dans la colonne d'infos du profil. */
+  mutualAvatar: 22,
+  /** Avatar de l'aperçu contextuel de la page « Photo de couverture ». */
+  coverPreviewAvatar: 56,
+  /**
+   * Facteur d'export de la couverture : le recadré est ré-échantillonné à
+   * `largeur d'écran × coverExportScale` pour les écrans denses, sans jamais
+   * dépasser le plafond de 2 Mo de l'API.
+   */
+  coverExportScale: 3,
+  /** Rapport largeur/hauteur du bandeau : recadrage de la page « Photos ». */
   coverRatio: 3,
-  /** Liseré de la couleur du fond entre la photo et le bandeau. */
-  avatarRing: 3,
-  /** Pastille « compte vérifié » à côté du nom. */
-  verified: 16,
-  /** Hauteur d'un onglet : au-delà des 44 px de zone tactile minimale. */
-  tabsHeight: 52,
-  /** Épaisseur du trait de l'onglet actif. */
-  tabsIndicator: 2,
-  /** Écart entre deux vignettes de la grille. */
-  gridGap: 2,
-  /** Colonnes de la grille de publications, comme Instagram. */
-  gridColumns: 3,
-  /** Pastille d'indication (vidéo, carrousel, épinglé) sur une vignette. */
-  gridBadge: 20,
-  /** Icône d'un onglet de profil. */
-  tabIcon: 22,
-  /** Côté de l'icône dans une ligne d'accès (Enregistrés, notice). */
+  /** Vignette carrée de la photo de profil dans une liste ou une ligne. */
+  avatarThumb: 36,
+  /** Côté de l'icône dans une ligne d'accès (notice, formulaire). */
   rowIcon: 20,
   /** Largeur du libellé dans une ligne de formulaire d'édition. */
   editLabelWidth: 116,
   /** Largeur minimale d'une action d'en-tête (« Enregistrer »), zone tactile 44. */
   headerAction: 44,
 } as const;
+
 
 /**
  * Publication texte présentée comme une vidéo : fond dégradé animé façon
@@ -331,8 +358,8 @@ export const FeedTextPost = {
    * `light` = pastels doux pour le thème clair (text posts IG).
    */
   backdrop: {
-    dark: ['#1B1B24', '#101018', '#07070B'],
-    light: ['#E9EAF3', '#D8DAE8', '#C6C9DE'],
+    dark: ["#1B1B24", "#101018", "#07070B"],
+    light: ["#E9EAF3", "#D8DAE8", "#C6C9DE"],
   } as const,
   /**
    * Fonds personnalisables du post texte, par clé persistée en
@@ -340,74 +367,178 @@ export const FeedTextPost = {
    * côté API. Chaque fond a un rendu `dark` et un rendu `light`.
    */
   backgrounds: {
-    dark: { dark: ['#1B1B24', '#101018', '#07070B'], light: ['#E9EAF3', '#D8DAE8', '#C6C9DE'] },
-    violet: { dark: ['#241059', '#3B1B6E', '#101A3C'], light: ['#E2D4F7', '#CFAEF0', '#B98AE2'] },
-    sunset: { dark: ['#3D1230', '#7A2E5C', '#2B1055'], light: ['#F6D3DF', '#F0AEC6', '#E48BAE'] },
-    ocean: { dark: ['#0B2545', '#134074', '#081C33'], light: ['#C9DFF6', '#A2C6EC', '#7FA9DC'] },
-    forest: { dark: ['#0E2B1F', '#1D5C40', '#0A1F2E'], light: ['#CBE5D4', '#A0D1B0', '#7CB98F'] },
-    sand: { dark: ['#3A2A14', '#8A5A24', '#241A3D'], light: ['#F2DFB9', '#E2C58E', '#CBAF6C'] },
-    rose: { dark: ['#33101F', '#6E1E3F', '#1E0B26'], light: ['#F7D3DE', '#F0AEC4', '#E08CA8'] },
-    mint: { dark: ['#0B2B22', '#1E5C46', '#0A1F2E'], light: ['#C8ECD9', '#9BD9B8', '#74C39B'] },
-    sky: { dark: ['#0A2240', '#155A8A', '#081A30'], light: ['#C4E2F8', '#93C8F0', '#63A8DE'] },
-    lime: { dark: ['#1E2B0B', '#4C6B1E', '#141F0A'], light: ['#E4F0B9', '#D2E68C', '#B8D465'] },
-    peach: { dark: ['#33180E', '#7A3B1E', '#241019'], light: ['#F9DCC3', '#F2BE97', '#E8A06E'] },
-    orchid: { dark: ['#241040', '#4E2A78', '#140B26'], light: ['#E4D3F8', '#CBAEEC', '#AC84DC'] },
-    coral: { dark: ['#33120E', '#8A3A24', '#241021'], light: ['#F8D9CE', '#F2B49B', '#E08E6E'] },
-    aqua: { dark: ['#0A2E33', '#14606B', '#081F2E'], light: ['#C4ECEC', '#93DCDC', '#63C2C4'] },
-    butter: { dark: ['#33270B', '#7A5E1E', '#241A0B'], light: ['#F7EDB9', '#F0DC85', '#E2C65E'] },
-    lilac: { dark: ['#241040', '#5C3A86', '#160B2B'], light: ['#E7D9F9', '#D3B9F0', '#B795E0'] },
-    wine: { dark: ['#2E0B1E', '#6B1E3E', '#1A0B24'], light: ['#F3D3DF', '#E5AEC4', '#CE84A4'] },
-    slate: { dark: ['#101820', '#2A3A4C', '#0B1018'], light: ['#D4DEE9', '#B3C2D4', '#93A9C0'] },
-    sage: { dark: ['#14251B', '#3D5C42', '#0F1B2E'], light: ['#D9E8D5', '#B9D6B4', '#95C08D'] },
-    cocoa: { dark: ['#241610', '#5C3B24', '#170F14'], light: ['#E8D9C8', '#D4B894', '#B89468'] },
-    yellow: { dark: ['#4A3408', '#8F6B12', '#2E2006'], light: ['#FFF3B0', '#FFE066', '#F5C518'] },
-    gold: { dark: ['#3D2408', '#7A5216', '#241505'], light: ['#F7E7B8', '#EFCF7E', '#D9A94E'] },
-    orange: { dark: ['#3D1E08', '#8A4216', '#241004'], light: ['#FFD9B8', '#FFB877', '#F08A3C'] },
-    red: { dark: ['#3D0B0B', '#8A1E1E', '#260707'], light: ['#FFD0D0', '#FF9E9E', '#F07070'] },
-    magenta: { dark: ['#33082E', '#7A1E6B', '#20071C'], light: ['#F5C8F0', '#EE9FE0', '#D96BC8'] },
-    teal: { dark: ['#0B2B2B', '#14605A', '#081F1F'], light: ['#C2ECEA', '#8FD8D4', '#5CC2BE'] },
+    dark: {
+      dark: ["#1B1B24", "#101018", "#07070B"],
+      light: ["#E9EAF3", "#D8DAE8", "#C6C9DE"],
+    },
+    violet: {
+      dark: ["#241059", "#3B1B6E", "#101A3C"],
+      light: ["#E2D4F7", "#CFAEF0", "#B98AE2"],
+    },
+    sunset: {
+      dark: ["#3D1230", "#7A2E5C", "#2B1055"],
+      light: ["#F6D3DF", "#F0AEC6", "#E48BAE"],
+    },
+    ocean: {
+      dark: ["#0B2545", "#134074", "#081C33"],
+      light: ["#C9DFF6", "#A2C6EC", "#7FA9DC"],
+    },
+    forest: {
+      dark: ["#0E2B1F", "#1D5C40", "#0A1F2E"],
+      light: ["#CBE5D4", "#A0D1B0", "#7CB98F"],
+    },
+    sand: {
+      dark: ["#3A2A14", "#8A5A24", "#241A3D"],
+      light: ["#F2DFB9", "#E2C58E", "#CBAF6C"],
+    },
+    rose: {
+      dark: ["#33101F", "#6E1E3F", "#1E0B26"],
+      light: ["#F7D3DE", "#F0AEC4", "#E08CA8"],
+    },
+    mint: {
+      dark: ["#0B2B22", "#1E5C46", "#0A1F2E"],
+      light: ["#C8ECD9", "#9BD9B8", "#74C39B"],
+    },
+    sky: {
+      dark: ["#0A2240", "#155A8A", "#081A30"],
+      light: ["#C4E2F8", "#93C8F0", "#63A8DE"],
+    },
+    lime: {
+      dark: ["#1E2B0B", "#4C6B1E", "#141F0A"],
+      light: ["#E4F0B9", "#D2E68C", "#B8D465"],
+    },
+    peach: {
+      dark: ["#33180E", "#7A3B1E", "#241019"],
+      light: ["#F9DCC3", "#F2BE97", "#E8A06E"],
+    },
+    orchid: {
+      dark: ["#241040", "#4E2A78", "#140B26"],
+      light: ["#E4D3F8", "#CBAEEC", "#AC84DC"],
+    },
+    coral: {
+      dark: ["#33120E", "#8A3A24", "#241021"],
+      light: ["#F8D9CE", "#F2B49B", "#E08E6E"],
+    },
+    aqua: {
+      dark: ["#0A2E33", "#14606B", "#081F2E"],
+      light: ["#C4ECEC", "#93DCDC", "#63C2C4"],
+    },
+    butter: {
+      dark: ["#33270B", "#7A5E1E", "#241A0B"],
+      light: ["#F7EDB9", "#F0DC85", "#E2C65E"],
+    },
+    lilac: {
+      dark: ["#241040", "#5C3A86", "#160B2B"],
+      light: ["#E7D9F9", "#D3B9F0", "#B795E0"],
+    },
+    wine: {
+      dark: ["#2E0B1E", "#6B1E3E", "#1A0B24"],
+      light: ["#F3D3DF", "#E5AEC4", "#CE84A4"],
+    },
+    slate: {
+      dark: ["#101820", "#2A3A4C", "#0B1018"],
+      light: ["#D4DEE9", "#B3C2D4", "#93A9C0"],
+    },
+    sage: {
+      dark: ["#14251B", "#3D5C42", "#0F1B2E"],
+      light: ["#D9E8D5", "#B9D6B4", "#95C08D"],
+    },
+    cocoa: {
+      dark: ["#241610", "#5C3B24", "#170F14"],
+      light: ["#E8D9C8", "#D4B894", "#B89468"],
+    },
+    yellow: {
+      dark: ["#4A3408", "#8F6B12", "#2E2006"],
+      light: ["#FFF3B0", "#FFE066", "#F5C518"],
+    },
+    gold: {
+      dark: ["#3D2408", "#7A5216", "#241505"],
+      light: ["#F7E7B8", "#EFCF7E", "#D9A94E"],
+    },
+    orange: {
+      dark: ["#3D1E08", "#8A4216", "#241004"],
+      light: ["#FFD9B8", "#FFB877", "#F08A3C"],
+    },
+    red: {
+      dark: ["#3D0B0B", "#8A1E1E", "#260707"],
+      light: ["#FFD0D0", "#FF9E9E", "#F07070"],
+    },
+    magenta: {
+      dark: ["#33082E", "#7A1E6B", "#20071C"],
+      light: ["#F5C8F0", "#EE9FE0", "#D96BC8"],
+    },
+    teal: {
+      dark: ["#0B2B2B", "#14605A", "#081F1F"],
+      light: ["#C2ECEA", "#8FD8D4", "#5CC2BE"],
+    },
   } as const satisfies Record<
     string,
-    { dark: readonly [string, string, string]; light: readonly [string, string, string] }
+    {
+      dark: readonly [string, string, string];
+      light: readonly [string, string, string];
+    }
   >,
   /** Teinte pleine d'un fond (variante sombre), pour les pastilles du compositeur. */
   backgroundSwatch: (key: string) =>
-    FeedTextPost.backgrounds[key as keyof typeof FeedTextPost.backgrounds]?.dark[1] ??
-    FeedTextPost.backdrop.dark[1],
+    FeedTextPost.backgrounds[key as keyof typeof FeedTextPost.backgrounds]
+      ?.dark[1] ?? FeedTextPost.backdrop.dark[1],
   /**
    * Teintes de la carte texte par thème : texte, carte translucide, accent,
    * actions. Le compositeur reste sombre — ces tons ne servent qu'au fil.
    */
   tones: {
     dark: {
-      text: '#FFFFFF', textSoft: 'rgba(255,255,255,0.86)', textFaint: 'rgba(255,255,255,0.62)',
-      card: 'rgba(10,10,14,0.45)', cardBorder: 'rgba(255,255,255,0.18)', badge: 'rgba(255,255,255,0.16)',
-      accent: '#3C87F7', action: '#FFFC00', glass: 'rgba(255,255,255,0.16)', verified: '#5AA9FF',
-      follow: '#FFFC00', onFollow: '#000000', surface: '#000000',
+      text: "#FFFFFF",
+      textSoft: "rgba(255,255,255,0.86)",
+      textFaint: "rgba(255,255,255,0.62)",
+      card: "rgba(10,10,14,0.45)",
+      cardBorder: "rgba(255,255,255,0.18)",
+      badge: "rgba(255,255,255,0.16)",
+      accent: "#3C87F7",
+      action: "#FFFC00",
+      glass: "rgba(255,255,255,0.16)",
+      verified: "#5AA9FF",
+      follow: "#FFFC00",
+      onFollow: "#000000",
+      surface: "#000000",
     },
     light: {
-      text: '#0B0F14', textSoft: '#3D4756', textFaint: '#6B7684', card: 'rgba(255,255,255,0.6)',
-      cardBorder: 'rgba(11,15,20,0.10)', badge: 'rgba(11,15,20,0.08)', accent: '#2F6FDB',
-      action: '#EAB308', glass: 'rgba(11,15,20,0.07)', verified: '#2563EB', follow: '#FFFC00',
-      onFollow: '#000000', surface: '#FFFFFF',
+      text: "#0B0F14",
+      textSoft: "#3D4756",
+      textFaint: "#6B7684",
+      card: "rgba(255,255,255,0.6)",
+      cardBorder: "rgba(11,15,20,0.10)",
+      badge: "rgba(11,15,20,0.08)",
+      accent: "#2F6FDB",
+      action: "#EAB308",
+      glass: "rgba(11,15,20,0.07)",
+      verified: "#2563EB",
+      follow: "#FFFC00",
+      onFollow: "#000000",
+      surface: "#FFFFFF",
     },
   } as const,
   /** Carte de texte translucide sombre (utilisée par le compositeur, toujours sombre). */
-  card: 'rgba(10, 10, 14, 0.45)',
-  cardBorder: 'rgba(255, 255, 255, 0.18)',
+  card: "rgba(10, 10, 14, 0.45)",
+  cardBorder: "rgba(255, 255, 255, 0.18)",
   /** Vignette de la carte d'aperçu de lien dans le fil. */
   linkThumb: 72,
   /** Fond du bouton retour du lecteur plein écran. */
-  badge: 'rgba(255, 255, 255, 0.16)',
+  badge: "rgba(255, 255, 255, 0.16)",
 } as const;
 
 /** Surfaces sombres translucides de la caméra et de l’éditeur média. */
 export const MediaSurface = {
-  background: '#080A0D', onSurface: '#FFFFFF', onSurfaceSoft: 'rgba(255,255,255,0.76)',
-  overlay: 'rgba(8,10,13,0.52)', glass: 'rgba(255,255,255,0.14)',
-  glassStrong: 'rgba(255,255,255,0.22)', border: 'rgba(255,255,255,0.22)', recording: '#FF453A',
+  background: "#080A0D",
+  onSurface: "#FFFFFF",
+  onSurfaceSoft: "rgba(255,255,255,0.76)",
+  overlay: "rgba(8,10,13,0.52)",
+  glass: "rgba(255,255,255,0.14)",
+  glassStrong: "rgba(255,255,255,0.22)",
+  border: "rgba(255,255,255,0.22)",
+  recording: "#FF453A",
   /** Balayage lumineux du squelette de chargement des grilles de contenu. */
-  shimmer: 'rgba(255,255,255,0.10)',
+  shimmer: "rgba(255,255,255,0.10)",
 } as const;
 
 /**
@@ -436,23 +567,42 @@ export const SkeletonMetrics = {
  * clair/sombre de l'application.
  */
 export const CallSurface = {
-  background: '#1E40AF', onSurface: '#FFFFFF', onSurfaceSoft: 'rgba(255,255,255,0.78)',
-  onSurfaceFaint: 'rgba(255,255,255,0.9)', onSurfaceDisabled: 'rgba(255,255,255,0.35)',
-  glass: 'rgba(255,255,255,0.16)', glassStrong: 'rgba(255,255,255,0.30)',
-  card: 'rgba(0,0,0,0.32)', scrimTop: 'rgba(0,0,0,0.22)', scrimBottom: 'rgba(0,0,0,0.24)',
-  toast: 'rgba(0,0,0,0.55)', ring: 'rgba(255,255,255,0.30)', hangup: '#FF3B30',
-  accept: '#0BC167', warn: '#FFD166',
+  background: "#1E40AF",
+  onSurface: "#FFFFFF",
+  onSurfaceSoft: "rgba(255,255,255,0.78)",
+  onSurfaceFaint: "rgba(255,255,255,0.9)",
+  onSurfaceDisabled: "rgba(255,255,255,0.35)",
+  glass: "rgba(255,255,255,0.16)",
+  glassStrong: "rgba(255,255,255,0.30)",
+  card: "rgba(0,0,0,0.32)",
+  scrimTop: "rgba(0,0,0,0.22)",
+  scrimBottom: "rgba(0,0,0,0.24)",
+  toast: "rgba(0,0,0,0.55)",
+  ring: "rgba(255,255,255,0.30)",
+  hangup: "#FF3B30",
+  accept: "#0BC167",
+  warn: "#FFD166",
 } as const;
 
 /** Mesures propres à l'écran d'appel (boutons ronds, avatar, voiles). */
 export const CallMetrics = {
-  button: 76, buttonSmall: 64, buttonMedium: 68, hangup: 44, cardIcon: 36,
-  avatar: 176, avatarSmall: 72, avatarCard: 40, cardHeight: 56,
-  scrimTop: 140, scrimBottom: 170, pip: { width: 108, height: 144 }, tileGap: Spacing.three,
+  button: 76,
+  buttonSmall: 64,
+  buttonMedium: 68,
+  hangup: 44,
+  cardIcon: 36,
+  avatar: 176,
+  avatarSmall: 72,
+  avatarCard: 40,
+  cardHeight: 56,
+  scrimTop: 140,
+  scrimBottom: 170,
+  pip: { width: 108, height: 144 },
+  tileGap: Spacing.three,
 } as const;
 
 /** Hauteur utile de la barre d'onglets, hors inset système. */
-export const TabBarHeight = 58;
+export const TabBarHeight = 48;
 
 /**
  * Surface de la barre d'onglets.
@@ -461,8 +611,11 @@ export const TabBarHeight = 58;
  * doit rester lisible dans les deux thèmes, avec un contraste constant.
  */
 export const TabBarSurface = {
-  opaque: '#121212', transparent: 'rgba(18,18,18,0)', inactive: 'rgba(255,255,255,0.6)',
-  active: '#00E5FF', border: 'rgba(255,255,255,0.08)',
+  opaque: "#121212",
+  transparent: "rgba(18,18,18,0)",
+  inactive: "rgba(255,255,255,0.6)",
+  active: "#00E5FF",
+  border: "rgba(255,255,255,0.08)",
 } as const;
 
 /**

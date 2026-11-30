@@ -4,8 +4,8 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { ThemedText } from './themed-text';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { API_URL } from '@/lib/config';
 import { initials } from '@/lib/format';
+import { resolveMediaUrl } from '@/lib/media-url';
 import type { Gender } from '@/lib/types';
 import { Radii } from '@/constants/theme';
 
@@ -75,11 +75,7 @@ export function Avatar({
   const fontSize = size * 0.38;
   const radius = shape === 'rounded' ? Radii.md : Radii.full;
   const clip = shape === 'rounded' ? 'hidden' : undefined;
-  const fullUri = uri
-    ? uri.startsWith('http') || uri.startsWith('data:')
-      ? uri
-      : `${API_URL}${uri}`
-    : null;
+  const fullUri = resolveMediaUrl(uri);
   const showPhoto = Boolean(fullUri && failedUri !== fullUri);
 
   if (showPhoto && fullUri) {
