@@ -12,7 +12,7 @@ import {
   Play,
 } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutChangeEvent,
   Pressable,
@@ -61,6 +61,12 @@ import type {
 const COLUMNS = 3;
 /** Distance au bord avant de charger la page suivante. */
 const LOAD_MORE_THRESHOLD = 240;
+/**
+ * Vignettes chauffées par onglet après le chargement de la première page.
+ * Une page en compte une vingtaine : on ne précharge pas au-delà, la suite
+ * arrive au défilement.
+ */
+const THUMBNAIL_PREFETCH_LIMIT = 20;
 
 interface TabConfig {
   key: GridTabKey;
@@ -378,6 +384,54 @@ export function ProfileGrid({
     Math.max(activeIndex, 0),
     Math.max(tabs.length - 1, 0),
   );
+
+  // Chaque onglet ne chargeait sa première page qu'en devenant actif : passer
+  // sur « Photos » ou « Vidéos » montrait une zone vide le temps du réseau.
+  // Ici les premières pages partent toutes ensemble au montage du profil ;
+  // `needLoad` déduplique déjà les appels et ne demande que la page 1.
+  const prefetchedTabs = useRef(false);
+  useEffect(() => {
+    if (prefetchedTabs.current) {
+      return;
+    }
+    prefetchedTabs.current = true;
+    for (const tab of tabs) {
+      grid.needLoad(tab.key);
+    }
+    // Au montage uniquement : relancer à chaque rendu relancerait les requêtes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Miniatures de ces premières pages : sans elles, l'onglet s'affichait tout
+  // de suite mais les vignettes se remplissaient une à une pendant le
+  // défilement. `expo-image` garde le résultat dans son cache disque.
+  const prefetchedThumbnails = useRef(new Set<string>());
+  const firstPageCount = tabs.reduce(
+    (total, tab) => total + (grid.pageOf(tab.key).items?.length ?? 0),
+    0,
+  );
+  useEffect(() => {
+    if (firstPageCount === 0) {
+      return;
+    }
+    const uris = new Set<string>();
+    for (const tab of tabs) {
+      const items = grid.pageOf(tab.key).items;
+      if (!items) continue;
+      for (const post of items.slice(0, THUMBNAIL_PREFETCH_LIMIT)) {
+        const { uri } = thumbnail(post);
+        if (uri && !prefetchedThumbnails.current.has(uri)) {
+          prefetchedThumbnails.current.add(uri);
+          uris.add(uri);
+        }
+      }
+    }
+    if (uris.size > 0) {
+      void Image.prefetch([...uris]).catch(() => undefined);
+    }
+    // Dépend du nombre d'éléments chargés : l'effet rejoue quand une page arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstPageCount]);
 
   // Balayage horizontal entre onglets, façon Instagram. Deux réglages font la
   // fluidité :
