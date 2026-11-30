@@ -171,10 +171,16 @@ export function ImagePage({
   // Instagram : quand la hauteur manque, il rétrécit en largeur et se centre,
   // au lieu de rogner la photo dans un cadre plus plat.
   const fullHeight = windowWidth / aspect;
-  const mediaHeight = Math.round(
-    Math.max(MIN_MEDIA_HEIGHT, Math.min(fullHeight, available)),
-  );
-  const mediaWidth = Math.round(Math.min(windowWidth, mediaHeight * aspect));
+  // Plein écran (visionneuse du profil ou de Découvrir) : la photo occupe
+  // toute la place, quitte à être rognée, comme une vidéo. Garder le ratio
+  // dans une visionneuse laissait une photo presque seule au milieu du noir,
+  // alors que la vignette voisine, elle, remplissait l'écran.
+  const mediaHeight = fullScreen
+    ? Math.round(available)
+    : Math.round(Math.max(MIN_MEDIA_HEIGHT, Math.min(fullHeight, available)));
+  const mediaWidth = fullScreen
+    ? Math.round(windowWidth)
+    : Math.round(Math.min(windowWidth, mediaHeight * aspect));
 
   // Média visible : une vidéo de carrousel réagit au tap (son) et à l'appui
   // long (pause), comme les Reels.
