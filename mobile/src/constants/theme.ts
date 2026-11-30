@@ -51,7 +51,12 @@ export const Colors = {
   dark: {
     text: "#F2F5F8",
     textSecondary: "#8A97A8",
-    background: "#0B0F14",
+    /**
+     * Noir pur, comme le fil (`FeedSurface.background`) : une seule teinte pour
+     * tout l'arrière-plan, sinon la barre d'onglets, le profil et le fil se
+     * distinguaient par des gris légèrement différents.
+     */
+    background: "#000000",
     backgroundElement: "#121820",
     backgroundElevated: "#1A222D",
     backgroundSelected: "#1F2936",
@@ -836,17 +841,17 @@ export const CallMetrics = {
 export const TabBarHeight = 48;
 
 /**
- * Surface de la barre d'onglets.
+ * Couleurs de contenu de la barre d'onglets.
  *
- * La barre est sombre même en thème clair : elle flotte sur le média du feed et
- * doit rester lisible dans les deux thèmes, avec un contraste constant.
+ * Le **fond** ne se définit plus ici : il vient de `theme.background`, pour que
+ * la barre ait exactement la teinte de l'écran qu'elle surplombe. Une teinte
+ * propre à la barre créait une bande plus claire que le fond de l'app (et que
+ * le fil, qui est noir).
  */
 export const TabBarSurface = {
-  opaque: "#121212",
   transparent: "rgba(18,18,18,0)",
+  /** Icônes et libellés inactifs, en thème sombre. */
   inactive: "rgba(255,255,255,0.6)",
-  active: "#00E5FF",
-  border: "rgba(255,255,255,0.08)",
 } as const;
 
 /**

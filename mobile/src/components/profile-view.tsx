@@ -183,8 +183,10 @@ export function ProfileHeader({
             transition={Motion.fast}
           />
         ) : (
+          // Sans photo, la couverture prend le fond de l'écran : un aplat
+          // `backgroundElement` faisait une bande plus claire que le profil.
           <View
-            style={[StyleSheet.absoluteFill, { backgroundColor: theme.backgroundElement }]}
+            style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }]}
           />
         )}
         <CoverEdgeFades color={theme.background} />
