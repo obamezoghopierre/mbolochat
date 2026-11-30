@@ -366,6 +366,50 @@ describe('MboloChat API (e2e)', () => {
     expect(me.body.avatarUrl).toBeNull();
   });
 
+  it('enregistre et retire la fiche « À propos » et la couverture', async () => {
+    const account = (await register('Couverture', 'Profil')).body;
+    const token = account.accessToken;
+    const userId = account.user.id;
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2ZQAAAABJRU5ErkJggg==';
+
+    const updated = await request(app.getHttpServer())
+      .patch('/users/me')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        pronouns: 'iel',
+        work: 'MboloChat',
+        education: 'Université',
+        relationship: 'En couple',
+        website: 'mbolochat.cd',
+      })
+      .expect(200);
+    expect(updated.body).toMatchObject({
+      pronouns: 'iel',
+      work: 'MboloChat',
+      education: 'Université',
+      relationship: 'En couple',
+      website: 'mbolochat.cd',
+    });
+
+    const uploaded = await request(app.getHttpServer())
+      .post('/users/me/cover')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ data: png, mimeType: 'image/png' })
+      .expect(201);
+    expect(uploaded.body.coverUrl).toContain(
+      encodeURIComponent(`/uploads/${userId}-cover.png`),
+    );
+    expect(existsSync(join(process.cwd(), 'uploads', `${userId}-cover.png`))).toBe(true);
+
+    const deleted = await request(app.getHttpServer())
+      .delete('/users/me/cover')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+    expect(deleted.body.coverUrl).toBeNull();
+    expect(existsSync(join(process.cwd(), 'uploads', `${userId}-cover.png`))).toBe(false);
+  });
+
   it('rejects underage registrations', async () => {
     const recentYear = new Date().getFullYear() - 10;
     await request(app.getHttpServer())

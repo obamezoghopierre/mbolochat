@@ -70,10 +70,10 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
-          // Pas de titre « Profil » : la barre affiche le nom du compte,
-          // centré — l'icône Paramètres reste à droite. Barre opaque et
-          // réduite (statut bar + 48 px) : la couverture panoramique occupe
-          // tout l'espace sous elle, comme sur Facebook mobile.
+          // La barre porte le @pseudo centré : le nom complet et le badge
+          // vérifié restent dans l'en-tête du profil, sous la couverture.
+          // L'icône Paramètres reste à droite. Barre opaque et réduite
+          // (statut bar + 48 px) pour laisser respirer la couverture.
           headerShown: true,
           headerShadowVisible: false,
           headerStyle: {
@@ -98,12 +98,12 @@ export default function TabsLayout() {
   );
 }
 
-/** Nom du compte centré dans la barre du haut de l'onglet Profil. */
+/** @pseudo centré dans la barre du haut de l'onglet Profil. */
 function ProfileHeaderTitle() {
   const { user } = useAuth();
   return (
     <ThemedText type="sectionTitle" numberOfLines={1}>
-      {user?.displayName ?? ''}
+      {user?.username ? `@${user.username}` : ''}
     </ThemedText>
   );
 }

@@ -38,8 +38,10 @@ import type {
 } from '../publications/publications.service.js';
 import {
   buildSessionOrder,
+  decodeAuthoredCursor,
   decodeFeedTimeCursor,
   decodeSessionCursor,
+  encodeAuthoredCursor,
   encodeFeedTimeCursor,
   encodeSessionCursor,
   type RankedCandidate,
@@ -653,9 +655,11 @@ export class FeedService {
     cursor?: string,
   ): Promise<FeedPage> {
     const bounded = Math.min(Math.max(1, limit), MAX_LIMIT);
+    // Toutes les réactions positives (« j'aime », « j'adore », « bravo »…)
+    // alimentent l'onglet « Aimé » : le client n'envoie qu'une réaction par
+    // publication, et en exclure une variante ferait disparaître des posts.
     const conditions = [
       eq(likedReactions.userId, viewerId),
-      eq(likedReactions.kind, 'like'),
       ...visiblePublicationConditions(viewerId),
     ];
     if (cursor) {
@@ -680,6 +684,15 @@ export class FeedService {
         and(
           eq(publicationReactions.publicationId, publications.id),
           eq(publicationReactions.userId, viewerId),
+        ),
+      )
+      // `feedColumns` lit aussi l'état « enregistré » : sans cette jointure la
+      // requête référence une table absente du FROM et `/feed/liked` échoue.
+      .leftJoin(
+        publicationSaves,
+        and(
+          eq(publicationSaves.publicationId, publications.id),
+          eq(publicationSaves.userId, viewerId),
         ),
       )
       .leftJoin(
@@ -776,13 +789,23 @@ export class FeedService {
         join ${mediaAssets} on ${mediaAssets.id} = ${publicationMedia.assetId}
         where ${publicationMedia.publicationId} = ${publications.id}
           and ${mediaAssets.kind} = ${media}
+          and ${mediaAssets.deletedAt} is null
       )`);
     }
     if (cursor) {
-      const decoded = decodeFeedTimeCursor(cursor);
-      conditions.push(
-        sql`${publications.pinnedAt} is null and (${publications.createdAt}, ${publications.id}) < (${decoded.createdAt.toISOString()}::timestamptz, ${decoded.id})`,
-      );
+      const decoded = decodeAuthoredCursor(cursor);
+      // `coalesce` reproduit « épinglées d'abord » : les publications non
+      // épinglées ont la valeur `-infinity` et viennent après toutes les
+      // épinglées, sans sauter celles qui restent sur la page suivante.
+      conditions.push(sql`(
+        coalesce(${publications.pinnedAt}, '-infinity'::timestamptz),
+        ${publications.createdAt},
+        ${publications.id}
+      ) < (
+        ${decoded.pinnedAt?.toISOString() ?? '-infinity'}::timestamptz,
+        ${decoded.createdAt.toISOString()}::timestamptz,
+        ${decoded.id}
+      )`);
     }
     const rows = await this.db
       .select({
@@ -838,7 +861,11 @@ export class FeedService {
       items,
       nextCursor:
         rows.length > bounded && last
-          ? encodeFeedTimeCursor(last.createdAt, last.id)
+          ? encodeAuthoredCursor({
+              pinnedAt: last.pinnedAt,
+              createdAt: last.createdAt,
+              id: last.id,
+            })
           : null,
     };
   }

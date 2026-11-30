@@ -269,7 +269,13 @@ export default function UserProfileScreen() {
   return (
     <ThemedView style={styles.container}>
       <Stack.Screen
-        options={{ title: profile?.displayName ?? name ?? "Profil" }}
+        options={{
+          title: profile?.username
+            ? `@${profile.username}`
+            : username
+              ? `@${username}`
+              : fr.tabs.profile,
+        }}
       />
       <ScrollView
         style={styles.scroll}

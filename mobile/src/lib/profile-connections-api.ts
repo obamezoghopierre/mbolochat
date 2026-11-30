@@ -9,6 +9,8 @@ export interface ProfileConnection {
   avatarUrl: string | null;
   bio: string | null;
   verified: boolean;
+  /** État du visiteur, demandé explicitement à l'API. */
+  followStatus?: 'none' | 'pending' | 'accepted';
 }
 
 export interface ProfileConnectionsPage {
@@ -24,7 +26,9 @@ export async function loadProfileConnections(
   kind: 'followers' | 'following',
   cursor?: string,
 ): Promise<ProfileConnectionsPage> {
-  const params = new URLSearchParams({ limit: '20' });
+  // `viewerState` garde la réponse par défaut inchangée pour les autres
+  // clients, tout en donnant à la liste l'état réel de chaque abonnement.
+  const params = new URLSearchParams({ limit: '20', viewerState: '1' });
   if (cursor) params.set('cursor', cursor);
   const path = `/users/${encodeURIComponent(userId)}/${kind}?${params.toString()}`;
   const controller = new AbortController();

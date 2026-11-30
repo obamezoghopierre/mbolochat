@@ -880,7 +880,8 @@ export const api = {
     if (media) {
       query.set("media", media);
     }
-    const suffix = query.size > 0 ? `?${query.toString()}` : "";
+    const search = query.toString();
+    const suffix = search ? `?${search}` : "";
     return request<FeedPage>(`/feed/authored/${userId}${suffix}`, { token });
   },
 
@@ -890,7 +891,8 @@ export const api = {
     if (options.cursor) {
       query.set("cursor", options.cursor);
     }
-    const suffix = query.size > 0 ? `?${query.toString()}` : "";
+    const search = query.toString();
+    const suffix = search ? `?${search}` : "";
     return request<FeedPage>(`/feed/liked${suffix}`, { token });
   },
 

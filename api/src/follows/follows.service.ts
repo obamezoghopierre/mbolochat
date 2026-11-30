@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { and, desc, eq, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { DRIZZLE, type Database } from '../db/db.module.js';
 import { blocks, follows, users } from '../db/schema.js';
 import { decodeKeysetCursor, encodeKeysetCursor } from '../common/keyset-cursor.js';
@@ -28,6 +29,11 @@ export interface ConnectionUser {
   avatarUrl: string | null;
   bio: string | null;
   verified: boolean;
+  /**
+   * État du visiteur vis-à-vis de ce compte. Opt-in (`viewerState=1`) pour ne
+   * pas changer la forme des réponses des autres clients.
+   */
+  followStatus?: 'none' | 'pending' | 'accepted';
 }
 
 export interface ConnectionPage {
@@ -38,6 +44,9 @@ export interface ConnectionPage {
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
+
+/** Abonnements du visiteur, pour annoter une liste de connexions. */
+const viewerFollows = alias(follows, 'viewer_follows');
 
 /** Valeur par défaut des listes d'abonnés, partagée avec le contrôleur. */
 export const FOLLOW_LIST_DEFAULT_LIMIT = DEFAULT_LIMIT;
@@ -219,8 +228,16 @@ export class FollowsService {
     viewerId: string,
     limit: number,
     cursor?: string,
+    includeViewerState = false,
   ): Promise<ConnectionPage> {
-    return this.listConnections('followers', targetId, viewerId, limit, cursor);
+    return this.listConnections(
+      'followers',
+      targetId,
+      viewerId,
+      limit,
+      cursor,
+      includeViewerState,
+    );
   }
 
   /** Comptes suivis par `targetId`, filtrés par la visibilité du profil. */
@@ -229,8 +246,16 @@ export class FollowsService {
     viewerId: string,
     limit: number,
     cursor?: string,
+    includeViewerState = false,
   ): Promise<ConnectionPage> {
-    return this.listConnections('following', targetId, viewerId, limit, cursor);
+    return this.listConnections(
+      'following',
+      targetId,
+      viewerId,
+      limit,
+      cursor,
+      includeViewerState,
+    );
   }
 
   /**
@@ -265,6 +290,7 @@ export class FollowsService {
     viewerId: string,
     limit: number,
     cursor?: string,
+    includeViewerState = false,
   ): Promise<ConnectionPage> {
     const target = await this.loadTarget(targetId);
     const facts = await this.viewerFacts(viewerId, targetId);
@@ -287,13 +313,23 @@ export class FollowsService {
     }
 
     // Une ligne de plus que demandé : sa présence indique qu'une page suit.
+    // La jointure sur les abonnements du visiteur est toujours sûre (clé
+    // primaire), mais l'état n'est ajouté à la réponse que sur demande.
     const rows = await this.db
       .select({
         ...this.connectionFields(),
+        viewerStatus: viewerFollows.status,
         createdAtText: sql<string>`${follows.createdAt}::text`,
       })
       .from(follows)
       .innerJoin(users, eq(users.id, otherColumn))
+      .leftJoin(
+        viewerFollows,
+        and(
+          eq(viewerFollows.followerId, viewerId),
+          eq(viewerFollows.followingId, users.id),
+        ),
+      )
       .where(and(...conditions))
       .orderBy(desc(follows.createdAt), desc(otherColumn))
       .limit(bounded + 1);
@@ -301,7 +337,14 @@ export class FollowsService {
     const page = rows.slice(0, bounded);
     const last = page.at(-1);
     return {
-      items: page.map(({ createdAtText: _createdAtText, ...rest }) => rest),
+      items: page.map(({ createdAtText: _createdAtText, viewerStatus, ...rest }) => {
+        const item: ConnectionUser = rest;
+        if (includeViewerState) {
+          item.followStatus =
+            (viewerStatus as 'pending' | 'accepted' | null) ?? 'none';
+        }
+        return item;
+      }),
       nextCursor:
         rows.length > bounded && last
           ? encodeKeysetCursor(last.createdAtText, last.id)

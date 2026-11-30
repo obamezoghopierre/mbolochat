@@ -40,8 +40,15 @@ export class FollowsController {
     @Param('id') id: string,
     @Query('limit', new DefaultValuePipe(FOLLOW_LIST_DEFAULT_LIMIT), ParseIntPipe) limit: number,
     @Query('cursor') cursor?: string,
+    @Query('viewerState') viewerState?: string,
   ) {
-    return this.followsService.listFollowers(id, current.sub, limit, cursor);
+    return this.followsService.listFollowers(
+      id,
+      current.sub,
+      limit,
+      cursor,
+      viewerState === '1' || viewerState === 'true',
+    );
   }
 
   @Get(':id/following')
@@ -50,8 +57,15 @@ export class FollowsController {
     @Param('id') id: string,
     @Query('limit', new DefaultValuePipe(FOLLOW_LIST_DEFAULT_LIMIT), ParseIntPipe) limit: number,
     @Query('cursor') cursor?: string,
+    @Query('viewerState') viewerState?: string,
   ) {
-    return this.followsService.listFollowing(id, current.sub, limit, cursor);
+    return this.followsService.listFollowing(
+      id,
+      current.sub,
+      limit,
+      cursor,
+      viewerState === '1' || viewerState === 'true',
+    );
   }
 
   /** Demandes d'abonnement reçues, pour un compte privé. */

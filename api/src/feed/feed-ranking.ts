@@ -171,3 +171,63 @@ export function decodeFeedTimeCursor(cursor: string): {
   }
   return { createdAt, id };
 }
+
+/**
+ * Curseur de la grille d'un profil. L'ordre commence par les publications
+ * épinglées : un simple curseur `(created_at, id)` sautait les épinglées
+ * restantes dès que la première page se terminait sur une publication épinglée.
+ * `pinnedAt` est donc inclus dans la clé, `null` valant `-infinity` en SQL.
+ */
+export interface AuthoredCursor {
+  pinnedAt: Date | null;
+  createdAt: Date;
+  id: string;
+}
+
+export function encodeAuthoredCursor(cursor: AuthoredCursor): string {
+  return Buffer.from(
+    JSON.stringify({
+      p: cursor.pinnedAt?.toISOString() ?? null,
+      c: cursor.createdAt.toISOString(),
+      i: cursor.id,
+    }),
+    'utf8',
+  ).toString('base64url');
+}
+
+export function decodeAuthoredCursor(cursor: string): AuthoredCursor {
+  const raw = Buffer.from(cursor, 'base64url').toString('utf8');
+  let payload: unknown;
+  try {
+    payload = JSON.parse(raw);
+  } catch {
+    // Curseurs émis avant l'ajout de `pinnedAt` : ils ne concernent que la
+    // partie non épinglée, déjà triée par `(created_at, id)`.
+    const legacy = decodeFeedTimeCursor(cursor);
+    return { pinnedAt: null, createdAt: legacy.createdAt, id: legacy.id };
+  }
+  if (!payload || typeof payload !== 'object') {
+    throw new BadRequestException('Curseur invalide.');
+  }
+  const { p, c, i } = payload as { p?: unknown; c?: unknown; i?: unknown };
+  if (
+    (p !== null && p !== undefined && typeof p !== 'string') ||
+    typeof c !== 'string' ||
+    typeof i !== 'string' ||
+    i.length === 0
+  ) {
+    throw new BadRequestException('Curseur invalide.');
+  }
+  let pinnedAt: Date | null = null;
+  if (typeof p === 'string') {
+    pinnedAt = new Date(p);
+  }
+  const createdAt = new Date(c as string);
+  if (
+    (pinnedAt && Number.isNaN(pinnedAt.getTime())) ||
+    Number.isNaN(createdAt.getTime())
+  ) {
+    throw new BadRequestException('Curseur invalide.');
+  }
+  return { pinnedAt, createdAt, id: i as string };
+}

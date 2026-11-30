@@ -12,6 +12,7 @@ import { CallBanner } from '@/features/calls/CallBanner';
 import { CallScreen } from '@/features/calls/CallScreen';
 import { PresenceProvider } from '@/features/presence/PresenceProvider';
 import { Colors } from '@/constants/theme';
+import { fr } from '@/i18n/fr';
 import { useTheme } from '@/hooks/use-theme';
 import { loadAppPreferences } from '@/lib/app-preferences';
 import { TextScaleProvider } from '@/lib/text-scale';
@@ -212,6 +213,10 @@ function RootNavigator() {
       <Stack.Screen name="invite/[token]" options={{ title: 'Invitation' }} />
       <Stack.Screen name="document-viewer" options={{ headerShown: false }} />
       <Stack.Screen name="profile/edit" options={{ title: 'Modifier le profil' }} />
+      <Stack.Screen name="profile/cover-edit" options={{ title: fr.profile.coverTitle }} />
+      <Stack.Screen name="profile/cover" options={{ title: fr.profile.coverAdjustTitle }} />
+      <Stack.Screen name="profile/connections/[id]" />
+      <Stack.Screen name="profile/birthdate" />
       <Stack.Screen name="post/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="post/edit/[id]" options={{ title: 'Modifier la publication' }} />
       <Stack.Screen name="saved" options={{ title: 'Enregistrés' }} />
