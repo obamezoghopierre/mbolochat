@@ -213,7 +213,7 @@ export function ConnectionsSheet({
                   style={[
                     styles.tabLabel,
                     {
-                      color: isActive ? theme.accent : theme.textSecondary,
+                      color: isActive ? theme.accentStrong : theme.textSecondary,
                     },
                     isActive && styles.tabLabelActive,
                   ]}

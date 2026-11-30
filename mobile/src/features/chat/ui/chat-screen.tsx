@@ -1041,7 +1041,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
           <Pressable
             accessibilityRole="button"
             onPress={conversation.refresh}
-            style={[styles.retryButton, { backgroundColor: theme.accent }]}>
+            style={[styles.retryButton, { backgroundColor: theme.accentSolid }]}>
             <ThemedText style={{ color: theme.onAccent }}>
               {fr.chat.unified.retryConnection}
             </ThemedText>
@@ -1062,7 +1062,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
           <Pressable
             accessibilityRole="button"
             onPress={() => router.replace('/chats')}
-            style={[styles.retryButton, { backgroundColor: theme.accent }]}>
+            style={[styles.retryButton, { backgroundColor: theme.accentSolid }]}>
             <ThemedText style={{ color: theme.onAccent }}>{fr.common.close}</ThemedText>
           </Pressable>
         </View>
@@ -1134,10 +1134,10 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
             accessibilityLabel={fr.chat.unified.openPinnedMessage}
             style={({ pressed }) => [styles.pinnedMain, pressed ? styles.pinnedPressed : null]}>
             <View style={[styles.pinnedIcon, { backgroundColor: theme.accentSoft }]}>
-              <Pin size={15} color={theme.accent} />
+              <Pin size={15} color={theme.accentStrong} />
             </View>
             <View style={styles.pinnedBody}>
-              <ThemedText type="micro" style={{ color: theme.accent, fontWeight: '600' }}>
+              <ThemedText type="micro" style={{ color: theme.accentStrong, fontWeight: '600' }}>
                 {fr.chat.unified.pinnedMessage}
               </ThemedText>
               <ThemedText type="small" numberOfLines={1} ellipsizeMode="tail">
@@ -1226,7 +1226,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
                 />
               ) : (
                 <View style={styles.loadingState}>
-                  <ActivityIndicator size="small" color={theme.accent} />
+                  <ActivityIndicator size="small" color={theme.accentStrong} />
                   <ThemedText type="small" themeColor="textSecondary">
                     {fr.chat.unified.loadingMessages}
                   </ThemedText>
@@ -1240,7 +1240,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
         {!online ? (
           <ThemedText
             type="small"
-            style={[styles.banner, { color: theme.accent }]}
+            style={[styles.banner, { color: theme.accentStrong }]}
             accessibilityLiveRegion="polite">
             {mode === 'e2ee' ? fr.chat.unified.offlineEncrypted : fr.chat.unified.offline}
           </ThemedText>
@@ -1268,7 +1268,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
             accessibilityRole="button"
             accessibilityLabel={fr.chat.unified.jumpToLatest}
             style={[styles.jump, { backgroundColor: theme.backgroundElement, bottom: ChatMetrics.composerButtonSize + Spacing.four + (replyTo || editing ? 48 : 0) }]}>
-            <ChevronDown size={24} color={theme.accent} />
+            <ChevronDown size={24} color={theme.accentStrong} />
           </Pressable>
         ) : null}
         {transport ? (

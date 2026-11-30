@@ -175,12 +175,12 @@ export default function EditProfileScreen() {
                 accessibilityState={{ disabled: !canSave, busy: saving }}
                 style={({ pressed }) => [styles.headerAction, pressed && { opacity: 0.6 }]}>
                 {saving ? (
-                  <ActivityIndicator size="small" color={theme.accent} />
+                  <ActivityIndicator size="small" color={theme.accentStrong} />
                 ) : (
                   <ThemedText
                     style={[
                       styles.headerActionLabel,
-                      { color: canSave ? theme.accent : theme.textSecondary },
+                      { color: canSave ? theme.accentStrong : theme.textSecondary },
                     ]}>
                     {fr.common.save}
                   </ThemedText>

@@ -243,7 +243,7 @@ function CoverButton({
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: primary ? theme.accent : theme.backgroundElement,
+          backgroundColor: primary ? theme.accentSolid : theme.backgroundElement,
           borderColor: danger ? theme.danger : "transparent",
           opacity: pressed || loading ? 0.7 : 1,
         },

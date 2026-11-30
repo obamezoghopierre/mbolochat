@@ -190,7 +190,7 @@ export function ShareTargetsRow({
             hitSlop={Spacing.two}>
             <ThemedText
               type="caption"
-              style={{ color: theme.accent, fontWeight: FontWeight.semibold }}>
+              style={{ color: theme.accentStrong, fontWeight: FontWeight.semibold }}>
               {fr.common.retry}
             </ThemedText>
           </Pressable>
@@ -253,7 +253,7 @@ export function ShareTargetsRow({
                 onPress={() => void sendSelected()}
                 disabled={sending}
                 accessibilityRole="button"
-                style={[styles.sendButton, { backgroundColor: theme.accent }]}>
+                style={[styles.sendButton, { backgroundColor: theme.accentSolid }]}>
                 {sending ? (
                   <ActivityIndicator color={theme.onAccent} size="small" />
                 ) : (

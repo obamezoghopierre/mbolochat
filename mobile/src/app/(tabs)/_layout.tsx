@@ -35,7 +35,7 @@ export default function TabsLayout() {
         headerShown: false,
         // La barre gère elle-même couleurs et typographie ; ces options ne sont
         // là que pour les consommateurs qui lisent le thème du navigateur.
-        tabBarActiveTintColor: theme.accent,
+        tabBarActiveTintColor: theme.accentStrong,
         tabBarInactiveTintColor: theme.textSecondary,
       }}>
       <Tabs.Screen

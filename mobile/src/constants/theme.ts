@@ -21,10 +21,27 @@ export const Colors = {
     backgroundSelected: "#E9EEF5",
     border: "#DFE5EC",
     accent: "#2F6FDB",
+    /**
+     * Accent de **surface** : fond des boutons et pastilles qui portent du texte
+     * (blanc sur cette teinte = 4,75:1). Distinct de `accent`, réservé au texte,
+     * aux icônes et aux indicateurs, qui doit rester plus lumineux sur le fond.
+     */
+    accentSolid: "#2F6FDB",
+    /**
+     * Accent de **texte et d'icône** : assombri pour rester lisible sur les
+     * surfaces teintées (`accentSoft` 5,87:1, `backgroundSelected` 5,93:1,
+     * `background` 6,44:1). `accent` seul tombait à 4,03–4,43:1 sur ces fonds.
+     */
+    accentStrong: "#1A54BC",
     accentSoft: "#E3EDFF",
     onAccent: "#FFFFFF",
-    danger: "#D92D20",
-    error: "#D92D20",
+    /**
+     * Rouge d'action destructive : assombri pour rester lisible sur les surfaces
+     * teintées (`backgroundSelected` 4,94:1, `backgroundElement` 5,76:1).
+     * Toujours utilisé en texte, jamais en fond.
+     */
+    danger: "#C22A1F",
+    error: "#C22A1F",
     buttonGlass: "rgba(255,255,255,0.38)",
     buttonGlassBorder: "rgba(11,15,20,0.14)",
     buttonGlassHighlight: "rgba(255,255,255,0.90)",
@@ -40,6 +57,19 @@ export const Colors = {
     backgroundSelected: "#1F2936",
     border: "#1E2833",
     accent: ACCENT,
+    /**
+     * Accent de surface assombri : blanc dessus = 5,43:1 (l'accent clair #3C87F7
+     * ne donne que 3,50:1, sous le seuil AA). Reste à 3,54:1 sur `background`,
+     * donc le bouton se distingue toujours du fond.
+     */
+    accentSolid: "#2563D9",
+    /**
+     * Accent de texte et d'icône éclairci : `accentSoft` 6,47:1,
+     * `backgroundSelected` 6,10:1, `background` 7,98:1. Même valeur que
+     * `AuthSurface.accent`, pour que les écrans d'auth et le reste de l'app
+     * soient d'accord.
+     */
+    accentStrong: "#6FA8FF",
     accentSoft: "#13243D",
     onAccent: "#FFFFFF",
     danger: "#FF5A5F",
@@ -136,8 +166,23 @@ export const Type = {
 
 /** Graisses de texte : semi-gras pour les libellés d'action et les titres courts. */
 export const FontWeight = {
+  /** Texte courant (corps de commentaire, paragraphes de document). */
+  regular: "400",
+  /** Libellé secondaire, un cran au-dessus du texte courant. */
+  medium: "500",
   semibold: "600",
+  /** Chiffres de pastille et compteurs courts. */
+  bold: "700",
 } as const;
+
+/** Opacité d'un contrôle pendant l'appui (retour tactile, jamais un état permanent). */
+export const PressOpacity = 0.7;
+
+/**
+ * Opacité d'un contrôle indisponible. Plancher choisi pour que le libellé reste
+ * à 3:1 minimum sur son fond (0,6 tombait à 2,72:1 sur `accentSolid`).
+ */
+export const DisabledOpacity = 0.75;
 
 /** Durées courtes : jamais d'animation linéaire. */
 export const Motion = {
@@ -262,6 +307,22 @@ export const FeedMetrics = {
   pill: 26,
 } as const;
 
+/** Mesures de la barre de filtres (`components/filter-tabs.tsx`). */
+export const FilterTabMetrics = {
+  /**
+   * Hauteur minimale d'une puce : convention tactile du projet. Le libellé
+   * (`Type.small`, interligne 20) donne 32 px sans elle, sous la cible de 44.
+   */
+  minHeight: FeedMetrics.touchTarget,
+  /** Côté de la pastille de comptage. */
+  badgeSize: 20,
+  badgePaddingX: Spacing.one + Spacing.half,
+  /** Diamètre du point d'alerte des non-lus. */
+  dotSize: Spacing.two,
+  /** Décalage du point, pour l'aligner optiquement sur le libellé. */
+  dotOffset: Spacing.half,
+} as const;
+
 /** Mesures des rails de l'écran Découvrir. */
 export const DiscoverMetrics = {
   accountCardWidth: 188,
@@ -282,8 +343,90 @@ export const DiscoverMetrics = {
   endReachScreens: 1.5,
 } as const;
 
-/** Mesures de la feuille de partage (rangée « Envoyer à »). */
-export const ShareSheetMetrics = {
+/**
+ * Échelle du lecteur de documents (`app/document-viewer.tsx`).
+ *
+ * Contenu dense : les interlignes y sont plus serrés que dans `Type` (un
+ * fichier se lit en continu, pas en cartes). Cette famille existe pour que le
+ * lecteur n'écrive aucune taille en dur, pas pour créer un deuxième système.
+ */
+export const DocText = {
+  /** « A− / A+ » de la barre du haut. */
+  sizeLabel: { fontSize: 14, lineHeight: 18, fontWeight: FontWeight.semibold },
+  /** Nom du fichier. */
+  fileName: { fontSize: 15, lineHeight: 19, fontWeight: FontWeight.semibold },
+  /** Poids et type sous le nom. */
+  fileMeta: { fontSize: 11, lineHeight: 14 },
+  /** Pourcentage de téléchargement, chiffres tabulaires. */
+  progressPercent: { fontSize: 20, lineHeight: 26, fontWeight: FontWeight.semibold },
+  progressName: { fontSize: 15, lineHeight: 20, fontWeight: FontWeight.medium },
+  progressBytes: { fontSize: 12, lineHeight: 16 },
+  /** Action d'annulation sous la barre. */
+  cancel: { fontSize: 14, lineHeight: 20 },
+  /** Titre de la carte d'erreur ou d'indisponibilité. */
+  cardTitle: { fontSize: 17, lineHeight: 22, fontWeight: FontWeight.semibold },
+  cardBody: { fontSize: 14, lineHeight: 20 },
+  /** Bouton principal de la carte. */
+  button: { fontSize: 15, lineHeight: 20, fontWeight: FontWeight.semibold },
+  /** Bouton secondaire de la carte. */
+  buttonSecondary: { fontSize: 15, lineHeight: 20, fontWeight: FontWeight.medium },
+  /** Numéro de page de la pastille posée sur le PDF. */
+  page: { fontSize: 12, lineHeight: 16 },
+} as const;
+
+/** Surfaces et mesures du lecteur de documents. */
+export const DocMetrics = {
+  /** Voile sombre de la pastille de numéro de page, posé sur une page blanche. */
+  pagePillSurface: "rgba(0,0,0,0.55)",
+  /** Texte de la pastille : blanc pur, indépendant du thème (la page est blanche). */
+  pagePillText: "#FFFFFF",
+  /** Cible tactile des boutons « A− / A+ ». */
+  textSizeButtonWidth: 30,
+  toolButton: 42,
+  /** Carré de l'icône de la carte d'erreur. */
+  infoIcon: 76,
+  /** Hauteur des boutons de la carte : au-dessus de la cible tactile de 44. */
+  buttonHeight: 46,
+  cardMaxWidth: 420,
+  pagePillPaddingX: 10,
+  pagePillPaddingY: Spacing.one,
+  /** Opacité d'un bouton indisponible (même plancher que `DisabledOpacity`). */
+  disabledOpacity: 0.45,
+} as const;
+
+/**
+ * Mesures de la ligne de commentaire (`social/publication/comment-row.tsx`).
+ *
+ * Quelques tailles s'écartent volontairement de `Type` (14,5 et 13,5) : le
+ * commentaire doit rester compact deux fois plus dense que le corps du fil.
+ * Elles vivent ici plutôt que dans la feuille de styles.
+ */
+export const CommentMetrics = {
+  /** Corps du commentaire. */
+  textSize: 14.5,
+  textLineHeight: 20,
+  /** Nom de l'auteur, une ligne au-dessus du texte. */
+  authorSize: 13.5,
+  /** Émoji d'une pastille de réaction. */
+  reactionSize: 13,
+  /** Émoji du sélecteur de réaction. */
+  reactionPickerSize: 26,
+  /** Décalage d'une réponse sous l'avatar du parent (avatar 34 + gouttière). */
+  indentLeft: 34,
+  /** Vignette d'un commentaire photo. */
+  imageWidth: 200,
+  imageMaxHeight: 280,
+  /** Largeur maximale d'une bulle vocale. */
+  audioMaxWidth: 260,
+  /** Colonne d'actions (cœur + compteur). */
+  actionsMinWidth: 28,
+  /** Écart minimal entre deux blocs serrés (nom / texte). */
+  tightGap: Spacing.half,
+  /** Marge interne verticale d'une pastille d'auteur. */
+  badgeInset: 1,
+} as const;
+
+/** Mesures de la feuille de partage (rangée « Envoyer à »). */export const ShareSheetMetrics = {
   /** Largeur maximale du champ de filtrage des discussions. */
   filterWidth: 160,
 } as const;

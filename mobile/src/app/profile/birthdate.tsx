@@ -130,7 +130,7 @@ export default function BirthdateScreen() {
                 pressed && { opacity: 0.6 },
                 (saving || !day || !month || !year) && { opacity: 0.4 },
               ]}>
-              <ThemedText style={[Type.body, { color: theme.accent, fontWeight: FontWeight.semibold }]}>
+              <ThemedText style={[Type.body, { color: theme.accentStrong, fontWeight: FontWeight.semibold }]}>
                 {saving ? '…' : fr.common.save}
               </ThemedText>
             </Pressable>

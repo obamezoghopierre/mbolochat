@@ -109,7 +109,7 @@ export function SearchUserRow({
         style={({ pressed }) => [
           styles.followButton,
           state === 'idle'
-            ? { backgroundColor: theme.accent }
+            ? { backgroundColor: theme.accentSolid }
             : {
                 borderWidth: StyleSheet.hairlineWidth,
                 borderColor: theme.accent,
@@ -119,7 +119,7 @@ export function SearchUserRow({
         ]}>
         <ThemedText
           type="smallBold"
-          style={{ color: state === 'idle' ? theme.onAccent : theme.accent }}>
+          style={{ color: state === 'idle' ? theme.onAccent : theme.accentStrong }}>
           {label}
         </ThemedText>
       </Pressable>

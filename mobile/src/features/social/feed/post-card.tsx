@@ -64,7 +64,7 @@ export function PostCard({
               {post.author.displayName}
             </ThemedText>
             {post.author.verified ? (
-              <ThemedText type="small" style={{ color: theme.accent }}>
+              <ThemedText type="small" style={{ color: theme.accentStrong }}>
                 ✓
               </ThemedText>
             ) : null}

@@ -42,6 +42,12 @@ export interface MediaFilter {
 /**
  * « Normal » n'est pas persisté : l'absence de `mediaFilter` vaut filtre brut.
  * Il ouvre le sélecteur pour revenir au rendu d'origine.
+ *
+ * Les teintes ci-dessous ne sont **pas** des jetons de design : ce sont des
+ * paramètres de traitement d'image, persistés en base par clé et rejoués à
+ * l'identique sur trois surfaces (aperçu caméra, publication, fil). Elles
+ * changeraient le rendu des publications existantes si on les modifiait, donc
+ * elles restent ici et non dans `theme.ts`.
  */
 export const MEDIA_FILTERS: readonly MediaFilter[] = [
   {

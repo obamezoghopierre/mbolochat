@@ -147,7 +147,7 @@ export default function EditPublicationCaptionScreen() {
               <ThemedText
                 style={[
                   styles.save,
-                  { color: theme.accent },
+                  { color: theme.accentStrong },
                   (unchanged || status !== 'ready') && styles.disabled,
                 ]}>
                 {saving ? '…' : fr.social.editSave}

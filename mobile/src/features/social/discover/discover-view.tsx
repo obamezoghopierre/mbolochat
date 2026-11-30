@@ -320,7 +320,7 @@ export function DiscoverView({
               { backgroundColor: theme.backgroundSelected },
               pressed && styles.pressed,
             ]}>
-            <ThemedText type="smallBold" style={{ color: theme.accent }}>
+            <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
               {feed.freshCount > 1
                 ? fr.social.freshPostsLabelPlural(feed.freshCount)
                 : fr.social.freshPostsLabel(feed.freshCount)}

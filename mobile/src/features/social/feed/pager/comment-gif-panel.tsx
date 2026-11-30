@@ -109,7 +109,7 @@ export function CommentGifPanel({
         ListEmptyComponent={
           loading ? (
             <View style={styles.center}>
-              <ActivityIndicator color={theme.accent} />
+              <ActivityIndicator color={theme.accentStrong} />
             </View>
           ) : (
             <View style={styles.center}>

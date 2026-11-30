@@ -72,7 +72,7 @@ export default function SecurityScreen() {
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.four }]}>
         <View style={styles.header}>
-          <Shield size={28} color={theme.accent} />
+          <Shield size={28} color={theme.accentStrong} />
           <ThemedText type="sectionTitle">Mot de passe</ThemedText>
         </View>
         <ThemedText type="small" themeColor="textSecondary">
@@ -118,7 +118,7 @@ export default function SecurityScreen() {
         {isE2eeEnabled() ? (
           <View style={[styles.e2eeSection, { borderColor: theme.border }]}>
             <View style={styles.header}>
-              <Lock size={28} color={theme.accent} />
+              <Lock size={28} color={theme.accentStrong} />
               <ThemedText type="sectionTitle">{fr.e2ee.securitySection}</ThemedText>
             </View>
             <View style={styles.switchRow}>

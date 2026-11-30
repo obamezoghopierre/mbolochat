@@ -193,7 +193,7 @@ export const DiscoverExploreGrid = forwardRef<
           accessibilityRole="button"
           onPress={onRetryFirst}
           style={styles.retryButton}>
-          <ThemedText type="smallBold" style={{ color: theme.accent }}>
+          <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
             {discoverFr.retry}
           </ThemedText>
         </Pressable>
@@ -246,14 +246,14 @@ export const DiscoverExploreGrid = forwardRef<
         <View style={styles.sentinel}>
           {loadingMore ? (
             <View style={styles.footer}>
-              <ActivityIndicator color={theme.accent} />
+              <ActivityIndicator color={theme.accentStrong} />
             </View>
           ) : moreError ? (
             <Pressable
               accessibilityRole="button"
               onPress={onLoadMore}
               style={styles.footer}>
-              <ThemedText type="smallBold" style={{ color: theme.accent }}>
+              <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
                 {discoverFr.sectionError}
               </ThemedText>
             </Pressable>

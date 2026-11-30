@@ -196,7 +196,7 @@ export default function ProfilePhotosScreen() {
             ) : null}
             {busy === 'cover' ? (
               <View style={styles.coverBusy}>
-                <ActivityIndicator color={theme.accent} />
+                <ActivityIndicator color={theme.accentStrong} />
               </View>
             ) : (
               <View style={[styles.coverBadge, { backgroundColor: theme.backgroundElement }]}>
@@ -214,7 +214,7 @@ export default function ProfilePhotosScreen() {
               accessibilityRole="button"
               hitSlop={6}
               style={({ pressed }) => [(pressed || busy !== null) && styles.pressed]}>
-              <ThemedText style={[styles.action, { color: theme.accent }]}>
+              <ThemedText style={[styles.action, { color: theme.accentStrong }]}>
                 {cover ? fr.profile.coverChange : fr.profile.coverAdd}
               </ThemedText>
             </Pressable>
@@ -264,7 +264,7 @@ export default function ProfilePhotosScreen() {
                 accessibilityRole="button"
                 hitSlop={6}
                 style={({ pressed }) => [(pressed || busy !== null) && styles.pressed]}>
-                <ThemedText style={[styles.action, { color: theme.accent }]}>
+                <ThemedText style={[styles.action, { color: theme.accentStrong }]}>
                   {busy === 'avatar'
                     ? fr.profile.uploadingPhoto
                     : user.avatarUrl

@@ -91,7 +91,7 @@ export function SearchResultsList({
                 accessibilityLabel={`${discoverFr.seeAll} — ${SECTION_TITLES[item.block]}`}
                 onPress={() => onSeeAll(item.block)}
                 hitSlop={Spacing.two}>
-                <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
                   {discoverFr.seeAll}
                 </ThemedText>
               </Pressable>
@@ -127,7 +127,7 @@ export function SearchResultsList({
       );
     },
     [
-      theme.accent,
+      theme.accentStrong,
       tileWidth,
       onSeeAll,
       onOpenProfile,
@@ -159,10 +159,10 @@ export function SearchResultsList({
       ListFooterComponent={
         <View style={styles.footer}>
           {loadingMore ? (
-            <ActivityIndicator color={theme.accent} />
+            <ActivityIndicator color={theme.accentStrong} />
           ) : moreError ? (
             <Pressable accessibilityRole="button" onPress={onEndReached}>
-              <ThemedText type="smallBold" style={{ color: theme.accent }}>
+              <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
                 {discoverFr.sectionError}
               </ThemedText>
             </Pressable>

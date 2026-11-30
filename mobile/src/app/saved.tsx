@@ -199,7 +199,7 @@ export default function SavedScreen() {
 
       {status === 'loading' && items.length === 0 ? (
         <View style={styles.center}>
-          <ActivityIndicator color={theme.accent} />
+          <ActivityIndicator color={theme.accentStrong} />
         </View>
       ) : status === 'error' && items.length === 0 ? (
         <View style={styles.center}>

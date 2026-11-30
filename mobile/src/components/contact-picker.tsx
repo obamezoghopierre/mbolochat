@@ -154,7 +154,7 @@ export function ContactPicker({
           accessibilityLabel="Rechercher un contact"
         />
         {searching && searchActive ? (
-          <ActivityIndicator size="small" color={theme.accent} />
+          <ActivityIndicator size="small" color={theme.accentStrong} />
         ) : null}
       </View>
 

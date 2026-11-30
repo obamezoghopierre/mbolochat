@@ -2,7 +2,13 @@ import { ScrollView, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { accentColor } from '@/components/ui';
-import { Spacing, Radii } from '@/constants/theme';
+import {
+  FilterTabMetrics,
+  FontWeight,
+  PressOpacity,
+  Radii,
+  Spacing,
+} from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { ConversationFilter } from '@/lib/format';
 
@@ -38,31 +44,41 @@ export function FilterTabs({ options, value, onChange }: FilterTabsProps) {
           <Pressable
             key={option.key}
             onPress={() => onChange(option.key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={count > 0 ? `${option.label}, ${count}` : option.label}
             style={({ pressed }) => [
               styles.tab,
               {
                 backgroundColor: active ? accentColor : theme.backgroundElement,
-                opacity: pressed ? 0.7 : 1,
+                opacity: pressed ? PressOpacity : 1,
               },
             ]}>
             <ThemedText
               type="small"
-              style={[styles.label, active && styles.labelActive]}>
+              style={[styles.label, active && { color: theme.onAccent }]}>
               {option.label}
             </ThemedText>
             {count > 0 ? (
               option.dot ? (
                 <View
-                  style={[styles.dot, { backgroundColor: active ? '#ffffff' : accentColor }]}
+                  style={[
+                    styles.dot,
+                    { backgroundColor: active ? theme.onAccent : accentColor },
+                  ]}
                 />
               ) : (
                 <View
                   style={[
                     styles.badge,
-                    { backgroundColor: active ? '#ffffff' : accentColor },
+                    { backgroundColor: active ? theme.onAccent : accentColor },
                   ]}>
                   <ThemedText
-                    style={[styles.badgeText, { color: active ? accentColor : '#ffffff' }]}>
+                    type="micro"
+                    style={[
+                      styles.badgeText,
+                      { color: active ? accentColor : theme.onAccent },
+                    ]}>
                     {count > 99 ? '99+' : count}
                   </ThemedText>
                 </View>
@@ -90,34 +106,32 @@ const styles = StyleSheet.create({
   tab: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: Spacing.one,
+    minHeight: FilterTabMetrics.minHeight,
     paddingHorizontal: Spacing.three,
-    paddingVertical: 6,
+    paddingVertical: Spacing.two,
     borderRadius: Radii.sm,
   },
   label: {
-    fontWeight: '600',
-  },
-  labelActive: {
-    color: '#ffffff',
+    fontWeight: FontWeight.semibold,
   },
   badge: {
-    minWidth: 20,
-    height: 20,
+    minWidth: FilterTabMetrics.badgeSize,
+    height: FilterTabMetrics.badgeSize,
     borderRadius: Radii.full,
-    paddingHorizontal: 6,
+    paddingHorizontal: FilterTabMetrics.badgePaddingX,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  /** Graisse seule : le corps et l'interligne viennent de `Type.micro` (type="micro"). */
   badgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    lineHeight: 14,
+    fontWeight: FontWeight.bold,
   },
   dot: {
-    width: 8,
-    height: 8,
+    width: FilterTabMetrics.dotSize,
+    height: FilterTabMetrics.dotSize,
     borderRadius: Radii.full,
-    marginLeft: 1,
+    marginLeft: FilterTabMetrics.dotOffset,
   },
 });

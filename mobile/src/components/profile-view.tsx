@@ -137,7 +137,7 @@ export function ProfileHeader({
             type="small"
             themeColor="text"
             onPress={() => void Linking.openURL(segment.url).catch(() => undefined)}
-            style={{ color: theme.accent, textDecorationLine: 'underline' }}>
+            style={{ color: theme.accentStrong, textDecorationLine: 'underline' }}>
             {segment.value}
           </ThemedText>
         );
@@ -148,7 +148,7 @@ export function ProfileHeader({
             key={index}
             type="small"
             themeColor="text"
-            style={{ color: theme.accent, fontWeight: '600' }}>
+            style={{ color: theme.accentStrong, fontWeight: '600' }}>
             {segment.value}
           </ThemedText>
         );
@@ -242,7 +242,7 @@ export function ProfileHeader({
             {profile.displayName}
           </ThemedText>
           {profile.social?.verified ? (
-            <Icon icon={BadgeCheck} size={Spacing.threeHalf} color={theme.accent} />
+            <Icon icon={BadgeCheck} size={Spacing.threeHalf} color={theme.accentStrong} />
           ) : null}
         </View>
 
@@ -272,7 +272,7 @@ export function ProfileHeader({
                 style={styles.editInline}>
                 <ThemedText
                   type="small"
-                  style={[styles.editButtonText, { color: theme.accent }]}>
+                  style={[styles.editButtonText, { color: theme.accentStrong }]}>
                   {fr.profile.editShort}
                 </ThemedText>
               </Pressable>
@@ -524,7 +524,7 @@ export function ProfileAction({
       style={({ pressed }) => [
         styles.action,
         {
-          backgroundColor: primary ? theme.accent : theme.backgroundElement,
+          backgroundColor: primary ? theme.accentSolid : theme.backgroundElement,
           opacity: pressed || loading ? 0.6 : 1,
         },
       ]}>

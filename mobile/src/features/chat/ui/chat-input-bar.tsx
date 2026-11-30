@@ -124,7 +124,7 @@ export function ChatInputBar({
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={fr.common.cancel}>
-            <X size={20} color={theme.accent} />
+            <X size={20} color={theme.accentStrong} />
           </Pressable>
         </View>
       ) : replyTo ? (

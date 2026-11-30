@@ -80,7 +80,7 @@ export function SettingRow({
           accessibilityRole="button"
           accessibilityLabel={copied ? fr.settings.copied : fr.settings.copyUsername}>
           {copied ? (
-            <Check size={18} color={theme.accent} />
+            <Check size={18} color={theme.accentStrong} />
           ) : (
             <Copy size={18} color={theme.textSecondary} />
           )}

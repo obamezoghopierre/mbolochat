@@ -126,13 +126,13 @@ export function CustomTabBar({
   // média sombres et en thème sombre, ils restent blancs.
   const iconColors =
     scheme === "light"
-      ? { inactive: theme.textSecondary, active: theme.accent }
-      : { inactive: TabBarSurface.inactive, active: theme.accent };
+      ? { inactive: theme.textSecondary, active: theme.accentStrong }
+      : { inactive: TabBarSurface.inactive, active: theme.accentStrong };
   // Barre opaque partout : libellés aux teintes du thème, fil compris.
   const labelColors =
     scheme === "light"
-      ? { inactive: theme.text, active: theme.accent }
-      : { inactive: TabBarSurface.inactive, active: theme.accent };
+      ? { inactive: theme.text, active: theme.accentStrong }
+      : { inactive: TabBarSurface.inactive, active: theme.accentStrong };
   const iconStroke = scheme === "light" ? theme.text : undefined;
   const iconFill = scheme === "light" ? "#FFFFFF" : undefined;
 

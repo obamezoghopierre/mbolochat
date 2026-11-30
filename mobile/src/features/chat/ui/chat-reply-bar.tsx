@@ -39,7 +39,7 @@ export function ChatReplyBar({
         style={styles.replyClose}
         accessibilityRole="button"
         accessibilityLabel={fr.common.cancel}>
-        <X size={20} color={theme.accent} />
+        <X size={20} color={theme.accentStrong} />
       </Pressable>
     </View>
   );

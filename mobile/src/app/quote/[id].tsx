@@ -131,16 +131,16 @@ export default function QuoteScreen() {
           accessibilityState={{ disabled: publishing || done }}
           style={styles.shareButton}>
           {publishing ? (
-            <ActivityIndicator color={theme.accent} size="small" />
+            <ActivityIndicator color={theme.accentStrong} size="small" />
           ) : done ? (
             <View style={styles.doneRow}>
-              <Icon icon={Check} size={18} color={theme.accent} strokeWidth={3} />
-              <ThemedText style={{ color: theme.accent, fontWeight: '600' }}>
+              <Icon icon={Check} size={18} color={theme.accentStrong} strokeWidth={3} />
+              <ThemedText style={{ color: theme.accentStrong, fontWeight: '600' }}>
                 {fr.social.quotePublished}
               </ThemedText>
             </View>
           ) : (
-            <ThemedText style={{ color: theme.accent, fontWeight: '600' }}>
+            <ThemedText style={{ color: theme.accentStrong, fontWeight: '600' }}>
               {fr.social.shareLabel}
             </ThemedText>
           )}
@@ -149,7 +149,7 @@ export default function QuoteScreen() {
 
       {status === 'loading' ? (
         <View style={styles.centered}>
-          <ActivityIndicator color={theme.accent} />
+          <ActivityIndicator color={theme.accentStrong} />
         </View>
       ) : status === 'error' || !post ? (
         <View style={styles.centered}>
@@ -163,7 +163,7 @@ export default function QuoteScreen() {
             onPress={() => void load()}
             accessibilityRole="button"
             style={[styles.retry, { backgroundColor: theme.accentSoft }]}>
-            <ThemedText type="small" style={{ color: theme.accent }}>
+            <ThemedText type="small" style={{ color: theme.accentStrong }}>
               {fr.social.feedRetry}
             </ThemedText>
           </Pressable>

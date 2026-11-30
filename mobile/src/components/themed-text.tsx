@@ -25,7 +25,7 @@ export type ThemedTextProps = TextProps & {
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
   const { factor } = useTextScale();
-  const color = type === 'linkPrimary' ? theme.accent : theme[themeColor ?? 'text'];
+  const color = type === 'linkPrimary' ? theme.accentStrong : theme[themeColor ?? 'text'];
   const base = styles[type] as TextStyle;
   const scaled: TextStyle =
     factor === 1

@@ -124,7 +124,7 @@ export function SecurityCodeScreen() {
           accessibilityLabel={fr.common.close}
           onPress={() => router.back()}
           hitSlop={8}>
-          <ThemedText type="small" themeColor="accent">
+          <ThemedText type="small" themeColor="accentStrong">
             {fr.common.close}
           </ThemedText>
         </Pressable>
@@ -162,17 +162,17 @@ export function SecurityCodeScreen() {
               {visibleCode}
             </ThemedText>
             <View style={styles.status}>
-              <ShieldCheck size={18} color={verified ? theme.accent : theme.textSecondary} />
+              <ShieldCheck size={18} color={verified ? theme.accentStrong : theme.textSecondary} />
               <ThemedText
                 type="small"
-                style={{ color: verified ? theme.accent : theme.textSecondary }}>
+                style={{ color: verified ? theme.accentStrong : theme.textSecondary }}>
                 {verified ? fr.e2eeChat.security.verified : fr.e2eeChat.security.notVerified}
               </ThemedText>
             </View>
             <Pressable
               accessibilityRole="button"
               onPress={() => void markVerified()}
-              style={[styles.primary, { backgroundColor: theme.accent }]}>
+              style={[styles.primary, { backgroundColor: theme.accentSolid }]}>
               <Check size={18} color={theme.onAccent} />
               <ThemedText style={{ color: theme.onAccent }}>
                 {fr.e2eeChat.security.markVerified}
@@ -182,15 +182,15 @@ export function SecurityCodeScreen() {
               accessibilityRole="button"
               onPress={() => void openScanner()}
               style={[styles.secondary, { borderColor: theme.border }]}>
-              <ScanLine size={18} color={theme.accent} />
-              <ThemedText type="small" themeColor="accent">
+              <ScanLine size={18} color={theme.accentStrong} />
+              <ThemedText type="small" themeColor="accentStrong">
                 {fr.e2eeChat.security.scan}
               </ThemedText>
             </Pressable>
             {scanResult ? (
               <ThemedText
                 type="small"
-                style={{ color: scanResult === code ? theme.accent : theme.danger }}>
+                style={{ color: scanResult === code ? theme.accentStrong : theme.danger }}>
                 {scanResult === code
                   ? fr.e2eeChat.security.scannedMatch
                   : fr.e2eeChat.security.scannedMismatch}

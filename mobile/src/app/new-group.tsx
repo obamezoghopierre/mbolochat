@@ -102,7 +102,7 @@ export default function NewGroupScreen() {
         type: 'GROUP',
         name: finalName,
         emoji: '💬',
-        color: theme.accent,
+        color: theme.accentStrong,
         memberIds: selected.map((member) => member.id),
       });
       if (photo) {
@@ -164,9 +164,9 @@ export default function NewGroupScreen() {
               (step === 'members' ? selected.length === 0 : creating) && { opacity: 0.4 },
             ]}>
             {step === 'name' && creating ? (
-              <ActivityIndicator color={theme.accent} size="small" />
+              <ActivityIndicator color={theme.accentStrong} size="small" />
             ) : (
-              <ThemedText style={{ color: theme.accent, fontWeight: '600' }}>
+              <ThemedText style={{ color: theme.accentStrong, fontWeight: '600' }}>
                 {step === 'members' ? 'Suivant' : 'Créer'}
               </ThemedText>
             )}
@@ -209,7 +209,7 @@ export default function NewGroupScreen() {
                     name={finalName}
                     uri={photo ? `data:${photo.mimeType};base64,${photo.base64}` : null}
                     emoji="💬"
-                    color={theme.accent}
+                    color={theme.accentStrong}
                     variant="group"
                     size={96}
                   />

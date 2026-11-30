@@ -509,7 +509,7 @@ function FeedTopBar({
                         styles.tabLabel,
                         { color: tones.textFaint },
                         active && styles.tabLabelActive,
-                        active && { color: theme.accent },
+                        active && { color: theme.accentStrong },
                       ]}
                     >
                       {entry.label}

@@ -67,7 +67,7 @@ export function ChoiceSheet<T extends string>({
                   </ThemedText>
                 ) : null}
               </View>
-              {selected ? <Check size={20} color={theme.accent} /> : null}
+              {selected ? <Check size={20} color={theme.accentStrong} /> : null}
             </Pressable>
           );
         })}

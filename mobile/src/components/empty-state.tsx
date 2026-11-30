@@ -25,7 +25,7 @@ export function EmptyState({
   return (
     <View style={styles.container}>
       <View style={[styles.badge, { backgroundColor: theme.accentSoft }]}>
-        <Icon icon={icon} size={26} color={theme.accent} strokeWidth={2} />
+        <Icon icon={icon} size={26} color={theme.accentStrong} strokeWidth={2} />
       </View>
       <ThemedText style={styles.title}>{title}</ThemedText>
       <ThemedText style={[styles.description, { color: theme.textSecondary }]}>

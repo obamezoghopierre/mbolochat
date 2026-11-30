@@ -180,7 +180,7 @@ export function ConnectionsList({
               styles.followButton,
               {
                 backgroundColor:
-                  status === "none" ? theme.accent : theme.backgroundElement,
+                  status === "none" ? theme.accentSolid : theme.backgroundElement,
               },
               pressed && styles.pressed,
             ]}
@@ -236,7 +236,7 @@ export function ConnectionsList({
         onEndReachedThreshold={0.4}
         ListEmptyComponent={
           loading ? (
-            <ActivityIndicator color={theme.accent} style={styles.state} />
+            <ActivityIndicator color={theme.accentStrong} style={styles.state} />
           ) : (
             <View style={styles.state}>
               <ThemedText type="small" themeColor="textSecondary">
@@ -258,7 +258,7 @@ export function ConnectionsList({
         }
         ListFooterComponent={
           loadingMore ? (
-            <ActivityIndicator color={theme.accent} style={styles.footer} />
+            <ActivityIndicator color={theme.accentStrong} style={styles.footer} />
           ) : cursor ? (
             <Pressable
               onPress={() => void loadMore()}

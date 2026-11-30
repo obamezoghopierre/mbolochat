@@ -447,7 +447,7 @@ export function ProfileGrid({
               <Icon
                 icon={tab.icon}
                 size={22}
-                color={isActive ? theme.accent : theme.textSecondary}
+                color={isActive ? theme.accentStrong : theme.textSecondary}
               />
             </Pressable>
           );

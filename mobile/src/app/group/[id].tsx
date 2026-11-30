@@ -483,7 +483,7 @@ export default function GroupScreen() {
                   hitSlop={10}
                   accessibilityRole="button"
                   accessibilityLabel="Approuver">
-                  <Check size={22} color={theme.accent} />
+                  <Check size={22} color={theme.accentStrong} />
                 </Pressable>
                 <Pressable
                   onPress={() => void resolveRequest(request.id, 'reject')}
@@ -519,7 +519,7 @@ export default function GroupScreen() {
                       {member.displayName}
                       {member.id === user.id ? ' (toi)' : ''}
                     </ThemedText>
-                    {isOwner ? <Crown size={14} color={theme.accent} /> : null}
+                    {isOwner ? <Crown size={14} color={theme.accentStrong} /> : null}
                   </View>
                   <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
                     {isOwner
@@ -687,7 +687,7 @@ export default function GroupScreen() {
             />
             <View style={styles.photoActions}>
               <Pressable onPress={() => void pickPhoto()} accessibilityRole="button">
-                <ThemedText type="caption" style={{ color: theme.accent }}>
+                <ThemedText type="caption" style={{ color: theme.accentStrong }}>
                   Changer la photo
                 </ThemedText>
               </Pressable>
@@ -779,8 +779,8 @@ function PermissionRow({
               style={[
                 styles.permissionChip,
                 {
-                  backgroundColor: active ? theme.accent : theme.backgroundElement,
-                  borderColor: active ? theme.accent : theme.border,
+                  backgroundColor: active ? theme.accentSolid : theme.backgroundElement,
+                  borderColor: active ? theme.accentSolid : theme.border,
                 },
               ]}>
               <ThemedText
