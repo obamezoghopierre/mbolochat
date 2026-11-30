@@ -37,6 +37,12 @@ export interface ProfileGridPages {
   requestLoadMore(kind: GridTabKey): void;
   /** Recharge la première page (aussi utilisé comme refresh de la visionneuse). */
   loadTab(kind: GridTabKey, requestScope?: string): Promise<void>;
+  /**
+   * Recharge d'un coup les onglets déjà chargés — après une publication ou
+   * une suppression. Ceux qui n'ont jamais été ouverts restent à charger au
+   * premier affichage, comme avant.
+   */
+  refreshLoaded(): Promise<void>;
   /** Page suivante, dédupliquée (scroll de la grille et de la visionneuse). */
   loadMoreTab(kind: GridTabKey, requestScope?: string): Promise<void>;
   /** Écrit dans la liste d'un onglet (actions de la visionneuse). */
@@ -213,6 +219,18 @@ export function useProfileGridPages({
     },
     [loadTab],
   );
+
+  /**
+   * Rafraîchissement global de la grille : on relit les onglets qui ont déjà
+   * des données, sans toucher à ceux qui n'ont jamais été affichés.
+   */
+  const refreshLoaded = useCallback(async () => {
+    const current = pagesRef.current.pages;
+    const kinds = (Object.keys(current) as GridTabKey[]).filter(
+      (kind) => current[kind]?.items != null,
+    );
+    await Promise.all(kinds.map((kind) => loadTab(kind)));
+  }, [loadTab]);
   const requestLoadMore = useCallback(
     (kind: GridTabKey) => {
       void loadMoreTab(kind);
@@ -237,6 +255,7 @@ export function useProfileGridPages({
     needLoad,
     requestLoadMore,
     loadTab,
+    refreshLoaded,
     loadMoreTab,
     setTabItems,
   };

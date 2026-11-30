@@ -70,6 +70,9 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="profile"
         options={{
+          // Sans `title`, la barre d'onglets retombait sur le nom de route :
+          // l'onglet affichait « profile », en anglais et en minuscules.
+          title: fr.tabs.profile,
           // La barre porte le @pseudo centré : le nom complet et le badge
           // vérifié restent dans l'en-tête du profil, sous la couverture.
           // L'icône Paramètres reste à droite. Barre opaque et réduite

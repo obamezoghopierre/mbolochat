@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { applyReaction, mergeFeedPage, toggleRepost, toggleSave } from './feed-model';
 import { ApiError, api } from '@/lib/api';
+import { markSocialChanged } from '@/lib/social-refresh';
 import { connectSocket } from '@/lib/socket';
 import { fr } from '@/i18n/fr';
 import type { FeedFreshPage, FeedPost, FeedTab, SocialReaction } from '@/lib/types';
@@ -669,6 +670,7 @@ export function useFeed(
       emitFeedChange(token, (current) => current.filter((entry) => entry.id !== post.id));
       try {
         await api.deletePublication(token, post.id);
+        markSocialChanged();
         setNotice({ message: 'Publication supprimée', tone: 'info' });
       } catch {
         emitFeedChange(token, (current) => restorePublication(current, post, index));

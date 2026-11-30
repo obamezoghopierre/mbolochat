@@ -26,6 +26,7 @@ import { ProfileGrid } from '@/features/social/profile/profile-grid';
 import { ProfileGridViewer } from '@/features/social/profile/profile-grid-viewer';
 import type { GridTabKey } from '@/features/social/profile/use-profile-grid-pages';
 import { useProfileGridPages } from '@/features/social/profile/use-profile-grid-pages';
+import { useSocialRefresh } from '@/hooks/use-social-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { ApiError, api } from '@/lib/api';
@@ -144,6 +145,15 @@ export default function UserProfileScreen() {
     useCallback(() => {
       void load();
     }, [load]),
+  );
+
+  // Même règle que sur son propre profil : une publication ou une suppression
+  // relit la grille au retour, au lieu d'attendre un geste manuel.
+  useSocialRefresh(
+    useCallback(() => {
+      void load();
+      void gridPages.refreshLoaded();
+    }, [load, gridPages]),
   );
 
   // Les confirmations (lien copié, signalement envoyé) sont éphémères.

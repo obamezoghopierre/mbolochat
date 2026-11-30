@@ -28,6 +28,7 @@ import { fr } from '@/i18n/fr';
 import type { FeedPost } from '@/lib/types';
 import { primaryMedia } from '@/features/social/feed/pager/feed-media';
 import { invalidateFeedCache } from '@/features/social/feed/use-feed';
+import { markSocialChanged } from '@/lib/social-refresh';
 
 /**
  * Composeur de citation (« Citer » façon Instagram) : la publication
@@ -90,6 +91,7 @@ export default function QuoteScreen() {
       // d'Instagram, avant de revenir au fil.
       setDone(true);
       invalidateFeedCache(token);
+      markSocialChanged();
       setTimeout(() => router.back(), 900);
     } catch (cause) {
       setError(

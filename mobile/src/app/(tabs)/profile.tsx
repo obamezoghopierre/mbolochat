@@ -22,6 +22,7 @@ import { ProfileGrid } from '@/features/social/profile/profile-grid';
 import { ProfileGridViewer } from '@/features/social/profile/profile-grid-viewer';
 import type { GridTabKey } from '@/features/social/profile/use-profile-grid-pages';
 import { useProfileGridPages } from '@/features/social/profile/use-profile-grid-pages';
+import { useSocialRefresh } from '@/hooks/use-social-refresh';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { ApiError, api } from '@/lib/api';
@@ -129,6 +130,15 @@ export default function ProfileScreen() {
     useCallback(() => {
       void load();
     }, [load]),
+  );
+
+  // Le profil reste monté : après une publication, la grille est relue dès
+  // qu'on revient dessus, sans geste de rafraîchissement.
+  useSocialRefresh(
+    useCallback(() => {
+      void load();
+      void gridPages.refreshLoaded();
+    }, [load, gridPages]),
   );
 
   if (!token || !user) {
