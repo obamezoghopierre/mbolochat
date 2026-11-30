@@ -1,7 +1,7 @@
 import { Redirect, Stack } from 'expo-router';
-import { CalendarDays, Copy, Check, Trash2, UserRound } from 'lucide-react-native';
-import { useState } from 'react';
+import { CalendarDays, Check, Trash2, UserRound } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
+import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -82,10 +82,12 @@ export default function AccountDataScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.four }]}>
         <SettingsSection title={fr.settings.identitySection}>
           <SettingsGroup>
+            {/* Seul endroit des paramètres où le pseudo se copie : la ligne
+                entière, pas une icône à viser. */}
             <SettingRow
-              icon={UserRound}
+              icon={copied ? Check : UserRound}
               label={fr.settings.usernameField}
-              value={`@${user.username}`}
+              value={copied ? fr.settings.copied : `@${user.username}`}
               onPress={copyUsername}
             />
             <SettingRow
@@ -94,11 +96,6 @@ export default function AccountDataScreen() {
               value={user.displayName}
             />
             <SettingRow icon={CalendarDays} label={fr.settings.memberSince} value={memberSince} />
-            <SettingRow
-              icon={copied ? Check : Copy}
-              label={copied ? fr.settings.copied : fr.settings.copyUsername}
-              onPress={copyUsername}
-            />
           </SettingsGroup>
         </SettingsSection>
 

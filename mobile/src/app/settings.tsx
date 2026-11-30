@@ -79,7 +79,6 @@ export default function SettingsScreen() {
               icon={UserRound}
               label={fr.settings.profileRow}
               value={`@${user.username}`}
-              copyValue={user.username}
               onPress={() => router.push('/profile/edit')}
             />
             <SettingRow
