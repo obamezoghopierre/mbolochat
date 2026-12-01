@@ -54,6 +54,7 @@ import {
 } from '../social-media/media-cleanup.js';
 import { ObjectStorageService } from '../social-media/object-storage.service.js';
 import { SocialNotificationsService } from '../social-notifications/social-notifications.service.js';
+import { SoundsService } from '../sounds/sounds.service.js';
 import {
   canInteract,
   canViewPublication,
@@ -319,12 +320,16 @@ type PublicationCommentNotification = NonNullable<
   Awaited<ReturnType<SocialNotificationsService['create']>>
 >;
 
+/** Plafond du décalage de départ d'une piste musicale (10 minutes). */
+const MAX_SOUND_START_MS = 10 * 60 * 1000;
+
 /**
  * Publications et interactions de base (ADR-0001, plan phase 1).
  *
  * Les règles de visibilité sont celles de `users/visibility.ts`. Les compteurs
  * sont incrémentés dans la même transaction que l'action et jamais lus depuis le
  * client. Toutes les créations clientes sont idempotentes par `clientId`.
+ * Une publication peut porter une piste du catalogue musical (`soundId`).
  */
 @Injectable()
 export class PublicationsService {
@@ -335,6 +340,7 @@ export class PublicationsService {
     private readonly moderation: ModerationService,
     private readonly storage: ObjectStorageService,
     private readonly events: PublicationEvents,
+    private readonly sounds: SoundsService,
   ) {
     // Un post signalé n'a notifié personne à sa création : ses mentions
     // partent quand la modération le valide.
@@ -547,6 +553,13 @@ export class PublicationsService {
               : 'text';
 
       const now = new Date();
+      // Un seul aller de validation par création : la piste est tenue pour
+      // acquise, son identifiant est relu à la sortie.
+      const sound = await this.sounds.resolveForPublication(dto.soundId);
+      const clampedSoundStart = Math.min(
+        Math.max(0, Math.trunc(dto.soundStartMs ?? 0)),
+        MAX_SOUND_START_MS,
+      );
       const [row] = await tx
         .insert(publications)
         .values({
@@ -586,6 +599,11 @@ export class PublicationsService {
           commentsDisabled: dto.commentsDisabled === true,
           hideLikeCount: dto.hideLikeCount === true,
           moderationStatus: flagged ? 'flagged' : 'pending',
+          // La piste est validée avant : une piste retirée du catalogue refuse
+          // la publication au lieu de publier un reel muet.
+          ...(sound
+            ? { soundId: sound, soundStartMs: clampedSoundStart }
+            : {}),
           quotedPublicationId: quoted?.id ?? null,
           clientId: dto.clientId,
           createdAt: now,
@@ -658,6 +676,11 @@ export class PublicationsService {
     });
 
     if (inserted) {
+      // Le compteur d'usages de la piste suit la création réelle : un rejeu
+      // idempotent (`clientId` déjà vu) ne recompte pas.
+      if (sound) {
+        await this.sounds.countUsage(sound, 1);
+      }
       await this.notifications.deliver(quoteNotification);
       for (const notification of mentionNotifications) {
         await this.notifications.deliver(notification);
@@ -1294,7 +1317,9 @@ export class PublicationsService {
       return { deleted: true };
     }
 
-    await this.db.transaction(async (tx) => {
+    // La transaction renvoie la piste à décrémenter seulement si la suppression
+    // a bien eu lieu : le compteur d'usages ne bouge qu'une fois.
+    const releasedSoundId = await this.db.transaction(async (tx) => {
       const deleted = await tx
         .update(publications)
         .set({ deletedAt: new Date() })
@@ -1306,7 +1331,7 @@ export class PublicationsService {
         )
         .returning({ id: publications.id });
       if (deleted.length === 0) {
-        return;
+        return null;
       }
       await tx
         .update(users)
@@ -1330,7 +1355,12 @@ export class PublicationsService {
           .where(eq(publications.id, row.quotedPublicationId));
         await this.refreshHotScore(tx, row.quotedPublicationId);
       }
+      return row.soundId ?? null;
     });
+    // La publication quitte le catalogue : la piste utilisée perd un usage.
+    if (releasedSoundId) {
+      await this.sounds.countUsage(releasedSoundId, -1);
+    }
     return { deleted: true };
   }
 

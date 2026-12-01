@@ -9,6 +9,7 @@ import { and, desc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import { DRIZZLE, type Database } from '../db/db.module.js';
+import { SoundsService, type SoundDto } from '../sounds/sounds.service.js';
 import {
   blocks,
   feedSessions,
@@ -98,6 +99,13 @@ const REELS_SEEN_WINDOW_MINUTES = 30;
 
 /** Élément de feed : la vue de publication, plus l'état de la relation. */
 export interface FeedItem extends PublicationView {
+  /**
+   * Piste musicale de la publication, hydrateé à part : le classement ne
+   * joint jamais `sounds`, une page coûte donc une requête de plus seulement.
+   */
+  sound?: SoundDto | null;
+  /** Décalage de départ de la piste (ms), 0 sans piste. */
+  soundStartMs?: number;
   viewer: PublicationView['viewer'] & {
     /** Le visiteur suit l'auteur (abonnement accepté). */
     followingAuthor: boolean;
@@ -241,6 +249,7 @@ export class FeedService {
   constructor(
     @Inject(DRIZZLE) private readonly db: Database,
     private readonly storage: ObjectStorageService,
+    private readonly sounds: SoundsService,
   ) {}
 
   async list(
@@ -1464,6 +1473,12 @@ export class FeedService {
       ),
     ]);
 
+    // Pistes musicales de la page, en une requête : aucune jointure ajoutée aux
+    // requêtes de classement (leur plan d'exécution reste celui qui est réglé).
+    const soundsByPublication = await this.sounds.hydrateForPublications(
+      rows.map((row) => row.id),
+    );
+
     return rows.map((row) => ({
       id: row.id,
       media:
@@ -1482,6 +1497,8 @@ export class FeedService {
       location: row.location,
       linkPreview: row.linkPreview,
       mediaFilter: row.mediaFilter,
+      sound: soundsByPublication.get(row.id)?.sound ?? null,
+      soundStartMs: soundsByPublication.get(row.id)?.startMs ?? 0,
       visibility: row.visibility,
       commentsDisabled: row.commentsDisabled,
       hideLikeCount: row.hideLikeCount,

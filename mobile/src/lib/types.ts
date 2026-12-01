@@ -515,6 +515,46 @@ export interface QuotedPost {
   caption: string | null;
 }
 
+/**
+ * Piste de la bibliothèque musicale. `audioUrl` et `coverUrl` sont déjà
+ * signés par l'API : le client les lit tels quels, sans reconstruire d'URL.
+ */
+export interface Sound {
+  id: string;
+  title: string;
+  artist: string | null;
+  genre: string | null;
+  coverUrl: string | null;
+  audioUrl: string | null;
+  durationMs: number | null;
+  /** Nombre de publications qui utilisent la piste. */
+  usageCount: number;
+  /** Piste de la bibliothèque officielle (import éditorial). */
+  isCatalog: boolean;
+  /** Le compte connecté l'a mise de côté. */
+  favorite: boolean;
+  createdAt: string;
+}
+
+/** Page de la bibliothèque, curseur opaque. */
+export interface SoundPage {
+  items: Sound[];
+  nextCursor: string | null;
+}
+
+/** Publication qui utilise une piste, vue depuis sa page « son ». */
+export interface SoundUse {
+  id: string;
+  caption: string | null;
+  createdAt: string;
+  author: { id: string; username: string; displayName: string; avatarUrl: string | null };
+}
+
+export interface SoundUsePage {
+  items: SoundUse[];
+  nextCursor: string | null;
+}
+
 /** Publication du fil social (posts et reels unifiés côté API). */
 export interface FeedPost {
   id: string;
@@ -560,6 +600,10 @@ export interface FeedPost {
   } | null;
   /** Filtre visuel d'une publication média (clé de `MEDIA_FILTERS`), `null` = brut. */
   mediaFilter?: string | null;
+  /** Piste musicale de la publication, `null` ou absente sans son. */
+  sound?: Sound | null;
+  /** Décalage de départ de la piste (ms), 0 sans piste. */
+  soundStartMs?: number;
   visibility: SocialVisibility;
   createdAt: string;
   author: SocialAuthor;

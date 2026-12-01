@@ -1207,6 +1207,11 @@ export const mediaJobs = pgTable(
 /**
  * Catalogue des sons de reels. Le son est un média audio appartenant au compte
  * qui l'a déposé ; `usageCount` est tenu par l'API, jamais par le client.
+ *
+ * La bibliothèque musicale (façon TikTok) s'appuie sur trois ajouts : le
+ * crédit d'artiste, les fichiers directement adressables (pochette, audio) et
+ * un statut, pour retirer une piste du catalogue sans détruire les
+ * publications qui l'utilisent déjà.
  */
 export const sounds = pgTable(
   'sounds',
@@ -1215,6 +1220,30 @@ export const sounds = pgTable(
       .primaryKey()
       .$defaultFn(() => crypto.randomUUID()),
     title: text('title').notNull(),
+    /** Artiste ou créateur d'origine, affiché sous le titre. */
+    artist: text('artist'),
+    /** Pochette carrée : chemin stocké (`/uploads/…`) ou URL CDN. */
+    coverUrl: text('cover_url'),
+    /**
+     * Audio de la piste : chemin stocké (`/uploads/…`, signé à la sortie) ou
+     * URL CDN. Le client ne lit que ce champ, jamais une clé de stockage.
+     */
+    audioUrl: text('audio_url'),
+    /** Famille musicale, pour les filtres de la bibliothèque. */
+    genre: text('genre'),
+    /**
+     * Piste de la bibliothèque officielle, importée par l'équipe : les
+     * créations de comptes rejoignent le catalogue sous `isCatalog = false`.
+     */
+    isCatalog: boolean('is_catalog').notNull().default(false),
+    /**
+     * `published` : visible et sélectionnable ; `hidden` : retirée de la
+     * bibliothèque, mais toujours lisible par les publications qui l'ont
+     * choisie avant son retrait.
+     */
+    status: text('status').notNull().default('published'),
+    /** Rang dans « Tendances » ; `null` = tri par usages seulement. */
+    featuredRank: integer('featured_rank'),
     assetId: text('asset_id').references(() => mediaAssets.id, {
       onDelete: 'set null',
     }),
@@ -1227,10 +1256,38 @@ export const sounds = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
   },
   (table) => [
     index('sounds_usage_idx').on(table.usageCount),
     index('sounds_created_by_idx').on(table.createdById),
+    index('sounds_status_usage_idx').on(table.status, table.usageCount),
+    index('sounds_featured_idx').on(table.featuredRank),
+  ],
+);
+
+/**
+ * Pistes mises de côté par un compte (« Ajouté à mes sons »). Une ligne par
+ * couple : rejouer le geste ne crée jamais de doublon.
+ */
+export const soundFavorites = pgTable(
+  'sound_favorites',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    soundId: text('sound_id')
+      .notNull()
+      .references(() => sounds.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.soundId] }),
+    index('sound_favorites_sound_idx').on(table.soundId),
   ],
 );
 
@@ -1350,6 +1407,11 @@ export const publications = pgTable(
     soundId: text('sound_id').references(() => sounds.id, {
       onDelete: 'set null',
     }),
+    /**
+     * Décalage de départ de la piste (ms) : le passage choisi par l'auteur,
+     * comme le « extrait » de TikTok. Ignoré sans `soundId`.
+     */
+    soundStartMs: integer('sound_start_ms').notNull().default(0),
     /**
      * Publication citée (« Citer » façon Instagram) : la citation est une
      * publication à part entière qui copie les médias de l'originale et
@@ -2203,6 +2265,7 @@ export type UserSocialSettings = typeof userSocialSettings.$inferSelect;
 export type MediaAsset = typeof mediaAssets.$inferSelect;
 export type MediaJob = typeof mediaJobs.$inferSelect;
 export type Sound = typeof sounds.$inferSelect;
+export type SoundFavorite = typeof soundFavorites.$inferSelect;
 export type Publication = typeof publications.$inferSelect;
 export type PublicationMedia = typeof publicationMedia.$inferSelect;
 export type Comment = typeof comments.$inferSelect;

@@ -713,6 +713,47 @@ export const fr = {
     fieldWebsite: 'Site web',
     fieldWebsitePlaceholder: 'ex. mbolochat.cd',
   },
+  /**
+   * Bibliothèque musicale : catalogue, recherche, page d'une piste et
+   * sélecteur du compositeur, sur le modèle de TikTok.
+   */
+  sound: {
+    title: 'Bibliothèque musicale',
+    detailTitle: 'Son',
+    pickerTitle: 'Ajouter un son',
+    searchPlaceholder: 'Rechercher un son ou un artiste',
+    trending: 'Tendances',
+    favorites: 'Favoris',
+    all: 'Tout',
+    /** Libellé de la ligne « son » du lecteur et des cartes. */
+    originalSound: (name: string) => `Son original · ${name}`,
+    uses: (count: number) => (count === 1 ? '1 vidéo' : `${count} vidéos`),
+    usesTitle: 'Vidéos avec ce son',
+    add: 'Utiliser ce son',
+    select: 'Utiliser',
+    play: 'Écouter un extrait',
+    pause: "Arrêter l'écoute",
+    favorite: 'Ajouter à mes favoris',
+    unfavorite: 'Retirer des favoris',
+    remove: 'Retirer la piste',
+    loading: 'Chargement des sons…',
+    empty: 'Aucun son pour le moment.',
+    emptySearch: 'Aucun son ne correspond à cette recherche.',
+    emptyFavorites: 'Aucun son en favori. Touche le cœur d’une piste pour la garder.',
+    error: 'Impossible de charger la bibliothèque.',
+    retry: 'Réessayer',
+    publishedBy: (name: string) => `par ${name}`,
+    noAudio: 'Extrait indisponible',
+    /** Dépôt d'un son par son créateur. */
+    createTitle: 'Publier un son',
+    createTitleField: 'Titre du son',
+    createArtistField: 'Artiste',
+    createGenreField: 'Genre',
+    createSubmit: 'Publier',
+    createSuccess: 'Son publié',
+    createError: 'Publication du son impossible.',
+    titleRequired: 'Donne un titre à ton son.',
+  },
   tabs: {
     feed: 'Accueil',
     discover: 'Découvrir',

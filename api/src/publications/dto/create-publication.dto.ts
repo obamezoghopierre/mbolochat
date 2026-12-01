@@ -288,6 +288,23 @@ export class CreatePublicationDto {
   @IsIn(MEDIA_FILTERS)
   mediaFilter?: (typeof MEDIA_FILTERS)[number];
 
+  /**
+   * Piste de la bibliothèque musicale choisie pour la publication. Le serveur
+   * vérifie qu'elle existe et qu'elle est publiée ; `null` la retire.
+   */
+  @IsOptional()
+  @IsString({ message: 'Le son doit être un identifiant.' })
+  soundId?: string | null;
+
+  /**
+   * Décalage de départ de la piste (ms), pour caler le passage utilisé.
+   * Ignoré sans `soundId`, borné côté service.
+   */
+  @IsOptional()
+  @IsInt({ message: 'Le décalage du son doit être en millisecondes.' })
+  @Min(0, { message: 'Le décalage du son doit être positif.' })
+  soundStartMs?: number;
+
   @IsString({ message: 'clientId est requis.' })
   @Length(8, MAX_CLIENT_ID_LENGTH, {
     message: `clientId doit contenir entre 8 et ${MAX_CLIENT_ID_LENGTH} caractères.`,

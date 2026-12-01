@@ -1,8 +1,8 @@
 import { Image } from 'expo-image';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useFocusEffect } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as VideoThumbnails from 'expo-video-thumbnails';
-import { ArrowLeft } from 'lucide-react-native';
+import { ArrowLeft, Music2, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LocationField } from '@/features/social/create/location-field';
 import {
@@ -27,7 +27,8 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { newClientId } from '@/lib/client-id';
 import { consumePendingCreation, type PendingCreation } from '@/lib/pending-creation';
-import type { SocialVisibility } from '@/lib/types';
+import { takePendingSound } from '@/lib/pending-sound';
+import type { SocialVisibility, Sound } from '@/lib/types';
 import { invalidateFeedCache } from '@/features/social/feed/use-feed';
 
 /**
@@ -63,6 +64,19 @@ export default function CreatePreviewScreen() {
   const [filter, setFilter] = useState<string | null>(creation?.filter ?? null);
   const [caption, setCaption] = useState('');
   const [location, setLocation] = useState('');
+  /**
+   * Piste choisie dans la bibliothèque musicale. L'écran de bibliothèque est
+   * une route : elle dépose la piste choisie, on la reprend au retour.
+   */
+  const [sound, setSound] = useState<Sound | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      const picked = takePendingSound();
+      if (picked) {
+        setSound(picked);
+      }
+    }, []),
+  );
   // Paramètres avancés, comme Instagram.
   const [commentsDisabled, setCommentsDisabled] = useState(false);
   const [hideLikeCount, setHideLikeCount] = useState(false);
@@ -147,6 +161,7 @@ export default function CreatePreviewScreen() {
         assetIds,
         visibility,
         mediaFilter: filter ?? undefined,
+        ...(sound ? { soundId: sound.id } : {}),
         ...(location.trim() ? { location: location.trim() } : {}),
         ...(commentsDisabled ? { commentsDisabled: true } : {}),
         ...(hideLikeCount ? { hideLikeCount: true } : {}),
@@ -161,7 +176,7 @@ export default function CreatePreviewScreen() {
       setProgress(null);
       setError(fr.social.createPublishError);
     }
-  }, [assets, caption, commentsDisabled, filter, hideLikeCount, location, publishing, token, visibility, waitUntilReady]);
+  }, [assets, caption, commentsDisabled, filter, hideLikeCount, location, publishing, sound, token, visibility, waitUntilReady]);
 
   if (!creation) {
     return <View style={styles.screen} />;
@@ -293,6 +308,35 @@ export default function CreatePreviewScreen() {
             style={[styles.captionInput, { color: FeedSurface.onMedia }]}
             accessibilityLabel={fr.social.createCaptionLabel}
           />
+
+          {/* Piste musicale, façon TikTok : une ligne discrète sur le média. */}
+          <View style={styles.soundRow}>
+            <Pressable
+              onPress={() => router.push({ pathname: '/sounds', params: { pick: '1' } })}
+              disabled={publishing}
+              accessibilityRole="button"
+              accessibilityLabel={fr.sound.add}
+              style={({ pressed }) => [styles.soundButton, pressed && styles.soundPressed]}>
+              <Icon icon={Music2} size={16} color={FeedSurface.onMedia} />
+              <ThemedText numberOfLines={1} style={[Type.caption, { color: FeedSurface.onMedia, flexShrink: 1 }]}>
+                {sound
+                  ? sound.artist
+                    ? `${sound.title} · ${sound.artist}`
+                    : sound.title
+                  : fr.sound.add}
+              </ThemedText>
+            </Pressable>
+            {sound ? (
+              <Pressable
+                onPress={() => setSound(null)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={fr.sound.remove}
+                style={({ pressed }) => [pressed && styles.soundPressed]}>
+                <Icon icon={X} size={16} color={FeedSurface.onMediaFaint} />
+              </Pressable>
+            ) : null}
+          </View>
 
           {/* Lieu, comme Instagram : saisie, suggestions ou position. */}
           <LocationField
@@ -470,6 +514,23 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   visibilityRow: { flexDirection: 'row', gap: Spacing.two },
+  soundRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  soundButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.one,
+    borderRadius: Radii.full,
+    backgroundColor: FeedSurface.glass,
+    minHeight: Spacing.five,
+  },
+  soundPressed: { opacity: 0.7 },
   optionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   visibilityChip: {
     paddingHorizontal: Spacing.three,

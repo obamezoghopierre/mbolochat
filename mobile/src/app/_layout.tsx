@@ -220,6 +220,8 @@ function RootNavigator() {
       <Stack.Screen name="post/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="post/edit/[id]" options={{ title: 'Modifier la publication' }} />
       <Stack.Screen name="saved" options={{ title: 'Enregistrés' }} />
+      <Stack.Screen name="sounds/index" options={{ title: fr.sound.title }} />
+      <Stack.Screen name="sounds/[id]" options={{ title: fr.sound.detailTitle }} />
       <Stack.Screen name="search" options={{ headerShown: false }} />
       <Stack.Screen name="user/[id]" options={{ title: 'Profil' }} />
       <Stack.Screen name="settings" options={{ title: 'Paramètres' }} />

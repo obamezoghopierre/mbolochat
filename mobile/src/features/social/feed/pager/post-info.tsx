@@ -156,12 +156,28 @@ export const PostInfoBlock = memo(function PostInfoBlock({
         </Pressable>
       ) : null}
 
-      <View style={styles.soundRow}>
+      {/* Ligne « son » : le nom de la piste, avec l'artiste, ou le nom de
+          l'auteur quand la publication n'utilise aucune piste. Le tap ouvre la
+          page du son, comme dans TikTok. */}
+      <Pressable
+        onPress={post.sound ? () => router.push(`/sounds/${post.sound!.id}`) : undefined}
+        disabled={!post.sound}
+        accessibilityRole={post.sound ? 'button' : undefined}
+        accessibilityLabel={
+          post.sound
+            ? `${post.sound.title}${post.sound.artist ? `, ${post.sound.artist}` : ''}`
+            : undefined
+        }
+        style={styles.soundRow}>
         <SoundDisc />
         <ThemedText numberOfLines={1} style={[feedText.sound, OnMediaShadow, styles.soundText]}>
-          {post.author.displayName}
+          {post.sound
+            ? post.sound.artist
+              ? `${post.sound.title} · ${post.sound.artist}`
+              : post.sound.title
+            : post.author.displayName}
         </ThemedText>
-      </View>
+      </Pressable>
     </View>
   );
 });

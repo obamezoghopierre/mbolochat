@@ -46,6 +46,9 @@ import type {
   User,
   UserProfile,
   UserSettings,
+  Sound,
+  SoundPage,
+  SoundUsePage,
 } from "./types";
 
 export class ApiError extends Error {
@@ -765,6 +768,60 @@ export const api = {
       method: "DELETE",
       token,
     });
+  },
+
+  /* ---------------------------- bibliothèque musicale ---------------------------- */
+
+  /** Recherche et navigation du catalogue de pistes. */
+  sounds(
+    token: string,
+    options: { q?: string; sort?: "trending" | "recent"; cursor?: string; limit?: number } = {},
+  ) {
+    const params = new URLSearchParams();
+    if (options.q?.trim()) params.set("q", options.q.trim());
+    if (options.sort) params.set("sort", options.sort);
+    if (options.cursor) params.set("cursor", options.cursor);
+    if (options.limit) params.set("limit", String(options.limit));
+    const query = params.toString();
+    return request<SoundPage>(`/sounds${query ? `?${query}` : ""}`, { token });
+  },
+
+  /** Pistes les plus reprises, sélection éditoriale en tête. */
+  trendingSounds(token: string) {
+    return request<Sound[]>("/sounds/trending", { token });
+  },
+
+  /** Pistes mises de côté par le compte. */
+  favoriteSounds(token: string) {
+    return request<Sound[]>("/sounds/favorites", { token });
+  },
+
+  getSound(token: string, id: string) {
+    return request<Sound>(`/sounds/${encodeURIComponent(id)}`, { token });
+  },
+
+  /** Publications publiques qui utilisent la piste. */
+  soundPublications(token: string, id: string, cursor?: string) {
+    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+    return request<SoundUsePage>(`/sounds/${encodeURIComponent(id)}/publications${query}`, {
+      token,
+    });
+  },
+
+  /** Met la piste de côté, ou l'en retire. Idempotent. */
+  setSoundFavorite(token: string, id: string, favorite: boolean) {
+    return request<{ favorite: boolean; usageCount: number }>(
+      `/sounds/${encodeURIComponent(id)}/favorite`,
+      { method: favorite ? "POST" : "DELETE", token },
+    );
+  },
+
+  /** Dépose une piste dans la bibliothèque (le son d'un créateur). */
+  createSound(
+    token: string,
+    body: { title: string; artist?: string; genre?: string; durationMs?: number },
+  ) {
+    return request<Sound>("/sounds", { method: "POST", token, body });
   },
 
   /**
