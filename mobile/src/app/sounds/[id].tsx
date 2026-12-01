@@ -209,7 +209,9 @@ export default function SoundDetailScreen() {
           </ThemedText>
         }
         ListFooterComponent={
-          loadingMore ? <ActivityIndicator color={theme.accent} style={styles.footer} /> : null
+          // Pied de page toujours rendu (convention du dépôt) : `null` n'est
+          // pas accepté par `ListFooterComponent` en RN 0.88.
+          <View style={styles.footer}>{loadingMore ? <ActivityIndicator color={theme.accent} /> : null}</View>
         }
       />
     </ThemedView>
