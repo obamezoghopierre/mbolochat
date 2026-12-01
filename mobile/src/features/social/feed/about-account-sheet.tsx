@@ -69,7 +69,7 @@ export function AboutAccountSheet({
               {fr.social.aboutUnavailable}
             </ThemedText>
           ) : (
-            <ActivityIndicator color={theme.accent} />
+            <ActivityIndicator color={theme.accentStrong} />
           )}
         </View>
       ) : (
@@ -83,7 +83,7 @@ export function AboutAccountSheet({
             <View style={styles.nameRow}>
               <ThemedText style={styles.name}>{profile.displayName}</ThemedText>
               {profile.social?.verified ? (
-                <Icon icon={BadgeCheck} size={18} color={theme.accent} strokeWidth={2.4} />
+                <Icon icon={BadgeCheck} size={18} color={theme.accentStrong} strokeWidth={2.4} />
               ) : null}
             </View>
             <ThemedText type="small" themeColor="textSecondary">

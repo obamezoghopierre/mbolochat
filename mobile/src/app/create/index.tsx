@@ -18,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { FeedSurface, Radii, Spacing } from '@/constants/theme';
+import { FeedSurface, Radii, Spacing, Type as TypeScale } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 import { useAuth } from '@/lib/auth-context';
 import { setPendingCreation } from '@/lib/pending-creation';
@@ -262,7 +262,7 @@ export default function CreatePickerScreen() {
           {isVideo ? (
             <>
               <View style={styles.playBadge}>
-                <Icon icon={Play} size={12} color="#FFFFFF" />
+                <Icon icon={Play} size={12} color={FeedSurface.onMedia} />
               </View>
               {item.duration > 0 ? (
                 <View style={styles.durationBadge}>
@@ -509,15 +509,15 @@ export default function CreatePickerScreen() {
 const styles = StyleSheet.create({
   liveBadge: {
     position: 'absolute',
-    left: 4,
-    top: 4,
-    borderRadius: 4,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    left: Spacing.one,
+    top: Spacing.one,
+    borderRadius: Radii.xs,
+    paddingHorizontal: Spacing.one,
+    paddingVertical: Spacing.micro,
+    backgroundColor: FeedSurface.thumbBadge,
   },
   liveBadgeOn: { backgroundColor: FeedSurface.follow },
-  liveText: { color: '#FFFFFF', fontWeight: '700', fontSize: 9 },
+  liveText: { color: FeedSurface.onMedia, fontWeight: TypeScale.smallBold.fontWeight },
   screen: { flex: 1, backgroundColor: FeedSurface.background },
   topBar: {
     flexDirection: 'row',
@@ -526,7 +526,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
     paddingBottom: Spacing.two,
   },
-  topTitle: { color: FeedSurface.onMedia, fontWeight: '700' },
+  topTitle: { color: FeedSurface.onMedia },
   roundButton: {
     width: 38,
     height: 38,
@@ -550,7 +550,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#1A1A20',
+    backgroundColor: FeedSurface.thumbPending,
   },
   playBadge: {
     position: 'absolute',
@@ -561,18 +561,18 @@ const styles = StyleSheet.create({
     borderRadius: Radii.full,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: FeedSurface.thumbBadge,
   },
   durationBadge: {
     position: 'absolute',
     bottom: Spacing.one,
     right: Spacing.one,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    paddingHorizontal: Spacing.one,
+    paddingVertical: Spacing.micro,
     borderRadius: Radii.xs,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: FeedSurface.thumbBadgeStrong,
   },
-  badgeText: { color: '#FFFFFF' },
+  badgeText: { color: FeedSurface.onMedia },
   selectedRing: {
     position: 'absolute',
     top: 0,
@@ -594,7 +594,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     backgroundColor: FeedSurface.accent,
   },
-  orderText: { color: '#FFFFFF' },
+  orderText: { color: FeedSurface.onMedia },
   bottomBar: {
     flexDirection: 'row',
     alignItems: 'center',

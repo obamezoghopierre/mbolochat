@@ -379,7 +379,7 @@ export function ViewOnceModal({
       <View style={styles.backdrop}>
         <View style={[styles.card, { backgroundColor: theme.backgroundElevated, borderColor: theme.border }]}>
           <View style={[styles.icon, { backgroundColor: theme.accentSoft }]}>
-            <Eye size={24} strokeWidth={2.2} color={theme.accent} />
+            <Eye size={24} strokeWidth={2.2} color={theme.accentStrong} />
           </View>
           <ThemedText type="sectionTitle" style={{ color: theme.text, textAlign: 'center' }}>
             {fr.chat.viewOnce.title}
@@ -407,7 +407,7 @@ export function ViewOnceModal({
             accessibilityLabel={fr.chat.viewOnce.close}
             style={({ pressed }) => [
               styles.close,
-              { backgroundColor: theme.accent, opacity: pressed ? 0.78 : 1 },
+              { backgroundColor: theme.accentSolid, opacity: pressed ? 0.78 : 1 },
             ]}>
             <Bomb size={18} strokeWidth={2.2} color={theme.onAccent} />
             <ThemedText type="smallBold" style={{ color: theme.onAccent }}>

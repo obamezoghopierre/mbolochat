@@ -256,6 +256,7 @@ export function ImageViewer({ urls, initialIndex, onClose }: ImageViewerProps) {
       animationType="fade"
       onRequestClose={onClose}
       statusBarTranslucent
+      navigationBarTranslucent
     >
       {/* Dimensions physiques de l'écran : `useWindowDimensions` peut être
           plus petit que la fenêtre de la Modal — une bande non couverte
@@ -394,6 +395,7 @@ export function VideoViewer({ visible, uri, onClose }: VideoViewerProps) {
       animationType="fade"
       onRequestClose={onClose}
       statusBarTranslucent
+      navigationBarTranslucent
     >
       {visible && uri ? (
         <VideoPlayerScreen uri={uri} onClose={onClose} />
@@ -493,6 +495,7 @@ export function AlbumViewer({
       animationType="fade"
       onRequestClose={onClose}
       statusBarTranslucent
+      navigationBarTranslucent
     >
       <View
         style={[

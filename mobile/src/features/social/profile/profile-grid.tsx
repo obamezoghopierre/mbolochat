@@ -1,16 +1,20 @@
 import { Image } from "expo-image";
+
+import { resolveMediaUrl } from "@/lib/media-url";
 import {
   Bookmark,
   Clapperboard,
+  Eye,
   Heart,
   Images,
   Image as ImageIcon,
   LayoutGrid,
+  MessageCircle,
   Pin,
   Play,
 } from "lucide-react-native";
 import type { LucideIcon } from "lucide-react-native";
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   LayoutChangeEvent,
   Pressable,
@@ -32,15 +36,18 @@ import { Icon } from "@/components/icon";
 import { ThemedText } from "@/components/themed-text";
 import {
   FeedSurface,
+  MediaSurface,
   Motion,
   ProfileMetrics,
   Radii,
   Spacing,
   TabBarHeight,
+  Type,
 } from "@/constants/theme";
 import { MediaFilterOverlay } from "@/features/media/media-filter";
 import { useTheme } from "@/hooks/use-theme";
 import { fr } from "@/i18n/fr";
+import { formatCompactCount } from "@/lib/format";
 import type { FeedPost, PublicationMedia } from "@/lib/types";
 import {
   extraMediaCount,
@@ -56,6 +63,12 @@ import type {
 const COLUMNS = 3;
 /** Distance au bord avant de charger la page suivante. */
 const LOAD_MORE_THRESHOLD = 240;
+/**
+ * Vignettes chauffées par onglet après le chargement de la première page.
+ * Une page en compte une vingtaine : on ne précharge pas au-delà, la suite
+ * arrive au défilement.
+ */
+const THUMBNAIL_PREFETCH_LIMIT = 20;
 
 interface TabConfig {
   key: GridTabKey;
@@ -96,7 +109,11 @@ function thumbnail(post: FeedPost): {
   if (!media) {
     return { uri: null, media: null };
   }
-  return { uri: media.kind === "video" ? media.posterUrl : media.url, media };
+  // L'API sert des chemins relatifs signés (`/social-cdn/…`) : résolus vers
+  // l'origine API de l'appareil (voir `resolveMediaUrl`), sinon l'image ne
+  // charge jamais hors du réseau du serveur.
+  const raw = media.kind === "video" ? media.posterUrl : media.url;
+  return { uri: resolveMediaUrl(raw), media };
 }
 
 /** Vignette de grille : média carré, pastilles vidéo/carrousel/épinglé. */
@@ -115,11 +132,45 @@ function GridCell({
   const { uri, media } = thumbnail(post);
   const extras = extraMediaCount(post);
 
+  // Compteurs de la vignette, comme Instagram et TikTok : j'aime, commentaires,
+  // vues. Un compteur à zéro est masqué (une vignette presque vide de chiffres
+  // n'apprend rien) — un compte qui masque ses j'aime renvoie déjà 0.
+  const stats = [
+    post.counters.likes > 0
+      ? {
+          key: "likes",
+          icon: Heart,
+          value: post.counters.likes,
+          label: fr.social.gridLikes(post.counters.likes),
+        }
+      : null,
+    post.counters.comments > 0
+      ? {
+          key: "comments",
+          icon: MessageCircle,
+          value: post.counters.comments,
+          label: fr.social.gridComments(post.counters.comments),
+        }
+      : null,
+    post.counters.views > 0
+      ? {
+          key: "views",
+          icon: Eye,
+          value: post.counters.views,
+          label: fr.social.gridViews(post.counters.views),
+        }
+      : null,
+  ].filter((stat) => stat !== null);
+
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={fr.social.postTitle}
+      accessibilityLabel={
+        stats.length > 0
+          ? `${fr.social.postTitle}, ${stats.map((stat) => stat.label).join(", ")}`
+          : fr.social.postTitle
+      }
       style={({ pressed }) => [
         styles.cell,
         { width, height, backgroundColor: theme.backgroundElement },
@@ -151,7 +202,8 @@ function GridCell({
         </View>
       ) : null}
       {media?.kind === "video" ? (
-        <View style={[styles.badge, styles.badgeBottomRight]}>
+        // En haut à droite : le bas de la vignette est occupé par les compteurs.
+        <View style={[styles.badge, styles.badgeTopRight]}>
           <Icon
             icon={Play}
             size={11}
@@ -162,6 +214,21 @@ function GridCell({
       ) : extras > 0 ? (
         <View style={[styles.badge, styles.badgeTopRight]}>
           <Icon icon={Images} size={11} color={FeedSurface.onMedia} />
+        </View>
+      ) : null}
+
+      {/* Compteurs en bas de la vignette : une bande sombre d'un seul tenant
+          garde les chiffres lisibles sur les photos claires, comme Instagram. */}
+      {stats.length > 0 ? (
+        <View style={styles.stats} accessibilityElementsHidden>
+          {stats.map((stat) => (
+            <View key={stat.key} style={styles.stat}>
+              <Icon icon={stat.icon} size={11} color={FeedSurface.onMedia} />
+              <ThemedText style={styles.statValue}>
+                {formatCompactCount(stat.value)}
+              </ThemedText>
+            </View>
+          ))}
         </View>
       ) : null}
     </Pressable>
@@ -324,15 +391,69 @@ export function ProfileGrid({
     Math.max(tabs.length - 1, 0),
   );
 
-  // Balayage horizontal entre onglets, façon Instagram : le pan n'est
-  // actif que sur un geste nettement horizontal (failOffsetY laisse le
-  // scroll vertical des vignettes gagner sinon).
+  // Chaque onglet ne chargeait sa première page qu'en devenant actif : passer
+  // sur « Photos » ou « Vidéos » montrait une zone vide le temps du réseau.
+  // Ici les premières pages partent toutes ensemble au montage du profil ;
+  // `needLoad` déduplique déjà les appels et ne demande que la page 1.
+  const prefetchedTabs = useRef(false);
+  useEffect(() => {
+    if (prefetchedTabs.current) {
+      return;
+    }
+    prefetchedTabs.current = true;
+    for (const tab of tabs) {
+      grid.needLoad(tab.key);
+    }
+    // Au montage uniquement : relancer à chaque rendu relancerait les requêtes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Miniatures de ces premières pages : sans elles, l'onglet s'affichait tout
+  // de suite mais les vignettes se remplissaient une à une pendant le
+  // défilement. `expo-image` garde le résultat dans son cache disque.
+  const prefetchedThumbnails = useRef(new Set<string>());
+  const firstPageCount = tabs.reduce(
+    (total, tab) => total + (grid.pageOf(tab.key).items?.length ?? 0),
+    0,
+  );
+  useEffect(() => {
+    if (firstPageCount === 0) {
+      return;
+    }
+    const uris = new Set<string>();
+    for (const tab of tabs) {
+      const items = grid.pageOf(tab.key).items;
+      if (!items) continue;
+      for (const post of items.slice(0, THUMBNAIL_PREFETCH_LIMIT)) {
+        const { uri } = thumbnail(post);
+        if (uri && !prefetchedThumbnails.current.has(uri)) {
+          prefetchedThumbnails.current.add(uri);
+          uris.add(uri);
+        }
+      }
+    }
+    if (uris.size > 0) {
+      void Image.prefetch([...uris]).catch(() => undefined);
+    }
+    // Dépend du nombre d'éléments chargés : l'effet rejoue quand une page arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstPageCount]);
+
+  // Balayage horizontal entre onglets, façon Instagram. Deux réglages font la
+  // fluidité :
+  // - des seuils bas (12 px horizontal, 18 px vertical) pour que le pan gagne
+  //   vite face au scroll vertical du profil ; à 24/24 le geste était souvent
+  //   déjà capté par le parent, d'où l'impression de « ne pas vouloir pager » ;
+  // - un arrêt **projeté** dans `onEnd` : un coup de doigt rapide change de
+  //   page même sans parcourir la moitié de l'écran (Instagram fait pareil).
+  // L'onglet actif n'est mis à jour qu'à l'arrêt : le mettre à jour pendant le
+  // geste re-rendait les cinq grilles à chaque page franchie.
   const pageCount = tabs.length;
   const pan = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetX([-24, 24])
-        .failOffsetY([-24, 24])
+        .activeOffsetX([-12, 12])
+        .failOffsetY([-18, 18])
         .onStart(() => {
           "worklet";
           // eslint-disable-next-line react-hooks/immutability
@@ -352,27 +473,21 @@ export function ProfileGrid({
           }
           // eslint-disable-next-line react-hooks/immutability
           translateX.value = next;
-          const index = Math.min(
-            pageCount - 1,
-            Math.max(0, Math.round(-next / pageWidth)),
-          );
-          if (index !== dragIndex.value) {
-            // eslint-disable-next-line react-hooks/immutability
-            dragIndex.value = index;
-            runOnJS(setActiveIndex)(index);
-          }
         })
-        .onEnd(() => {
+        .onEnd((event) => {
           "worklet";
           if (pageWidth <= 0) {
             return;
           }
+          // Position projetée : la vitesse prolonge le geste sur ~15 % de sa
+          // course, ce qui suffit à faire basculer un coup de doigt court.
+          const projected = -translateX.value - event.velocityX * 0.15;
           const index = Math.min(
             pageCount - 1,
-            Math.max(0, Math.round(-translateX.value / pageWidth)),
+            Math.max(0, Math.round(projected / pageWidth)),
           );
           // eslint-disable-next-line react-hooks/immutability
-          translateX.value = withSpring(-index * pageWidth, Motion.spring);
+          translateX.value = withSpring(-index * pageWidth, Motion.pageSpring);
           // eslint-disable-next-line react-hooks/immutability
           dragIndex.value = index;
           runOnJS(setActiveIndex)(index);
@@ -447,7 +562,7 @@ export function ProfileGrid({
               <Icon
                 icon={tab.icon}
                 size={22}
-                color={isActive ? theme.accent : theme.textSecondary}
+                color={isActive ? theme.accentStrong : theme.textSecondary}
               />
             </Pressable>
           );
@@ -556,13 +671,31 @@ const styles = StyleSheet.create({
     top: Spacing.one,
     right: Spacing.one,
   },
+  stats: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: ProfileMetrics.gridStatHeight,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.one,
+    backgroundColor: MediaSurface.overlay,
+  },
+  stat: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.half,
+  },
+  statValue: {
+    ...Type.meta,
+    color: FeedSurface.onMedia,
+    fontWeight: "700",
+  },
   badgeTopLeft: {
     top: Spacing.one,
     left: Spacing.one,
-  },
-  badgeBottomRight: {
-    bottom: Spacing.one,
-    right: Spacing.one,
   },
   textPost: {
     flex: 1,

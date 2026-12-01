@@ -9,6 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { FeedMetrics, FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 import { resolveMediaUrl } from '@/lib/media-url';
+import { hasPlayableVideo } from './feed-media';
 import { OnMediaShadow, feedText } from './feed-tokens';
 import { renderTokens } from './rich-text';
 import type { FeedPost } from '@/lib/types';
@@ -46,7 +47,7 @@ export const PostInfoBlock = memo(function PostInfoBlock({
    * pour ne pas répéter l'avatar ni le bouton Suivre.
    */
   railHasAuthor?: boolean;
-  onFollow: () => void;
+  onFollow?: () => void;
   onOpenProfile: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -86,7 +87,7 @@ export const PostInfoBlock = memo(function PostInfoBlock({
           <View style={styles.followOutline}>
             <ThemedText style={[feedText.pill, styles.followText]}>{fr.social.requested}</ThemedText>
           </View>
-        ) : (
+        ) : onFollow ? (
           <Pressable
             onPress={onFollow}
             hitSlop={Spacing.four}
@@ -97,7 +98,7 @@ export const PostInfoBlock = memo(function PostInfoBlock({
               {fr.social.follow}
             </ThemedText>
           </Pressable>
-        )}
+        ) : null}
       </View>
 
       {/* Republication dans le fil Abonnements : « X a republié »,
@@ -156,28 +157,32 @@ export const PostInfoBlock = memo(function PostInfoBlock({
         </Pressable>
       ) : null}
 
-      {/* Ligne « son » : le nom de la piste, avec l'artiste, ou le nom de
-          l'auteur quand la publication n'utilise aucune piste. Le tap ouvre la
-          page du son, comme dans TikTok. */}
-      <Pressable
-        onPress={post.sound ? () => router.push(`/sounds/${post.sound!.id}`) : undefined}
-        disabled={!post.sound}
-        accessibilityRole={post.sound ? 'button' : undefined}
-        accessibilityLabel={
-          post.sound
-            ? `${post.sound.title}${post.sound.artist ? `, ${post.sound.artist}` : ''}`
-            : undefined
-        }
-        style={styles.soundRow}>
-        <SoundDisc />
-        <ThemedText numberOfLines={1} style={[feedText.sound, OnMediaShadow, styles.soundText]}>
-          {post.sound
-            ? post.sound.artist
+      {/* Ligne « son », uniquement sur une publication qui a de l'audio. Avec
+          une piste de la bibliothèque, le titre et l'artiste s'affichent et le
+          tap ouvre la page du son ; sans piste, une vidéo annonce son audio
+          d'origine (« Son original · auteur », convention TikTok) et la ligne
+          reste muette au tap. Une photo n'a pas de son : rien n'est affiché. */}
+      {post.sound ? (
+        <Pressable
+          onPress={() => router.push(`/sounds/${post.sound!.id}`)}
+          accessibilityRole="button"
+          accessibilityLabel={`${post.sound.title}${post.sound.artist ? `, ${post.sound.artist}` : ''}`}
+          style={styles.soundRow}>
+          <SoundDisc />
+          <ThemedText numberOfLines={1} style={[feedText.sound, OnMediaShadow, styles.soundText]}>
+            {post.sound.artist
               ? `${post.sound.title} · ${post.sound.artist}`
-              : post.sound.title
-            : post.author.displayName}
-        </ThemedText>
-      </Pressable>
+              : post.sound.title}
+          </ThemedText>
+        </Pressable>
+      ) : hasPlayableVideo(post) ? (
+        <View style={styles.soundRow}>
+          <SoundDisc />
+          <ThemedText numberOfLines={1} style={[feedText.sound, OnMediaShadow, styles.soundText]}>
+            {fr.social.originalSoundOf(post.author.displayName)}
+          </ThemedText>
+        </View>
+      ) : null}
     </View>
   );
 });

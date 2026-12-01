@@ -1,11 +1,10 @@
 import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 import { Play, Volume2, VolumeX } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
-  Image,
   Pressable,
   StyleSheet,
   View,
@@ -50,6 +49,21 @@ export interface FeedPageChrome {
   likeScale: Animated.Value;
   /** Feuille de commentaires ouverte : le média s'affiche sans contrôles. */
   hideOverlays: boolean;
+  /**
+   * Visionneuse plein écran : surcouches (rail, infos, dégradé haut)
+   * visibles ou non. Seule la page photo les masque — automatiquement
+   * après quelques secondes puis au tap — pour laisser la photo occuper
+   * tout l'écran ; la page vidéo garde ses contrôles en permanence, les
+   * deux visionneuses devant se différencier.
+   */
+  chromeVisible?: boolean;
+  /** Tap simple en visionneuse photo : montre/cache les surcouches. */
+  onToggleChrome?: () => void;
+  /**
+   * Double-tap en visionneuse photo : après le j'aime, les surcouches sont
+   * réaffichées (le premier tap du double les avoir fait bouger).
+   */
+  onShowChrome?: () => void;
   /**
    * Fil d'accueil façon Instagram : la carte prend sa hauteur naturelle dans
    * une liste à défilement libre, au lieu d'occuper un écran entier.
@@ -139,6 +153,26 @@ export function VideoPage({
   // Source dont la première image a été décodée : le poster reste affiché page
   // par page tant que ce n'est pas le cas, pour éviter le flash noir.
   const [firstFrameSource, setFirstFrameSource] = useState<string | null>(null);
+  // Le poster ne s'efface pas au premier frame : il couvre le démarrage réel
+  // de la lecture. Le poster est extrait à ~10 % de la vidéo (pour éviter les
+  // fondus noirs), donc les premières images à t=0 sont souvent plus sombres
+  // que lui : révélé trop tôt, elles forment le « flash » avant la lecture.
+  // On laisse la lecture avancer sous la couverture et on l'efface quand le
+  // contenu réel est à l'écran — la même raison pour laquelle Instagram et
+  // TikTok n'ont pas ce flash : leur couverture est la première image.
+  const [revealSource, setRevealSource] = useState<string | null>(null);
+  const [posterGone, setPosterGone] = useState(false);
+  const posterOpacity = useMemo(() => new Animated.Value(1), []);
+  // Pendant le rendu (pattern « derived state », comme `knownPlayer`) : la
+  // source change (bascule de qualité, reprise) → le poster redevient opaque
+  // et recouvre le lecteur jusqu'à la prochaine révélation.
+  if (revealSource !== null && revealSource !== url) {
+    posterOpacity.setValue(1);
+    setRevealSource(null);
+    if (posterGone) {
+      setPosterGone(false);
+    }
+  }
   const resumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Flash d'icône à chaque changement de son (tap sur la vidéo ou pastille).
   const [soundFlash, setSoundFlash] = useState(0);
@@ -215,6 +249,16 @@ export function VideoPage({
   // Mémorise la position de lecture pour la reprise au retour sur la page.
   // `useEventListener` maintient le dernier listener : pas de closure périmée.
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
+    // Révélation du poster : la lecture a passé le seuil, le contenu réel est
+    // à l'écran — la couverture peut s'effacer (cf. `POSTER_REVEAL_S`).
+    if (
+      chrome.isActive &&
+      currentTime >= POSTER_REVEAL_S &&
+      revealSource === null &&
+      firstFrameSource === url
+    ) {
+      setRevealSource(url);
+    }
     // Uniquement en lecture effective : pendant un `replaceAsync` (bascule
     // de qualité), les `timeUpdate` à ~0 écraseraient la position à reprendre.
     if (chrome.isActive && player.status === 'readyToPlay') {
@@ -381,10 +425,26 @@ export function VideoPage({
 
   const exhausted = failed && autoRetries >= AUTO_RETRY_DELAYS_MS.length;
 
-  // Le poster reste affiché tant que la première image n'est pas décodée :
-  // sans lui, chaque changement de vidéo laisserait voir un flash noir le
-  // temps que le lecteur se prépare. Il sert aussi de repli pendant une erreur.
-  const showPoster = posterUrl !== null && firstFrameSource !== url;
+  // Le poster couvre le lecteur jusqu'à la révélation, puis s'efface en
+  // fondu : la lecture démarre sous la couverture, sans écran sombre ni flash.
+  useEffect(() => {
+    if (revealSource === null || posterGone) {
+      return;
+    }
+    const animation = Animated.timing(posterOpacity, {
+      toValue: 0,
+      duration: POSTER_FADE_MS,
+      useNativeDriver: true,
+    });
+    animation.start(({ finished }) => {
+      if (finished) {
+        setPosterGone(true);
+      }
+    });
+    return () => animation.stop();
+  }, [posterGone, posterOpacity, revealSource]);
+
+  const showPoster = posterUrl !== null && !posterGone;
   // Témoin du premier chargement : le poster seul ne dit pas si ça progresse.
   const loading =
     showsInitialSpinner(status, firstFrameSource === url, stalled) &&
@@ -416,9 +476,9 @@ export function VideoPage({
       />
 
       {showPoster && posterUrl ? (
-        <Image
+        <Animated.Image
           source={{ uri: posterUrl }}
-          style={styles.surface}
+          style={[styles.surface, { opacity: posterOpacity }]}
           // Même cadrage que la vidéo : sinon le poster (cover, plein écran)
           // saute vers la bande letterbox (contain) au démarrage de la lecture.
           resizeMode={letterboxed ? 'contain' : 'cover'}
@@ -563,9 +623,21 @@ function seekExactly(player: VideoPlayer, seconds: number) {
 /** Délai laissé au lecteur pour appliquer un seek avant de reprendre. */
 const RESUME_AFTER_SEEK_MS = 60;
 
+/**
+ * Effacement du poster : la lecture démarre **sous** la couverture et celle-ci
+ * ne s'efface qu'une fois la lecture avancée (`POSTER_REVEAL_S`), quand le
+ * contenu réel est à l'écran. Le poster étant extrait à ~10 % de la vidéo, les
+ * premières images à t=0 sont souvent plus sombres : révélé immédiatement,
+ * elles formaient le flash avant la lecture.
+ */
+const POSTER_REVEAL_S = 0.4;
+const POSTER_FADE_MS = 220;
+
 const styles = StyleSheet.create({
   page: {
-    backgroundColor: FeedSurface.background,
+    // Place du lecteur : teinte de surface, pas le noir du fil — un poster pas
+    // encore décodé remplissait l'écran de noir juste après le squelette.
+    backgroundColor: FeedSurface.mediaLoading,
     justifyContent: 'flex-end',
   },
   // Bornes explicites : sans elles, la surface native peut conserver la taille

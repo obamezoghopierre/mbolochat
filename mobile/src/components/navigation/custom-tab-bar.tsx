@@ -21,7 +21,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { TabBarHeight, TabBarSurface } from "@/constants/theme";
+import { Colors, TabBarHeight, TabBarSurface } from "@/constants/theme";
 import { feedChromeHidden } from "@/lib/feed-chrome";
 import { useThemePreference } from "@/lib/theme-preference";
 import { useTheme } from "@/hooks/use-theme";
@@ -47,15 +47,6 @@ export const FEED_ROUTE = "index";
 const OPAQUE_PROGRESS = 1;
 /** Opacité du fond transparent (conservée pour l'interpolation). */
 const TRANSPARENT_PROGRESS = 0;
-
-/**
- * Couleurs de transition des onglets (inactif → actif), en majuscules pour
- * `interpolateColor`.
- */
-export const TAB_COLORS = {
-  inactive: TabBarSurface.inactive,
-  active: TabBarSurface.active,
-} as const;
 
 /**
  * Barre de navigation inférieure.
@@ -100,22 +91,18 @@ export function CustomTabBar({
 
   // `interpolateColor` (et non une chaîne `rgba` éditable) : Reanimated anime
   // la couleur sur le thread UI, sans re-rendu React.
+  // Le fond est celui du thème, dans les deux schémas : la barre ne doit pas
+  // se détacher de l'écran, et le fil est noir.
   const containerStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(
       opaque.value,
       [TRANSPARENT_PROGRESS, OPAQUE_PROGRESS],
-      [
-        TabBarSurface.transparent,
-        scheme === "light" ? theme.background : TabBarSurface.opaque,
-      ],
+      [TabBarSurface.transparent, theme.background],
     ),
     borderTopColor: interpolateColor(
       opaque.value,
       [TRANSPARENT_PROGRESS, OPAQUE_PROGRESS],
-      [
-        "rgba(255,255,255,0)",
-        scheme === "light" ? theme.border : TabBarSurface.border,
-      ],
+      ["rgba(255,255,255,0)", theme.border],
     ),
   }));
 
@@ -126,15 +113,15 @@ export function CustomTabBar({
   // média sombres et en thème sombre, ils restent blancs.
   const iconColors =
     scheme === "light"
-      ? { inactive: theme.textSecondary, active: theme.accent }
-      : { inactive: TabBarSurface.inactive, active: theme.accent };
+      ? { inactive: theme.textSecondary, active: theme.accentStrong }
+      : { inactive: TabBarSurface.inactive, active: theme.accentStrong };
   // Barre opaque partout : libellés aux teintes du thème, fil compris.
   const labelColors =
     scheme === "light"
-      ? { inactive: theme.text, active: theme.accent }
-      : { inactive: TabBarSurface.inactive, active: theme.accent };
+      ? { inactive: theme.text, active: theme.accentStrong }
+      : { inactive: TabBarSurface.inactive, active: theme.accentStrong };
   const iconStroke = scheme === "light" ? theme.text : undefined;
-  const iconFill = scheme === "light" ? "#FFFFFF" : undefined;
+  const iconFill = scheme === "light" ? Colors.dark.onAccent : undefined;
 
   // Après tous les hooks : une feuille ouverte masque la barre.
   // On rend une vue de hauteur nulle plutôt que `null` : React Navigation

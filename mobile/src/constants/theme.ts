@@ -21,10 +21,27 @@ export const Colors = {
     backgroundSelected: "#E9EEF5",
     border: "#DFE5EC",
     accent: "#2F6FDB",
+    /**
+     * Accent de **surface** : fond des boutons et pastilles qui portent du texte
+     * (blanc sur cette teinte = 4,75:1). Distinct de `accent`, réservé au texte,
+     * aux icônes et aux indicateurs, qui doit rester plus lumineux sur le fond.
+     */
+    accentSolid: "#2F6FDB",
+    /**
+     * Accent de **texte et d'icône** : assombri pour rester lisible sur les
+     * surfaces teintées (`accentSoft` 5,87:1, `backgroundSelected` 5,93:1,
+     * `background` 6,44:1). `accent` seul tombait à 4,03–4,43:1 sur ces fonds.
+     */
+    accentStrong: "#1A54BC",
     accentSoft: "#E3EDFF",
     onAccent: "#FFFFFF",
-    danger: "#D92D20",
-    error: "#D92D20",
+    /**
+     * Rouge d'action destructive : assombri pour rester lisible sur les surfaces
+     * teintées (`backgroundSelected` 4,94:1, `backgroundElement` 5,76:1).
+     * Toujours utilisé en texte, jamais en fond.
+     */
+    danger: "#C22A1F",
+    error: "#C22A1F",
     buttonGlass: "rgba(255,255,255,0.38)",
     buttonGlassBorder: "rgba(11,15,20,0.14)",
     buttonGlassHighlight: "rgba(255,255,255,0.90)",
@@ -34,12 +51,30 @@ export const Colors = {
   dark: {
     text: "#F2F5F8",
     textSecondary: "#8A97A8",
-    background: "#0B0F14",
+    /**
+     * Noir pur, comme le fil (`FeedSurface.background`) : une seule teinte pour
+     * tout l'arrière-plan, sinon la barre d'onglets, le profil et le fil se
+     * distinguaient par des gris légèrement différents.
+     */
+    background: "#000000",
     backgroundElement: "#121820",
     backgroundElevated: "#1A222D",
     backgroundSelected: "#1F2936",
     border: "#1E2833",
     accent: ACCENT,
+    /**
+     * Accent de surface assombri : blanc dessus = 5,43:1 (l'accent clair #3C87F7
+     * ne donne que 3,50:1, sous le seuil AA). Reste à 3,54:1 sur `background`,
+     * donc le bouton se distingue toujours du fond.
+     */
+    accentSolid: "#2563D9",
+    /**
+     * Accent de texte et d'icône éclairci : `accentSoft` 6,47:1,
+     * `backgroundSelected` 6,10:1, `background` 7,98:1. Même valeur que
+     * `AuthSurface.accent`, pour que les écrans d'auth et le reste de l'app
+     * soient d'accord.
+     */
+    accentStrong: "#6FA8FF",
     accentSoft: "#13243D",
     onAccent: "#FFFFFF",
     danger: "#FF5A5F",
@@ -86,6 +121,8 @@ export const Fonts = Platform.select({
 
 /** Grille de 4 px. */
 export const Spacing = {
+  /** Optical padding of micro-badges (LIVE, duration): 1 px vertical. */
+  micro: 1,
   half: 2,
   one: 4,
   two: 8,
@@ -122,22 +159,49 @@ export const Radii = {
 
 /** Échelle typographique unique. */
 export const Type = {
+  /** Titre d'écran majeur (« MboloChat ») : réservé aux écrans d'accueil. */
+  display: { fontSize: 48, lineHeight: 52, fontWeight: "600" },
+  /** Sous-titre d'écran d'accueil. */
+  displaySmall: { fontSize: 32, lineHeight: 44, fontWeight: "600" },
   screenTitle: { fontSize: 22, lineHeight: 28, fontWeight: "600" },
   sectionTitle: { fontSize: 17, lineHeight: 22, fontWeight: "600" },
+  /** Texte courant par défaut (`ThemedText` sans `type`). */
+  text: { fontSize: 16, lineHeight: 24, fontWeight: "500" },
   message: { fontSize: 16, lineHeight: 21 },
+  /** Corps secondaire, un cran sous le texte courant. */
+  small: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
+  /** Même corps que `small`, en gras : libellés d'action. */
+  smallBold: { fontSize: 14, lineHeight: 20, fontWeight: "700" },
   body: { fontSize: 15, lineHeight: 21 },
   caption: { fontSize: 13, lineHeight: 18 },
   sender: { fontSize: 12, lineHeight: 16 },
   micro: { fontSize: 11, lineHeight: 15 },
   meta: { fontSize: 10, lineHeight: 12 },
+  /** Lien textuel : interligne large, pour rester cliquable au pouce. */
+  link: { fontSize: 14, lineHeight: 30 },
   /** En-tête des boutons «‹›» du lecteur de posts texte multi-cartes. */
   pageNavLabel: { fontSize: 32, lineHeight: 36, fontWeight: "600" },
 } satisfies Record<string, TextStyle>;
 
 /** Graisses de texte : semi-gras pour les libellés d'action et les titres courts. */
 export const FontWeight = {
+  /** Texte courant (corps de commentaire, paragraphes de document). */
+  regular: "400",
+  /** Libellé secondaire, un cran au-dessus du texte courant. */
+  medium: "500",
   semibold: "600",
+  /** Chiffres de pastille et compteurs courts. */
+  bold: "700",
 } as const;
+
+/** Opacité d'un contrôle pendant l'appui (retour tactile, jamais un état permanent). */
+export const PressOpacity = 0.7;
+
+/**
+ * Opacité d'un contrôle indisponible. Plancher choisi pour que le libellé reste
+ * à 3:1 minimum sur son fond (0,6 tombait à 2,72:1 sur `accentSolid`).
+ */
+export const DisabledOpacity = 0.75;
 
 /** Durées courtes : jamais d'animation linéaire. */
 export const Motion = {
@@ -145,12 +209,21 @@ export const Motion = {
   base: 200,
   screen: 300,
   spring: { damping: 22, stiffness: 220, mass: 0.9 },
+  /**
+   * Ressort de pagination (glissement d'onglets) : plus raide que `spring`,
+   * il s'arrête net sur la page sans rebond mou. Un ressort trop souple donne
+   * l'impression que le pager « a du mal » à suivre le doigt.
+   */
+  pageSpring: { damping: 30, stiffness: 320, mass: 0.85 },
   /** Seuil de glissement qui ferme une feuille. */
   sheetDismissDistance: 120,
 } as const;
 
 /** Voile sombre derrière les feuilles et modales. */
 export const Scrim = "rgba(0, 0, 0, 0.45)";
+
+/** Voile plus dense des modales posées sur un média (recadrage, aperçu). */
+export const ScrimStrong = "rgba(0, 0, 0, 0.55)";
 
 /** Fond blanc fixe des QR codes : indispensable à la lecture par une caméra. */
 export const QrSurface = "#FFFFFF";
@@ -197,6 +270,17 @@ export const FeedSurface = {
   onMediaSoft: "rgba(255,255,255,0.86)",
   onMediaFaint: "rgba(255,255,255,0.62)",
   scrimTop: "rgba(0,0,0,0.38)",
+  /**
+   * Noir des dégradés de lisibilité (dégradé haut du fil) : la couleur de
+   * base du `stopColor`, l'opacité étant réglée par le dégradé lui-même.
+   */
+  scrimBase: "#000000",
+  /** Pastilles posées sur les vignettes (LIVE, lecture, durée) du sélecteur. */
+  thumbBadge: "rgba(0,0,0,0.55)",
+  /** Pastille de durée, un cran plus dense (texte micro par-dessus). */
+  thumbBadgeStrong: "rgba(0,0,0,0.6)",
+  /** Cellule vidéo dont la vignette n'est pas encore générée. */
+  thumbPending: "#1A1A20",
   glass: "rgba(255,255,255,0.16)",
   glassStrong: "rgba(255,255,255,0.26)",
   glassPressed: "rgba(255,255,255,0.32)",
@@ -211,6 +295,12 @@ export const FeedSurface = {
   noticeError: "rgba(180,28,40,0.94)",
   /** Blocs du squelette de chargement du fil (surface sombre, thème indépendant). */
   skeleton: "#232B36",
+  /**
+   * Place d'un média pas encore décodé (photo ou poster vidéo).
+   * Surtout pas le fond du fil : un bloc noir plein écran se lit comme un bug
+   * pendant la transition squelette → publication.
+   */
+  mediaLoading: "#161D26",
   /** Balayage lumineux du squelette du fil et des Reels. */
   skeletonShimmer: "rgba(255,255,255,0.16)",
   /** Égaliseur de la ligne « son » : même vert que la validation d'appel. */
@@ -262,6 +352,22 @@ export const FeedMetrics = {
   pill: 26,
 } as const;
 
+/** Mesures de la barre de filtres (`components/filter-tabs.tsx`). */
+export const FilterTabMetrics = {
+  /**
+   * Hauteur minimale d'une puce : convention tactile du projet. Le libellé
+   * (`Type.small`, interligne 20) donne 32 px sans elle, sous la cible de 44.
+   */
+  minHeight: FeedMetrics.touchTarget,
+  /** Côté de la pastille de comptage. */
+  badgeSize: 20,
+  badgePaddingX: Spacing.one + Spacing.half,
+  /** Diamètre du point d'alerte des non-lus. */
+  dotSize: Spacing.two,
+  /** Décalage du point, pour l'aligner optiquement sur le libellé. */
+  dotOffset: Spacing.half,
+} as const;
+
 /** Mesures des rails de l'écran Découvrir. */
 export const DiscoverMetrics = {
   accountCardWidth: 188,
@@ -282,10 +388,199 @@ export const DiscoverMetrics = {
   endReachScreens: 1.5,
 } as const;
 
-/** Mesures de la feuille de partage (rangée « Envoyer à »). */
-export const ShareSheetMetrics = {
+/**
+ * Échelle du lecteur de documents (`app/document-viewer.tsx`).
+ *
+ * Contenu dense : les interlignes y sont plus serrés que dans `Type` (un
+ * fichier se lit en continu, pas en cartes). Cette famille existe pour que le
+ * lecteur n'écrive aucune taille en dur, pas pour créer un deuxième système.
+ */
+export const DocText = {
+  /** « A− / A+ » de la barre du haut. */
+  sizeLabel: { fontSize: 14, lineHeight: 18, fontWeight: FontWeight.semibold },
+  /** Nom du fichier. */
+  fileName: { fontSize: 15, lineHeight: 19, fontWeight: FontWeight.semibold },
+  /** Poids et type sous le nom. */
+  fileMeta: { fontSize: 11, lineHeight: 14 },
+  /** Pourcentage de téléchargement, chiffres tabulaires. */
+  progressPercent: { fontSize: 20, lineHeight: 26, fontWeight: FontWeight.semibold },
+  progressName: { fontSize: 15, lineHeight: 20, fontWeight: FontWeight.medium },
+  progressBytes: { fontSize: 12, lineHeight: 16 },
+  /** Action d'annulation sous la barre. */
+  cancel: { fontSize: 14, lineHeight: 20 },
+  /** Titre de la carte d'erreur ou d'indisponibilité. */
+  cardTitle: { fontSize: 17, lineHeight: 22, fontWeight: FontWeight.semibold },
+  cardBody: { fontSize: 14, lineHeight: 20 },
+  /** Bouton principal de la carte. */
+  button: { fontSize: 15, lineHeight: 20, fontWeight: FontWeight.semibold },
+  /** Bouton secondaire de la carte. */
+  buttonSecondary: { fontSize: 15, lineHeight: 20, fontWeight: FontWeight.medium },
+  /** Numéro de page de la pastille posée sur le PDF. */
+  page: { fontSize: 12, lineHeight: 16 },
+} as const;
+
+/** Surfaces et mesures du lecteur de documents. */
+export const DocMetrics = {
+  /** Voile sombre de la pastille de numéro de page, posé sur une page blanche. */
+  pagePillSurface: "rgba(0,0,0,0.55)",
+  /** Texte de la pastille : blanc pur, indépendant du thème (la page est blanche). */
+  pagePillText: "#FFFFFF",
+  /** Cible tactile des boutons « A− / A+ ». */
+  textSizeButtonWidth: 30,
+  toolButton: 42,
+  /** Carré de l'icône de la carte d'erreur. */
+  infoIcon: 76,
+  /** Hauteur des boutons de la carte : au-dessus de la cible tactile de 44. */
+  buttonHeight: 46,
+  cardMaxWidth: 420,
+  pagePillPaddingX: 10,
+  pagePillPaddingY: Spacing.one,
+  /** Opacité d'un bouton indisponible (même plancher que `DisabledOpacity`). */
+  disabledOpacity: 0.45,
+} as const;
+
+/**
+ * Mesures de la ligne de commentaire (`social/publication/comment-row.tsx`).
+ *
+ * Quelques tailles s'écartent volontairement de `Type` (14,5 et 13,5) : le
+ * commentaire doit rester compact deux fois plus dense que le corps du fil.
+ * Elles vivent ici plutôt que dans la feuille de styles.
+ */
+export const CommentMetrics = {
+  /** Corps du commentaire. */
+  textSize: 14.5,
+  textLineHeight: 20,
+  /** Nom de l'auteur, une ligne au-dessus du texte. */
+  authorSize: 13.5,
+  /** Émoji d'une pastille de réaction. */
+  reactionSize: 13,
+  /** Émoji du sélecteur de réaction. */
+  reactionPickerSize: 26,
+  /** Décalage d'une réponse sous l'avatar du parent (avatar 34 + gouttière). */
+  indentLeft: 34,
+  /** Vignette d'un commentaire photo. */
+  imageWidth: 200,
+  imageMaxHeight: 280,
+  /** Largeur maximale d'une bulle vocale. */
+  audioMaxWidth: 260,
+  /** Colonne d'actions (cœur + compteur). */
+  actionsMinWidth: 28,
+  /** Écart minimal entre deux blocs serrés (nom / texte). */
+  tightGap: Spacing.half,
+  /** Marge interne verticale d'une pastille d'auteur. */
+  badgeInset: 1,
+} as const;
+
+/**
+ * Mesures des panneaux de médias posés au-dessus du compositeur : stickers et
+ * GIF partagent la même charpente (barre de recherche, grille, pile d'actions),
+ * donc les mêmes jetons.
+ */
+export const PanelMetrics = {
+  /** Barre de recherche des deux panneaux. */
+  searchBarHeight: 40,
+  searchInputHeight: 38,
+  searchPaddingX: Spacing.two + Spacing.half,
+  /** Gouttière entre deux éléments de la même ligne. */
+  inlineGap: Spacing.one + Spacing.half,
+  /** Écart minimal d'une pastille (icône ↔ libellé). */
+  pillGap: 3,
+  pillHeight: 40,
+  pillPaddingX: 9,
+  chipHeight: 30,
+  chipPaddingX: Spacing.threeHalf,
+  chipRowPaddingY: Spacing.one + Spacing.half,
+  gridPaddingX: 6,
+  gridPaddingBottom: Spacing.two,
+  /** Cellule de la grille GIF : marge interne autour de l'image. */
+  gifCellPadding: 3,
+  /** Damier de transparence d'un sticker : deux teintes fixes, hors thème. */
+  checkerLight: "#E8E4EE",
+  checkerDark: "#F8F5FA",
+  /** Écran de recadrage d'un sticker. */
+  badgeSize: 18,
+  badgeRight: Spacing.two,
+  badgeBottom: 7,
+  /** Pastille « GIF » posée sur une vignette : voile sombre et texte blanc. */
+  badgeSurface: "rgba(0,0,0,0.62)",
+  badgeText: "#FFFFFF",
+  badgePaddingX: 5,
+  badgePaddingY: 1,
+  badgeLeft: Spacing.two,
+  badgeInsetBottom: Spacing.two,
+  /** Fond neutre pendant le chargement d'un GIF. */
+  mediaPlaceholder: "rgba(127,127,127,0.12)",
+  /** Carte vide d'un panneau. */
+  emptyGap: Spacing.two,
+  modalCardMaxWidth: 380,
+  modalCardPadding: Spacing.three + Spacing.half,
+  modalButtonHeight: 42,
+} as const;
+
+/**
+ * Échelle typographique des panneaux de médias (`StickerPanel`, `GifPanel`).
+ * Les libellés y sont plus petits que dans `Type` : ce sont des commandes
+ * d'outil, pas du contenu. Seuls les interlignes déjà présents sont conservés.
+ */
+export const PanelText = {
+  /** Champ de recherche. */
+  input: { fontSize: 15 },
+  /** Pastille d'action (« Créer »). */
+  pill: { fontSize: 12, fontWeight: FontWeight.bold },
+  /** Puce de catégorie. */
+  chip: { fontSize: 12.5 },
+  chipActive: { fontWeight: FontWeight.bold },
+  /** Message d'un panneau vide. */
+  empty: { fontSize: 13 },
+  /** Titre de la modale de recadrage. */
+  modalTitle: { fontSize: 17, fontWeight: FontWeight.bold },
+  /** Explication sous le titre de la modale. */
+  hint: { fontSize: 12.5, lineHeight: 18 },
+  /** Pastille « GIF » sur une vignette. */
+  badge: { fontSize: 9, fontWeight: FontWeight.bold, letterSpacing: 0.3 },
+  /** Titre d'un panneau vide. */
+  emptyTitle: { fontSize: 14, fontWeight: FontWeight.bold },
+  /** Mention de source (Tenor). */
+  attribution: { fontSize: 10.5, letterSpacing: 0.3 },
+} as const;
+
+/**
+ * Bouton compact : un petit rectangle horizontal, pas une pastille haute.
+ *
+ * La hauteur de 30 px est celle du **fond peint** ; la zone tactile est portée
+ * à 44 px par `hitSlop`, comme le veut la convention du projet — le dessin
+ * rétrécit, la cible non. À utiliser pour les actions posées à côté d'un
+ * contenu (Suivre, Modifier, Répondre), jamais pour un CTA pleine largeur.
+ */
+export const CompactButton = {
+  height: 30,
+  paddingHorizontal: Spacing.threeHalf,
+  /** Coins nets : un rectangle, lisible comme une action et non comme un badge. */
+  radius: Radii.sm,
+  /** Complément de cible tactile : 30 + 2 × 7 = 44. */
+  hitSlop: 7,
+} as const;
+
+/** Mesures de la feuille de partage (rangée « Envoyer à »). */export const ShareSheetMetrics = {
   /** Largeur maximale du champ de filtrage des discussions. */
   filterWidth: 160,
+} as const;
+
+/**
+ * Menu contextuel ancré à un bouton (les « ⋯ » d'un profil, par exemple).
+ * Il s'ouvre à côté du bouton qui le déclenche, pas depuis le bas de l'écran :
+ * le lien entre le bouton et ses options reste visible.
+ */
+export const PopoverMetrics = {
+  /** Largeur minimale du menu : assez pour un libellé long, une seule ligne. */
+  minWidth: 208,
+  /** Hauteur d'une ligne, donc cible tactile suffisante sans `hitSlop`. */
+  itemHeight: 44,
+  iconSize: 18,
+  /** Espace entre le bouton et le menu. */
+  offset: Spacing.one,
+  /** Marge minimale avec les bords de l'écran. */
+  screenInset: Spacing.two,
 } as const;
 
 /** Mesures de l'en-tête de profil : couverture façon Facebook, avatar qui la chevauche. */
@@ -308,6 +603,12 @@ export const ProfileMetrics = {
    * portrait, le format qu'Instagram applique depuis janvier 2025.
    */
   gridCellAspectRatio: 0.75,
+  /**
+   * Hauteur de la bande de compteurs au bas d'une vignette (j'aime,
+   * commentaires, vues) : assez pour des chiffres lisibles, pas assez pour
+   * manger la photo.
+   */
+  gridStatHeight: 20,
   /** Côté de l'avatar de l'en-tête de profil. */
   avatarSize: 86,
   /**
@@ -537,6 +838,13 @@ export const MediaSurface = {
   glassStrong: "rgba(255,255,255,0.22)",
   border: "rgba(255,255,255,0.22)",
   recording: "#FF453A",
+  /** Erreur affichée sur les écrans média (aperçu de publication, caméra). */
+  error: "#FF5A5F",
+  /**
+   * Noir des dégradés de lisibilité posés sur un média (bas de vidéo) :
+   * couleur de base du `stopColor`, l'opacité vient des arrêts du dégradé.
+   */
+  scrimBase: "#000000",
   /** Balayage lumineux du squelette de chargement des grilles de contenu. */
   shimmer: "rgba(255,255,255,0.10)",
 } as const;
@@ -605,17 +913,17 @@ export const CallMetrics = {
 export const TabBarHeight = 48;
 
 /**
- * Surface de la barre d'onglets.
+ * Couleurs de contenu de la barre d'onglets.
  *
- * La barre est sombre même en thème clair : elle flotte sur le média du feed et
- * doit rester lisible dans les deux thèmes, avec un contraste constant.
+ * Le **fond** ne se définit plus ici : il vient de `theme.background`, pour que
+ * la barre ait exactement la teinte de l'écran qu'elle surplombe. Une teinte
+ * propre à la barre créait une bande plus claire que le fond de l'app (et que
+ * le fil, qui est noir).
  */
 export const TabBarSurface = {
-  opaque: "#121212",
   transparent: "rgba(18,18,18,0)",
+  /** Icônes et libellés inactifs, en thème sombre. */
   inactive: "rgba(255,255,255,0.6)",
-  active: "#00E5FF",
-  border: "rgba(255,255,255,0.08)",
 } as const;
 
 /**

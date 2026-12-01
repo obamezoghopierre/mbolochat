@@ -774,7 +774,7 @@ function ChatMessageRowComponent(props: ChatMessageRowProps) {
                 styles.pinBadge,
                 { backgroundColor: theme.backgroundElement, borderColor: theme.border },
               ]}>
-              <Pin size={10} strokeWidth={2.6} color={theme.accent} />
+              <Pin size={10} strokeWidth={2.6} color={theme.accentStrong} />
             </View>
           ) : null}
           <MessageBody

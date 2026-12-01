@@ -16,6 +16,8 @@ const MAX_LIMIT = 50;
 /** Tris de la bibliothèque : popularité (sélection éditoriale puis usages) ou date. */
 export const SOUND_SORTS = ['trending', 'recent'] as const;
 export type SoundSort = (typeof SOUND_SORTS)[number];
+/** Plafond du sélecteur « sons populaires » renvoyé d'un coup. */
+const POPULAR_LIMIT = 30;
 
 /**
  * Piste telle que le mobile la consomme. `audioUrl` et `coverUrl` sont des
@@ -136,6 +138,38 @@ export class SoundsService {
       )
       .limit(Math.min(Math.max(1, limit), MAX_LIMIT));
     const favorites = await this.favoriteSet(viewerId, rows.map((row) => row.id));
+    return rows.map((row) => this.toDto(row, favorites.has(row.id)));
+  }
+
+  /**
+   * Pistes proposées au sélecteur de création : les plus reprises d'abord,
+   * sélection éditoriale en tête. Une piste retirée du catalogue reste lisible
+   * par ses publications, mais n'est plus proposée.
+   */
+  async popular(viewerId: string, limit = POPULAR_LIMIT): Promise<SoundDto[]> {
+    const rows = await this.db
+      .select()
+      .from(sounds)
+      .where(eq(sounds.status, 'published'))
+      .orderBy(
+        sql`${sounds.featuredRank} nulls last`,
+        desc(sounds.usageCount),
+        desc(sounds.createdAt),
+      )
+      .limit(Math.min(Math.max(1, limit), MAX_LIMIT));
+    const favorites = await this.favoriteSet(viewerId, rows.map((row) => row.id));
+    return rows.map((row) => this.toDto(row, favorites.has(row.id)));
+  }
+
+  /** Pistes déposées par le compte, de la plus récente à la plus ancienne. */
+  async mine(userId: string): Promise<SoundDto[]> {
+    const rows = await this.db
+      .select()
+      .from(sounds)
+      .where(eq(sounds.createdById, userId))
+      .orderBy(desc(sounds.createdAt))
+      .limit(MAX_LIMIT);
+    const favorites = await this.favoriteSet(userId, rows.map((row) => row.id));
     return rows.map((row) => this.toDto(row, favorites.has(row.id)));
   }
 
@@ -338,16 +372,35 @@ export class SoundsService {
   }
 
   /**
-   * Valide la piste choisie à la publication et renvoie son libellé pour la
-   * notification ou l'aperçu. `null` accepté : publication sans piste.
+   * Valide la piste choisie par une publication et renvoie son identifiant.
+   * `null` accepté : publication sans piste.
+   *
+   * Une piste retirée du catalogue est refusée, et une piste dont l'auteur est
+   * un compte privé ou supprimé aussi : reprendre son son exposerait un contenu
+   * que la bibliothèque protège.
    */
-  async resolveForPublication(soundId: string | undefined | null): Promise<string | null> {
+  async resolveForPublication(
+    soundId: string | undefined | null,
+  ): Promise<string | null> {
     if (!soundId) {
       return null;
     }
-    const row = await this.requireSound(soundId);
-    if (row.status !== 'published') {
+    const [row] = await this.db
+      .select({
+        id: sounds.id,
+        status: sounds.status,
+        privateAccount: users.privateAccount,
+        deletedAt: users.deletedAt,
+      })
+      .from(sounds)
+      .leftJoin(users, eq(users.id, sounds.createdById))
+      .where(eq(sounds.id, soundId))
+      .limit(1);
+    if (!row || row.status !== 'published') {
       throw new ForbiddenException('Cette piste n’est plus disponible.');
+    }
+    if (row.privateAccount === true || row.deletedAt !== null) {
+      throw new ForbiddenException('Cette piste n’est pas reprenable.');
     }
     return row.id;
   }

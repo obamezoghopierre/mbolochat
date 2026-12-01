@@ -23,7 +23,7 @@ import {
 } from 'lucide-react-native';
 import { router } from 'expo-router';
 import { setVideoCacheSizeAsync } from 'expo-video';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   FlatList,
@@ -38,13 +38,18 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import ReAnimated, { useAnimatedStyle } from 'react-native-reanimated';
+import ReAnimated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
-import { FeedSurface, Radii, Spacing } from '@/constants/theme';
+import { FeedSurface, Motion, Radii, Spacing } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -146,6 +151,7 @@ export function FeedPager({
   refreshing,
   hasMore,
   hideOverlays,
+  onViewerChromeVisibleChange,
   actions,
   onLoadMore,
   onRefresh,
@@ -203,6 +209,12 @@ export function FeedPager({
   hasMore: boolean;
   /** Feuille ouverte : le média réduit s'affiche sans rail ni infos. */
   hideOverlays: boolean;
+  /**
+   * Visionneuse plein écran : prévient la surcouche (barre du haut, dégradé)
+   * que les surcouches des pages photo viennent de se masquer ou de se
+   * réafficher au tap, pour qu'elle suive le même mouvement.
+   */
+  onViewerChromeVisibleChange?: (visible: boolean) => void;
   actions: FeedPagerActions;
   onLoadMore: () => void;
   /** Recharge le fil depuis le début. */
@@ -213,7 +225,7 @@ export function FeedPager({
    * `pager` : plein écran page par page (Reels).
    */
   mode?: 'flow' | 'pager';
-  /** Page affichée à l'ouverture (Reels ouverts depuis une carte). */
+  /** Page affichée à l'ouverture (Reels ouverts depuis une carte, reprise de fil). */
   initialIndex?: number;
   /**
    * Fil libre : ouvre le plein écran Reels sur la vidéo touchée.
@@ -256,6 +268,62 @@ export function FeedPager({
   const { scheme } = useThemePreference();
   const tones = useTextPostTones();
   const [activeIndex, setActiveIndex] = useState(initialIndex);
+
+  // — Visionneuse plein écran : surcouches photo commandées au tap —
+  // Aucun masquage automatique : un tap masque, un second tap réaffiche.
+  // L'état ne bouge que par le tap (ou l'arrivée sur une page non photo,
+  // pour garder la barre de retour accessible).
+  const [viewerChromeVisible, setViewerChromeVisible] = useState(true);
+  // Source de vérité par ref : les gestes natifs capturent des closures qui
+  // peuvent être périmées (le worklet ne suit pas les re-renders) — la ref,
+  // elle, est lue au moment du tap et reflète toujours l'état réel.
+  const viewerChromeVisibleRef = useRef(true);
+  // Fondu des surcouches (rail, infos, dégradé haut) piloté par l'état :
+  // partagé entre toutes les pages du pager, mis à jour depuis le fil JS
+  // (tap ou changement de page).
+  const chromeOpacity = useSharedValue(1);
+  const viewerActiveItem = items[activeIndex] ?? null;
+  const activeIsPhoto = forceFullScreen && viewerActiveItem?.format === 'image';
+
+  // Mute l'état ET prévient la surcouche de l'écran (barre du haut, son
+  // dégradé) pour qu'elle suive le même mouvement.
+  const applyViewerChrome = (visible: boolean) => {
+    viewerChromeVisibleRef.current = visible;
+    setViewerChromeVisible(visible);
+    chromeOpacity.value = withTiming(visible ? 1 : 0, { duration: Motion.base });
+    onViewerChromeVisibleChange?.(visible);
+  };
+
+  // Arrivée sur une page non photo (vidéo, texte) : le chrome réapparaît —
+  // la barre du haut (retour) doit rester accessible. Sur une photo, l'état
+  // ne bouge pas : seul le tap le change. setState différé d'un tick (règle
+  // react-hooks : pas de setState synchrone dans un effet).
+  useEffect(() => {
+    if (!forceFullScreen || activeIsPhoto || viewerChromeVisibleRef.current) {
+      return;
+    }
+    const show = setTimeout(() => applyViewerChrome(true), 0);
+    return () => clearTimeout(show);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- réinitialisation uniquement au changement de page
+  }, [forceFullScreen, activeIndex, activeIsPhoto]);
+
+  // Tap sur une photo : inverse l'état — un tap masque, un second tap
+  // réaffiche. L'état est lu dans la ref, pas dans la closure (voir plus haut).
+  const toggleViewerChrome = () => {
+    applyViewerChrome(!viewerChromeVisibleRef.current);
+  };
+
+  // Réaffichage explicite (double-tap j'aime).
+  const showViewerChrome = () => {
+    applyViewerChrome(true);
+  };
+
+  // Fondu partagé des surcouches masquables (rail, infos, dégradé haut) :
+  // le shared value est lu par le style animé (jamais `.value` en ligne — un
+  // tel lecture pendant le render fige un instantané et casse le fondu).
+  const chromeFadeStyle = useAnimatedStyle(() => ({
+    opacity: chromeOpacity.value,
+  }));
 
   // Le son peut être contrôlé par la surcouche (bouton son du visionneuse
   // Découvrir) ; sans contrôle, le pager garde son état. Cet état part de la
@@ -635,7 +703,17 @@ export function FeedPager({
         getItemLayout={
           flow ? undefined : (_, index) => ({ length: height, offset: height * index, index })
         }
-        initialScrollIndex={!flow && initialIndex > 0 ? initialIndex : undefined}
+        // Reprise de lecture : le fil libre aussi démarre à la publication
+        // consultée à la fermeture (hauteurs variables → repli ci-dessous).
+        initialScrollIndex={initialIndex > 0 ? initialIndex : undefined}
+        onScrollToIndexFailed={(info) => {
+          // Index jamais mesuré (hauteurs variables en fil libre) : on
+          // approche par un écran de hauteur, la liste se cale au rendu réel.
+          listRef.current?.scrollToOffset({
+            offset: Math.max(0, info.index * height),
+            animated: false,
+          });
+        }}
         // Fil libre : la barre d'onglets du haut et celle du bas flottent
         // par-dessus ; la liste leur laisse la place.
         // Fil libre : le défilement pilote le masquage des barres haut et bas
@@ -702,6 +780,10 @@ export function FeedPager({
           // Explorer d'Instagram, toute publication garde le rail vertical et la
           // légende superposée, photo ou vidéo.
           const isCardPost = flow || (!forceFullScreen && !isPlayableVideo(item));
+          // Surcouches de la page visibles ? En visionneuse, seules les pages
+          // photo se masquent au tap ; vidéo et texte restent.
+          const chromeVisible =
+            !forceFullScreen || viewerChromeVisible || item.format !== 'image';
           const chrome = {
             height,
             barInset,
@@ -717,6 +799,18 @@ export function FeedPager({
             burstPoint: burst.id === item.id ? burst.point : null,
             likeScale,
             hideOverlays,
+            // Visionneuse photo : surcouches masquables au tap.
+            // Vidéo et texte : toujours visibles, les deux visionneuses
+            // doivent se différencier.
+            chromeVisible,
+            onToggleChrome:
+              forceFullScreen && item.format === 'image'
+                ? toggleViewerChrome
+                : undefined,
+            onShowChrome:
+              forceFullScreen && item.format === 'image'
+                ? showViewerChrome
+                : undefined,
             flow,
           };
           const railState: FeedActionState = {
@@ -757,9 +851,10 @@ export function FeedPager({
             onShare: () => setShareTarget(item),
             onMore: () => setMenuTarget(item),
             onOpenProfile: () => openProfile(item),
-            onFollow: item.viewer.followingAuthor
-              ? null
-              : () => void actions.follow(item),
+            onFollow:
+              item.viewer.followingAuthor || item.author.id === user?.id
+                ? null
+                : () => void actions.follow(item),
           };
           // Le bloc infos et le rail partagent la même ancre basse : juste
           // au-dessus de la ligne de progression. La ligne peut être collée
@@ -802,6 +897,7 @@ export function FeedPager({
                   chrome={chrome}
                   actions={railActions}
                   state={railState}
+                  isOwn={item.author.id === user?.id}
                   likeScale={likeScale}
                   onDoubleTapLike={doubleTap}
                   muted={muted}
@@ -836,9 +932,9 @@ export function FeedPager({
                   est ouverte : ni rail d'actions, ni infos auteur/son.
                   Les cartes texte et photo portent leurs actions. */}
               {!hideOverlays && !isCardPost ? (
-                <View
-                  style={[styles.bottom, { paddingBottom }]}
-                  pointerEvents="box-none">
+                <ReAnimated.View
+                  style={[styles.bottom, { paddingBottom }, chromeFadeStyle]}
+                  pointerEvents={chromeVisible ? 'box-none' : 'none'}>
                   <View style={styles.infoColumn} pointerEvents="box-none">
                     <PostInfoBlock
                       post={item}
@@ -846,7 +942,11 @@ export function FeedPager({
                       followState={item.viewer.followRequestPending ? 'pending' : 'idle'}
                       showCaption={item.format !== 'text'}
                       railHasAuthor
-                      onFollow={() => void actions.follow(item)}
+                      onFollow={
+                        item.author.id === user?.id
+                          ? undefined
+                          : () => void actions.follow(item)
+                      }
                       onOpenProfile={() => openProfile(item)}
                     />
                   </View>
@@ -857,7 +957,7 @@ export function FeedPager({
                     state={railState}
                     actions={railActions}
                   />
-                </View>
+                </ReAnimated.View>
               ) : null}
             </View>
             {/* « Suggestions pour toi » après la 4e publication (fil libre). */}
@@ -870,8 +970,15 @@ export function FeedPager({
       />
 
       {/* Dégradé haut fixe : les onglets restent lisibles sur les Reels. Le
-          fil libre a son propre bandeau opaque (barre du haut). */}
-      {flow ? null : <TopScrim inset={insets.top} />}
+          fil libre a son propre bandeau opaque (barre du haut). En visionneuse,
+          il s'efface avec les surcouches (photo masquée = photo plein écran). */}
+      {flow || (!viewerChromeVisible && activeIsPhoto) ? null : (
+        <ReAnimated.View
+          pointerEvents="none"
+          style={[styles.chromeFadeLayer, chromeFadeStyle]}>
+          <TopScrim inset={insets.top} />
+        </ReAnimated.View>
+      )}
 
       {/* Fin du fil : posée en overlay, jamais en pied de liste — un élément
           supplémentaire casserait le snap plein écran. */}
@@ -1106,28 +1213,43 @@ const WHY_REASON_LABELS: Record<FeedWhyReason, string> = {
   popular: fr.social.whyReasonPopular,
 };
 
-/** Nombre de bandes du dégradé sous les onglets. */
-const TOP_SCRIM_BANDS = 12;
 /** Hauteur du dégradé haut : laisse respirer les onglets sans voiler le média. */
 const TOP_SCRIM_HEIGHT = 96;
-
-const TOP_SCRIM_COLORS = Array.from({ length: TOP_SCRIM_BANDS }, (_, index) => {
-  const alpha = (1 - index / (TOP_SCRIM_BANDS - 1)) * 0.42;
-  return `rgba(0,0,0,${alpha.toFixed(3)})`;
-});
+/** Opacité au sommet du dégradé (0 en bas). */
+const TOP_SCRIM_MAX_OPACITY = 0.42;
 
 /**
  * Dégradé haut posé une seule fois au-dessus du pager : les onglets restent
  * lisibles sur n'importe quelle vidéo, sans bandeau opaque qui casserait le
  * plein écran. Exporté pour les surcouches plein écran qui ajoutent une
  * barre au-dessus du pager (visionneuse de la grille Découvrir).
+ *
+ * Rendu avec `react-native-svg` (déjà embarqué) : dégradé continu pixel par
+ * pixel — les 12 bandes empilées laissaient voir leurs paliers d'opacité sur
+ * les photos claires — et sans dépendance native supplémentaire.
  */
 export function TopScrim({ inset = 0 }: { inset?: number }) {
+  const gradientId = `top-scrim-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
   return (
     <View pointerEvents="none" style={[styles.topScrim, { height: TOP_SCRIM_HEIGHT + inset }]}>
-      {TOP_SCRIM_COLORS.map((color) => (
-        <View key={color} style={[styles.topScrimBand, { backgroundColor: color }]} />
-      ))}
+      <Svg
+        style={StyleSheet.absoluteFill}
+        width="100%"
+        height="100%"
+        preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+            <Stop
+              offset={0}
+              stopColor={FeedSurface.scrimBase}
+              stopOpacity={TOP_SCRIM_MAX_OPACITY}
+            />
+            <Stop offset={1} stopColor={FeedSurface.scrimBase} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${gradientId})`} />
+      </Svg>
     </View>
   );
 }
@@ -1477,8 +1599,15 @@ const styles = StyleSheet.create({
     right: 0,
     height: TOP_SCRIM_HEIGHT,
   },
-  topScrimBand: {
-    flex: 1,
+  // Calque plein écran transparent : enveloppe le dégradé haut pour le fondre
+  // sans perturber son ancrage (un absolu dans un parent sans dimension se
+  // replierait sur ce parent).
+  chromeFadeLayer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   bottom: {
     position: 'absolute',

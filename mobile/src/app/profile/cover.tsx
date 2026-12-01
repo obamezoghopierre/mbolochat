@@ -179,9 +179,9 @@ export default function CoverAdjustScreen() {
           headerRight: () => (
             <Pressable onPress={() => void save()} disabled={saving || !size} hitSlop={8}>
               {saving ? (
-                <ActivityIndicator size="small" color={theme.accent} />
+                <ActivityIndicator size="small" color={theme.accentStrong} />
               ) : (
-                <ThemedText style={[styles.save, { color: theme.accent }]}>
+                <ThemedText style={[styles.save, { color: theme.accentStrong }]}>
                   {fr.common.save}
                 </ThemedText>
               )}
@@ -225,7 +225,7 @@ export default function CoverAdjustScreen() {
             </View>
           </GestureDetector>
         ) : (
-          <ActivityIndicator color={theme.accent} style={styles.loading} />
+          <ActivityIndicator color={theme.accentStrong} style={styles.loading} />
         )}
 
         <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>

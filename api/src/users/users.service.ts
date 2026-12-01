@@ -175,6 +175,11 @@ export interface UserSettings {
     reactions: boolean;
     sound: boolean;
     preview: boolean;
+    /** Notifications du réseau social : j'aime, commentaires, abonnements, republications. */
+    likes: boolean;
+    comments: boolean;
+    follows: boolean;
+    reposts: boolean;
   };
   quietHours: {
     enabled: boolean;
@@ -302,7 +307,28 @@ export class UsersService {
   }
 
   async getSettings(userId: string): Promise<UserSettings> {
-    return this.settingsOf(await this.getByIdOrThrow(userId));
+    const settings = this.settingsOf(await this.getByIdOrThrow(userId));
+    // Les notifications du réseau social vivent dans leur propre table : elles
+    // sont exposées avec les autres réglages pour que l'app n'ait qu'un appel.
+    const [social] = await this.db
+      .select({
+        notifyLikes: userSocialSettings.notifyLikes,
+        notifyComments: userSocialSettings.notifyComments,
+        notifyFollows: userSocialSettings.notifyFollows,
+        notifyReposts: userSocialSettings.notifyReposts,
+      })
+      .from(userSocialSettings)
+      .where(eq(userSocialSettings.userId, userId));
+    return {
+      ...settings,
+      notifications: {
+        ...settings.notifications,
+        likes: social?.notifyLikes ?? true,
+        comments: social?.notifyComments ?? true,
+        follows: social?.notifyFollows ?? true,
+        reposts: social?.notifyReposts ?? true,
+      },
+    };
   }
 
   settingsOf(user: User): UserSettings {
@@ -325,6 +351,12 @@ export class UsersService {
         reactions: user.notifyReactions,
         sound: user.notificationSound,
         preview: user.notificationPreview,
+        // Valeurs de repli : `getSettings` les remplace par celles de
+        // `user_social_settings`, la seule table qui fait foi.
+        likes: true,
+        comments: true,
+        follows: true,
+        reposts: true,
       },
       quietHours: {
         enabled: user.quietHoursEnabled,
@@ -401,7 +433,36 @@ export class UsersService {
     if (Object.keys(values).length > 0) {
       await this.db.update(users).set(values).where(eq(users.id, userId));
     }
+    await this.applySocialNotificationSettings(userId, patch.notifications);
     return this.getSettings(userId);
+  }
+
+  /**
+   * Notifications du réseau social : elles vivent dans `user_social_settings`,
+   * à part des réglages de la messagerie. Créées à la première modification,
+   * pour qu'un compte qui n'y touche jamais garde les valeurs par défaut.
+   */
+  private async applySocialNotificationSettings(
+    userId: string,
+    notifications: SettingsPatch['notifications'],
+  ): Promise<void> {
+    if (!notifications) {
+      return;
+    }
+    const social: Partial<typeof userSocialSettings.$inferInsert> = {};
+    if (typeof notifications.likes === 'boolean') social.notifyLikes = notifications.likes;
+    if (typeof notifications.comments === 'boolean') {
+      social.notifyComments = notifications.comments;
+    }
+    if (typeof notifications.follows === 'boolean') social.notifyFollows = notifications.follows;
+    if (typeof notifications.reposts === 'boolean') social.notifyReposts = notifications.reposts;
+    if (Object.keys(social).length === 0) {
+      return;
+    }
+    await this.db
+      .insert(userSocialSettings)
+      .values({ userId, ...social })
+      .onConflictDoUpdate({ target: userSocialSettings.userId, set: social });
   }
 
   /**

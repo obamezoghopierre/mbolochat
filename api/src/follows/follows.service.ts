@@ -218,13 +218,25 @@ export class FollowsService {
   }
 
   /** Demandes en attente reçues par le propriétaire (compte privé). */
-  async listRequests(ownerId: string): Promise<ConnectionUser[]> {    const rows = await this.db
-      .select(this.connectionFields())
+  async listRequests(ownerId: string): Promise<ConnectionUser[]> {
+    // « Suit le demandeur » : une relation acceptée dans le sens inverse.
+    const requesterFollowsOwner = sql<boolean>`exists (
+      select 1 from ${follows} f
+      where f.follower_id = ${users.id} and f.following_id = ${ownerId} and f.status = 'accepted'
+    )`;
+    const rows = await this.db
+      .select({
+        ...this.connectionFields(),
+        followsViewer: requesterFollowsOwner,
+      })
       .from(follows)
       .innerJoin(users, eq(users.id, follows.followerId))
       .where(and(eq(follows.followingId, ownerId), eq(follows.status, 'pending')))
       .orderBy(desc(follows.createdAt));
-    return rows;
+    return rows.map(({ followsViewer, ...rest }) => ({
+      ...rest,
+      followsViewer: Boolean(followsViewer),
+    }));
   }
 
   /** Abonnés de `targetId`, filtrés par la visibilité du profil. */

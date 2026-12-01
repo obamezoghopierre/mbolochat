@@ -42,6 +42,7 @@ import {
   publicationSaves,
   publicationViews,
   publications,
+  sounds,
   userSocialSettings,
   users,
   type TextPageStyle,
@@ -117,6 +118,11 @@ export interface PublicationView {
   id: string;
   /** Médias attachés, dans l'ordre du carrousel. */
   media: PublicationMediaView[];
+  /**
+   * Son de la publication (vidéo uniquement) : titre de la bibliothèque et
+   * nombre d'utilisations. `null` pour une photo ou un post texte.
+   */
+  sound?: { id: string; title: string; usageCount: number } | null;
   kind: 'post' | 'reel';
   format: 'text' | 'image' | 'carousel' | 'video';
   caption: string | null;
@@ -505,6 +511,9 @@ export class PublicationsService {
     let mentionNotifications: Awaited<
       ReturnType<SocialNotificationsService['create']>
     >[] = [];
+    // Piste reprise par la publication, relue à la sortie : seul un rejeu
+    // idempotent ne doit pas recomper un usage.
+    let reusedSound: string | null = null;
 
     const inserted = await this.db.transaction(async (tx) => {
       const assets =
@@ -553,13 +562,42 @@ export class PublicationsService {
               : 'text';
 
       const now = new Date();
-      // Un seul aller de validation par création : la piste est tenue pour
-      // acquise, son identifiant est relu à la sortie.
-      const sound = await this.sounds.resolveForPublication(dto.soundId);
+      // Son : une vidéo crée automatiquement son « Son original · auteur »,
+      // réutilisable par les autres ; une reprise (`soundId`) rattache la
+      // publication au son choisi et incrémente son compteur côté serveur.
+      // Une photo n'a pas d'audio : aucun son. Le client ne touche jamais
+      // `usageCount`.
+      //
+      // La piste est validée une seule fois : elle doit exister, rester publiée
+      // et venir d'un compte visible — reprendre le son d'un compte privé ou
+      // supprimé exposerait son contenu (voir `SoundsService`).
+      const reusedSoundId = await this.sounds.resolveForPublication(dto.soundId);
+      reusedSound = reusedSoundId;
       const clampedSoundStart = Math.min(
         Math.max(0, Math.trunc(dto.soundStartMs ?? 0)),
         MAX_SOUND_START_MS,
       );
+      let soundId = reusedSoundId;
+      if (!soundId && format === 'video') {
+        const [authorRow] = await tx
+          .select({ displayName: users.displayName })
+          .from(users)
+          .where(eq(users.id, authorId))
+          .limit(1);
+        const [createdSound] = await tx
+          .insert(sounds)
+          .values({
+            title: `Son original · ${authorRow?.displayName ?? ''}`.trim(),
+            assetId: ordered[0].id,
+            createdById: authorId,
+            durationMs: ordered[0].durationMs ?? null,
+            // L'auteur compte comme premier usage : le son est déjà dans une
+            // vidéo publiée.
+            usageCount: 1,
+          })
+          .returning({ id: sounds.id });
+        soundId = createdSound.id;
+      }
       const [row] = await tx
         .insert(publications)
         .values({
@@ -599,11 +637,9 @@ export class PublicationsService {
           commentsDisabled: dto.commentsDisabled === true,
           hideLikeCount: dto.hideLikeCount === true,
           moderationStatus: flagged ? 'flagged' : 'pending',
-          // La piste est validée avant : une piste retirée du catalogue refuse
-          // la publication au lieu de publier un reel muet.
-          ...(sound
-            ? { soundId: sound, soundStartMs: clampedSoundStart }
-            : {}),
+          // Une piste retirée du catalogue refuse la publication au lieu de
+          // publier un reel muet.
+          ...(soundId ? { soundId, soundStartMs: clampedSoundStart } : {}),
           quotedPublicationId: quoted?.id ?? null,
           clientId: dto.clientId,
           createdAt: now,
@@ -677,14 +713,16 @@ export class PublicationsService {
 
     if (inserted) {
       // Le compteur d'usages de la piste suit la création réelle : un rejeu
-      // idempotent (`clientId` déjà vu) ne recompte pas.
-      if (sound) {
-        await this.sounds.countUsage(sound, 1);
+      // idempotent (`clientId` déjà vu) ne recompte pas. Une piste créée pour
+      // cette vidéo compte déjà son premier usage à l'insertion.
+      if (reusedSound) {
+        await this.sounds.countUsage(reusedSound, 1);
       }
       await this.notifications.deliver(quoteNotification);
       for (const notification of mentionNotifications) {
         await this.notifications.deliver(notification);
       }
+      this.events.emitAuthorLibraryChanged(authorId, 'created');
       return this.view(inserted, authorId);
     }
     // Rejeu : on rend la publication déjà enregistrée pour ce `clientId`.
@@ -1361,6 +1399,7 @@ export class PublicationsService {
     if (releasedSoundId) {
       await this.sounds.countUsage(releasedSoundId, -1);
     }
+    this.events.emitAuthorLibraryChanged(viewerId, 'deleted');
     return { deleted: true };
   }
 
@@ -2760,11 +2799,28 @@ export class PublicationsService {
         ? await loadLikedByFollowed(this.db, [row.id], viewerId)
         : new Map<string, AuthorCard>();
 
+    // Son rattaché (vidéo seulement) : titre et compteur d'utilisations,
+    // lus à la volée pour rester justes après chaque reprise.
+    const soundRow = row.soundId
+      ? (
+          await this.db
+            .select({
+              id: sounds.id,
+              title: sounds.title,
+              usageCount: sounds.usageCount,
+            })
+            .from(sounds)
+            .where(eq(sounds.id, row.soundId))
+            .limit(1)
+        )[0] ?? null
+      : null;
+
     return {
       id: row.id,
       media: mediaMap.get(row.id) ?? [],
       kind: row.kind,
       format: row.format,
+      sound: soundRow,
       caption: row.caption,
       textBackground: row.textBackground ?? null,
       pages: row.textPages ?? null,

@@ -4,11 +4,15 @@ import {
   Bell,
   CircleUserRound,
   ExternalLink,
+  Heart,
   Maximize2,
+  MessageCircle,
   MessageSquare,
   Moon,
   Phone,
+  Repeat2,
   Smartphone,
+  UserPlus,
 } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import {
@@ -271,7 +275,52 @@ export default function NotificationsSettingsScreen() {
               value: settings.notifications.sound,
               onChange: (value) => apply({ notifications: { sound: value } }),
             }}
+            style={styles.lastRow}
           />
+        </View>
+
+        {section(fr.settings.socialSection)}
+        <ThemedText type="small" themeColor="textSecondary">
+          {fr.settings.socialHint}
+        </ThemedText>
+        <View style={[styles.group, { backgroundColor: theme.backgroundElement }]}>
+          <SettingRow
+            icon={Heart}
+            label={fr.settings.socialLikes}
+            toggle={{
+              value: settings.notifications.likes,
+              onChange: (value) => apply({ notifications: { likes: value } }),
+            }}
+          />
+          <SettingRow
+            icon={MessageCircle}
+            label={fr.settings.socialComments}
+            toggle={{
+              value: settings.notifications.comments,
+              onChange: (value) => apply({ notifications: { comments: value } }),
+            }}
+          />
+          <SettingRow
+            icon={UserPlus}
+            label={fr.settings.socialFollows}
+            toggle={{
+              value: settings.notifications.follows,
+              onChange: (value) => apply({ notifications: { follows: value } }),
+            }}
+          />
+          <SettingRow
+            icon={Repeat2}
+            label={fr.settings.socialReposts}
+            toggle={{
+              value: settings.notifications.reposts,
+              onChange: (value) => apply({ notifications: { reposts: value } }),
+            }}
+            style={styles.lastRow}
+          />
+        </View>
+
+        {section(fr.settings.quietSection)}
+        <View style={[styles.group, { backgroundColor: theme.backgroundElement }]}>
           <SettingRow
             icon={Moon}
             label={fr.settings.quietHours}
@@ -283,10 +332,7 @@ export default function NotificationsSettingsScreen() {
               value: settings.quietHours.enabled,
               onChange: (value) => apply({ quietHours: { enabled: value } }),
             }}
-            style={styles.lastRow}
           />
-        </View>
-        <View style={[styles.group, { backgroundColor: theme.backgroundElement }]}>
           <SettingRow
             label={fr.settings.quietStart}
             value={formatMinute(settings.quietHours.startMinute)}

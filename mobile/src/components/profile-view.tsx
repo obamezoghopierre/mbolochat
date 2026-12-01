@@ -17,6 +17,7 @@ import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import {
+  CompactButton,
   Gutter,
   Motion,
   ProfileMetrics,
@@ -137,7 +138,7 @@ export function ProfileHeader({
             type="small"
             themeColor="text"
             onPress={() => void Linking.openURL(segment.url).catch(() => undefined)}
-            style={{ color: theme.accent, textDecorationLine: 'underline' }}>
+            style={{ color: theme.accentStrong, textDecorationLine: 'underline' }}>
             {segment.value}
           </ThemedText>
         );
@@ -148,7 +149,7 @@ export function ProfileHeader({
             key={index}
             type="small"
             themeColor="text"
-            style={{ color: theme.accent, fontWeight: '600' }}>
+            style={{ color: theme.accentStrong, fontWeight: '600' }}>
             {segment.value}
           </ThemedText>
         );
@@ -183,8 +184,10 @@ export function ProfileHeader({
             transition={Motion.fast}
           />
         ) : (
+          // Sans photo, la couverture prend le fond de l'écran : un aplat
+          // `backgroundElement` faisait une bande plus claire que le profil.
           <View
-            style={[StyleSheet.absoluteFill, { backgroundColor: theme.backgroundElement }]}
+            style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }]}
           />
         )}
         <CoverEdgeFades color={theme.background} />
@@ -242,7 +245,7 @@ export function ProfileHeader({
             {profile.displayName}
           </ThemedText>
           {profile.social?.verified ? (
-            <Icon icon={BadgeCheck} size={Spacing.threeHalf} color={theme.accent} />
+            <Icon icon={BadgeCheck} size={Spacing.threeHalf} color={theme.accentStrong} />
           ) : null}
         </View>
 
@@ -272,7 +275,7 @@ export function ProfileHeader({
                 style={styles.editInline}>
                 <ThemedText
                   type="small"
-                  style={[styles.editButtonText, { color: theme.accent }]}>
+                  style={[styles.editButtonText, { color: theme.accentStrong }]}>
                   {fr.profile.editShort}
                 </ThemedText>
               </Pressable>
@@ -521,10 +524,11 @@ export function ProfileAction({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: loading, busy: loading }}
+      hitSlop={CompactButton.hitSlop}
       style={({ pressed }) => [
         styles.action,
         {
-          backgroundColor: primary ? theme.accent : theme.backgroundElement,
+          backgroundColor: primary ? theme.accentSolid : theme.backgroundElement,
           opacity: pressed || loading ? 0.6 : 1,
         },
       ]}>
@@ -532,6 +536,7 @@ export function ProfileAction({
         <ActivityIndicator size="small" color={primary ? theme.onAccent : theme.text} />
       ) : (
         <ThemedText
+          numberOfLines={1}
           style={[
             styles.actionLabel,
             { color: primary ? theme.onAccent : danger ? theme.danger : theme.text },
@@ -639,17 +644,21 @@ const styles = StyleSheet.create({
   bio: { marginTop: Spacing.one },
   actions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    // Pas de retour à la ligne : « Se désabonner », « Écrire » et « Appeler »
+    // partagent une seule rangée et se répartissent la largeur à parts égales.
+    // Avec `wrap`, un libellé long poussait le troisième bouton à la ligne.
+    flexWrap: 'nowrap',
     gap: Spacing.two,
   },
   action: {
-    minHeight: Spacing.five + Spacing.two,
-    paddingHorizontal: Spacing.four,
-    borderRadius: Radii.md,
+    flex: 1,
+    height: CompactButton.height,
+    paddingHorizontal: CompactButton.paddingHorizontal,
+    borderRadius: CompactButton.radius,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionLabel: { ...Type.caption, fontWeight: '600' },
+  actionLabel: { ...Type.caption, fontWeight: '600', textAlign: 'center' },
   avatarOverlay: {
     position: 'absolute',
     top: 0,

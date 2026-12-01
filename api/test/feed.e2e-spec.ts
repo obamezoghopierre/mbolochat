@@ -300,6 +300,73 @@ describe('Feed (e2e)', () => {
     }).expect(400);
   });
 
+  it('ne sert pas ses propres publications dans « Pour toi »', async () => {
+    // Fil de découverte : on n'y croise pas ses propres posts (Facebook,
+    // Instagram). Ils reviennent en tête du fil juste après la publication,
+    // insérés côté client.
+    const author = await register('SoiMeme');
+    const viewer = await register('AutreLecteur');
+    const post = await publish(author, { visibility: 'public' });
+    await setHotScore(post.id, 2_100_000_000);
+
+    const own = ids((await feed(author, { tab: 'for-you' }).expect(200)).body);
+    expect(own).not.toContain(post.id);
+
+    const other = ids((await feed(viewer, { tab: 'for-you' }).expect(200)).body);
+    expect(other).toContain(post.id);
+  });
+
+  it('resert les publications déjà vues quand tout a été vu (repli « inventaire vu »)', async () => {
+    // Comportement Facebook : la fenêtre « déjà vu » épuise l'inventaire neuf
+    // ? Le fil resert ce qui a déjà été vu au lieu de renvoyer une liste vide.
+    const author = await register('DejaVu');
+    const viewer = await register('DejaVuLecteur');
+    const postA = await publish(author, { visibility: 'public' });
+    const postB = await publish(author, { visibility: 'public' });
+    // Score au-dessus de tout le reste de la base partagée : les deux posts
+    // sont à coup sûr dans la session.
+    await Promise.all([
+      setHotScore(postA.id, 2_100_000_000),
+      setHotScore(postB.id, 2_100_000_000),
+    ]);
+
+    const view = (postId: string) =>
+      request(app.getHttpServer())
+        .post(`/publications/${postId}/view`)
+        .set('Authorization', `Bearer ${viewer.token}`)
+        .send({ watchedMs: 1200 })
+        .expect(201);
+
+    // Inventaire neuf disponible : la publication vue sort, l'autre reste.
+    await view(postA.id);
+    const partial = await feed(viewer, { tab: 'for-you' }).expect(200);
+    expect(ids(partial.body)).toContain(postB.id);
+    expect(ids(partial.body)).not.toContain(postA.id);
+
+    // Tout l'inventaire visible devient « vu » : le repli est le seul chemin
+    // restant, la publication déjà vue revient au lieu d'un fil vide.
+    const visible = await db.select({ id: publications.id }).from(publications);
+    await db.insert(publicationViews).values(
+      visible
+        .filter((row) => row.id !== postA.id)
+        .map((row) => ({
+          publicationId: row.id,
+          userId: viewer.id,
+          watchMs: 1000,
+        })),
+    );
+    const fallback = await feed(viewer, { tab: 'for-you' }).expect(200);
+    expect(ids(fallback.body)).toContain(postA.id);
+
+    // Le repli est une vraie session : la pagination continue de fonctionner.
+    if (fallback.body.nextCursor) {
+      await feed(viewer, {
+        tab: 'for-you',
+        cursor: fallback.body.nextCursor,
+      }).expect(200);
+    }
+  });
+
   it('expose la réaction du visiteur et fait monter le score d’un post liké', async () => {
     const author = await register('Aimee');
     const viewer = await register('Reactif');

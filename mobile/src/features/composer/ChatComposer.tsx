@@ -89,7 +89,7 @@ export function composerThemeFor(theme: ThemePalette, scheme: ThemeScheme): Comp
     icon: dark ? theme.text : theme.textSecondary,
     border: theme.border,
     pressed: theme.backgroundSelected,
-    accent: theme.accent,
+    accent: theme.accentStrong,
     accentText: theme.onAccent,
   };
 }

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
-import { Radii, Spacing, Type } from '@/constants/theme';
+import { CompactButton, Radii, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { api } from '@/lib/api';
@@ -105,11 +105,12 @@ export function SearchUserRow({
         accessibilityLabel={label}
         accessibilityState={{ selected: state !== 'idle' }}
         disabled={busy}
+        hitSlop={CompactButton.hitSlop}
         onPress={state === 'idle' ? () => void follow() : () => void release()}
         style={({ pressed }) => [
           styles.followButton,
           state === 'idle'
-            ? { backgroundColor: theme.accent }
+            ? { backgroundColor: theme.accentSolid }
             : {
                 borderWidth: StyleSheet.hairlineWidth,
                 borderColor: theme.accent,
@@ -119,7 +120,7 @@ export function SearchUserRow({
         ]}>
         <ThemedText
           type="smallBold"
-          style={{ color: state === 'idle' ? theme.onAccent : theme.accent }}>
+          style={{ color: state === 'idle' ? theme.onAccent : theme.accentStrong }}>
           {label}
         </ThemedText>
       </Pressable>
@@ -150,9 +151,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   followButton: {
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Radii.full,
+    height: CompactButton.height,
+    paddingHorizontal: CompactButton.paddingHorizontal,
+    borderRadius: CompactButton.radius,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginRight: Spacing.three,
   },
   pressed: {

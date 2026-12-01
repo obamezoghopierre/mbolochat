@@ -7,6 +7,8 @@ import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing, Radii } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { fr } from '@/i18n/fr';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { conversationTitle } from '@/lib/format';
@@ -15,6 +17,7 @@ import type { ConversationSummary } from '@/lib/types';
 /** Conversations masquées : on peut les remettre dans la liste principale. */
 export default function HiddenConversationsScreen() {
   const { token, user } = useAuth();
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
@@ -30,7 +33,7 @@ export default function HiddenConversationsScreen() {
       setConversations(list);
       setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Impossible de charger la liste.');
+      setError(err instanceof ApiError ? err.message : fr.settings.listLoadError);
     } finally {
       setLoading(false);
     }
@@ -51,18 +54,17 @@ export default function HiddenConversationsScreen() {
       await api.setConversationPreferences(token, conversation.id, { hidden: false });
       setConversations((previous) => previous.filter((item) => item.id !== conversation.id));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Action impossible.');
+      setError(err instanceof ApiError ? err.message : fr.settings.listActionError);
     }
   };
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: 'Conversations masquées' }} />
+      <Stack.Screen options={{ title: fr.settings.hiddenChats }} />
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + Spacing.four }}>
         {conversations.length === 0 && !loading ? (
           <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
-            Aucune conversation masquée. Masque une discussion depuis ses réglages pour la
-            retrouver ici.
+            {fr.settings.hiddenEmpty}
           </ThemedText>
         ) : (
           <ThemedView style={styles.group}>
@@ -79,10 +81,11 @@ export default function HiddenConversationsScreen() {
                   style={({ pressed }) => [
                     styles.row,
                     {
-                      borderBottomColor: undefined,
-                      borderBottomWidth: index === conversations.length - 1 ? 0 : undefined,
+                      borderBottomColor: theme.border,
+                      borderBottomWidth:
+                        index === conversations.length - 1 ? 0 : StyleSheet.hairlineWidth,
                     },
-                    pressed ? { backgroundColor: '#e5e7eb' } : null,
+                    pressed ? { backgroundColor: theme.backgroundSelected } : null,
                   ]}>
                   <Avatar
                     name={title}
@@ -96,7 +99,9 @@ export default function HiddenConversationsScreen() {
                   <ThemedText style={styles.rowLabel} numberOfLines={1}>
                     {title}
                   </ThemedText>
-                  <ThemedText style={styles.action}>Afficher</ThemedText>
+                  <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
+                    {fr.settings.showHidden}
+                  </ThemedText>
                 </Pressable>
               );
             })}
@@ -104,7 +109,7 @@ export default function HiddenConversationsScreen() {
         )}
 
         {error ? (
-          <ThemedText type="small" style={styles.error}>
+          <ThemedText type="small" style={[styles.error, { color: theme.danger }]}>
             {error}
           </ThemedText>
         ) : null}
@@ -128,15 +133,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  rowLabel: { flex: 1, fontSize: 16 },
-  action: { color: '#3c87f7', fontWeight: '600' },
+  rowLabel: { flex: 1 },
   empty: {
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
     lineHeight: 20,
   },
   error: {
-    color: '#e5484d',
     paddingHorizontal: Spacing.three,
     marginTop: Spacing.three,
   },

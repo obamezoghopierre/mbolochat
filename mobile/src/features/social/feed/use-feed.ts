@@ -1,12 +1,20 @@
+import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { applyReaction, mergeFeedPage, toggleRepost, toggleSave } from './feed-model';
 import { ApiError, api } from '@/lib/api';
+import { markSocialChanged } from '@/lib/social-refresh';
 import { connectSocket } from '@/lib/socket';
 import { fr } from '@/i18n/fr';
 import type { FeedFreshPage, FeedPost, FeedTab, SocialReaction } from '@/lib/types';
 import { useAuth } from '@/lib/auth-context';
-import { readFeedSnapshot, saveFeedSnapshot } from './feed-snapshot';
+import {
+  loadFeedSnapshot,
+  prependFeedSnapshot,
+  readFeedSnapshot,
+  saveFeedPosition,
+  saveFeedSnapshot,
+} from './feed-snapshot';
 
 export type FeedStatus = 'loading' | 'ready' | 'error';
 
@@ -31,9 +39,68 @@ interface CachedFeed {
   loadedAt: number;
 }
 
+/** Vignettes chauffées par onglet voisin préchargé. */
+const PREFETCH_IMAGES_PER_TAB = 6;
+/**
+ * Publications demandées pour la première page. Deux fois moins que la suite :
+ * le premier écran est prêt deux fois plus vite, et le fil continue de se
+ * remplir au défilement avec le curseur du serveur.
+ */
+const FIRST_PAGE_LIMIT = 10;
+
 const feedCache = new Map<string, CachedFeed>();
 type FeedChange = (items: FeedPost[]) => FeedPost[];
-const feedChangeListeners = new Set<(token: string, change: FeedChange) => void>();
+
+/**
+ * Préchargement des onglets voisins : deux requêtes à la fois au maximum.
+ * Sans plafond, les cinq onglets du fil partaient ensemble dès que l'accueil
+ * était prêt et se disputaient la bande passante du premier écran.
+ */
+const PREFETCH_CONCURRENCY = 2;
+let prefetchesRunning = 0;
+const prefetchQueue: (() => void)[] = [];
+
+function runPrefetch<T>(task: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const start = () => {
+      prefetchesRunning += 1;
+      task()
+        .then(resolve, reject)
+        .finally(() => {
+          prefetchesRunning -= 1;
+          prefetchQueue.shift()?.();
+        });
+    };
+    if (prefetchesRunning < PREFETCH_CONCURRENCY) {
+      start();
+    } else {
+      prefetchQueue.push(start);
+    }
+  });
+}
+
+/** Vignettes déjà chauffées : un `prefetch` par URL et par session. */
+const prefetchedImages = new Set<string>();
+
+/** Chauffe les images des premières publications d'un onglet voisin. */
+function prefetchFirstImages(posts: FeedPost[]): void {
+  const uris: string[] = [];
+  for (const post of posts.slice(0, PREFETCH_IMAGES_PER_TAB)) {
+    for (const media of post.media ?? []) {
+      const uri = media.posterUrl ?? media.url;
+      if (uri && !prefetchedImages.has(uri)) {
+        prefetchedImages.add(uri);
+        uris.push(uri);
+      }
+    }
+  }
+  if (uris.length > 0) {
+    void Image.prefetch(uris).catch(() => undefined);
+  }
+}
+const feedChangeListeners = new Set<
+  (token: string, tab: FeedTab | null, change: FeedChange) => void
+>();
 const feedInvalidationListeners = new Set<(token: string) => void>();
 const feedOperationVersions = new Map<string, number>();
 const feedRooms = new Map<
@@ -83,15 +150,38 @@ function retainFeedRoom(token: string, publicationId: string): () => void {
   };
 }
 
-function emitFeedChange(token: string, change: FeedChange): void {
+function emitFeedChange(
+  token: string,
+  change: FeedChange,
+  tab: FeedTab | null = null,
+): void {
   for (const [key, entry] of feedCache) {
-    if (key.startsWith(`${token}:`)) {
+    const matches =
+      tab === null ? key.startsWith(`${token}:`) : key === cacheKey(token, tab);
+    if (matches) {
       feedCache.set(key, { ...entry, items: change(entry.items) });
     }
   }
   for (const listener of feedChangeListeners) {
-    listener(token, change);
+    listener(token, tab, change);
   }
+}
+
+/**
+ * Publication fraîchement créée : elle prend la tête du fil « Pour toi » de
+ * son auteur, comme Facebook qui montre d'abord ce que tu viens de publier.
+ * Le serveur n'expose pas ses propres posts dans « Pour toi » (fil de
+ * découverte) : l'insertion est donc locale — fil monté (mise à jour live),
+ * cache, et snapshot (survit à la fermeture de l'app).
+ */
+export function insertOwnPublication(post: FeedPost, token: string): void {
+  prependFeedSnapshot(post);
+  emitFeedChange(
+    token,
+    (items) =>
+      items.some((item) => item.id === post.id) ? items : [post, ...items],
+    'for-you',
+  );
 }
 
 function beginFeedOperation(key: string): number {
@@ -143,6 +233,8 @@ export function useFeed(
   tab: FeedTab,
   options: {
     deferNetwork?: boolean;
+    /** Onglet voisin : première page chargée en arrière-plan, plafonnée. */
+    prefetch?: boolean;
     /** `video` : fil dédié des Reels (vidéos seules), sans copie sur l'appareil. */
     format?: 'video';
   } = {},
@@ -150,6 +242,8 @@ export function useFeed(
   const { token, user } = useAuth();
   const userId = user?.id ?? null;
   const format = options.format;
+  // Onglet voisin préparé en arrière-plan (déclaré avant `load`, qui le lit).
+  const prefetch = options.prefetch === true;
   const key = token ? cacheKey(token, tab, format) : '';
   const cached = key ? feedCache.get(key) : undefined;
   // Démarrage à froid : sans fil en mémoire, on montre celui de la dernière
@@ -169,12 +263,52 @@ export function useFeed(
   // le classement serait pris pour une nouveauté.
   const [freshBaseline, setFreshBaseline] = useState<string | null>(null);
   const [freshPosts, setFreshPosts] = useState<FeedFreshPage | null>(null);
+  // Dernière publication à l'écran lors de la fermeture : la réouverture
+  // reprend là, au lieu de remonter en tête du fil.
+  const [lastId, setLastId] = useState<string | null>(snapshot?.lastId ?? null);
+  const markPosition = useCallback(
+    (postId: string | null) => {
+      if (!postId) {
+        return;
+      }
+      setLastId(postId);
+      saveFeedPosition(userId, tab, postId);
+    },
+    [tab, userId],
+  );
+
   const inFlight = useRef(false);
   const reloadRequested = useRef(false);
   const loadRef = useRef<((options: { reset: boolean }) => Promise<void>) | null>(null);
   const itemsRef = useRef(items);
   const roomReleases = useRef(new Map<string, () => void>());
   const loadedAtRef = useRef(cached?.loadedAt ?? snapshot?.savedAt ?? 0);
+
+  // Aucun fil en mémoire au montage : on relit l'appareil avant de laisser le
+  // squelette s'installer. Couvre le cas où la restauration de session n'a pas
+  // encore rempli la mémoire au premier rendu — sinon le démarrage à froid
+  // montrait le squelette alors qu'un fil était enregistré.
+  const probedSnapshot = useRef(cached !== undefined || format !== undefined);
+  useEffect(() => {
+    if (probedSnapshot.current || !userId) {
+      return;
+    }
+    probedSnapshot.current = true;
+    let cancelled = false;
+    void loadFeedSnapshot(userId, tab).then((stored) => {
+      if (cancelled || !stored) {
+        return;
+      }
+      // Le réseau a pu répondre entre-temps : on ne remplace jamais du contenu.
+      setItems((current) => (current.length > 0 ? current : stored.items));
+      setCursor((current) => current ?? stored.cursor);
+      setStatus((current) => (current === 'loading' ? 'ready' : current));
+      loadedAtRef.current = Math.max(loadedAtRef.current, stored.savedAt);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, userId]);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -186,8 +320,12 @@ export function useFeed(
         setCacheVersion((version) => version + 1);
       }
     };
-    const handleChange = (changedToken: string, change: FeedChange) => {
-      if (changedToken === token) {
+    const handleChange = (
+      changedToken: string,
+      changedTab: FeedTab | null,
+      change: FeedChange,
+    ) => {
+      if (changedToken === token && (changedTab === null || changedTab === tab)) {
         setItems((current) => change(current));
       }
     };
@@ -197,7 +335,7 @@ export function useFeed(
       feedInvalidationListeners.delete(handleInvalidation);
       feedChangeListeners.delete(handleChange);
     };
-  }, [token]);
+  }, [tab, token]);
 
   useEffect(() => {
     const releases = roomReleases.current;
@@ -245,7 +383,7 @@ export function useFeed(
   }, []);
 
   const load = useCallback(
-    async (options: { reset: boolean }) => {
+    async (options: { reset: boolean; merge?: boolean }) => {
       if (!token) {
         return;
       }
@@ -265,15 +403,29 @@ export function useFeed(
           tab,
           options.reset ? undefined : (cursor ?? undefined),
           format,
+          // Première page plus courte : premières publications à l'écran plus
+          // vite, le reste au défilement (le curseur du serveur reste maître).
+          options.reset ? FIRST_PAGE_LIMIT : undefined,
         );
         loadedAtRef.current = Date.now();
+        // Fil restauré du cache : fusion au lieu de remplacement. Les posts
+        // déjà à l'écran restent à leur place (compteurs et textes mis à jour
+        // sur place), les nouveaux s'ajoutent en dessous — ils apparaissent
+        // pendant le défilement, sans fermeture ni saut de liste.
+        const mergedFromCache =
+          options.reset && options.merge && itemsRef.current.length > 0
+            ? mergeFeedPage(itemsRef.current, page).items
+            : null;
         setItems((current) => {
+          if (mergedFromCache && current.length > 0) {
+            return mergedFromCache;
+          }
           if (!options.reset) {
             return mergeFeedPage(current, page).items;
           }
-          // Remplacement d'un fil affiché depuis l'appareil : le post à
-          // l'écran (le premier) reste en tête s'il est toujours dans la
-          // nouvelle page, pour ne jamais sauter sous les yeux de la personne.
+          // Tirer-pour-actualiser : le classement à jour prime, mais le post
+          // à l'écran reste en tête s'il est toujours dans la nouvelle page,
+          // pour ne jamais sauter sous les yeux de la personne.
           const head = current[0];
           if (head && page.items.some((post) => post.id === head.id)) {
             const fresh = page.items.find((post) => post.id === head.id)!;
@@ -282,11 +434,25 @@ export function useFeed(
           return page.items;
         });
         if (options.reset && !format) {
-          saveFeedSnapshot(userId, tab, page.items, page.nextCursor);
+          // L'instantané garde ce que la personne a réellement vu : le fil
+          // fusionné, pas la page réseau seule — sinon la réouverture
+          // montrerait un autre ordre que celui laissé à la fermeture.
+          saveFeedSnapshot(
+            userId,
+            tab,
+            mergedFromCache ?? page.items,
+            page.nextCursor,
+          );
         }
         setCursor(page.nextCursor);
         setNotice(null);
         setStatus('ready');
+        // Onglet voisin préparé en arrière-plan : ses premières images sont
+        // chauffées tout de suite, une seule fois, pour que le clic n'attende
+        // pas le décodage des vignettes.
+        if (prefetch && options.reset) {
+          prefetchFirstImages(page.items);
+        }
         if (options.reset) {
           const newest = newestPostDate(page.items);
           if (newest) {
@@ -312,7 +478,7 @@ export function useFeed(
         }
       }
     },
-    [cursor, format, tab, token, userId],
+    [cursor, format, prefetch, tab, token, userId],
   );
 
   useEffect(() => {
@@ -331,8 +497,10 @@ export function useFeed(
     const entry = feedCache.get(cacheKey(token, tab, format));
     if (!entry || Date.now() - entry.loadedAt >= FEED_CACHE_TTL_MS) {
       // Les états sont posés après l'appel réseau, pas pendant le montage.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      void load({ reset: true });
+      // `merge` : le fil venu du cache reste affiché, la réponse réseau le
+      // met à jour sur place au lieu de le remplacer d'un coup.
+      const request = () => load({ reset: true, merge: true });
+      void (prefetch ? runPrefetch(request) : request());
     }
     // `load` change avec le curseur : la relancer à chaque page bouclerait.
   }, [tab, token, deferNetwork, format, cacheVersion]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -369,6 +537,8 @@ export function useFeed(
   const refresh = useCallback(() => {
     setRefreshing(true);
     setFreshPosts(null);
+    // Tirer-pour-actualiser : geste explicite, le classement à jour prime
+    // (la tête du fil est préservée par la logique de remplacement).
     void load({ reset: true });
   }, [load]);
 
@@ -669,6 +839,7 @@ export function useFeed(
       emitFeedChange(token, (current) => current.filter((entry) => entry.id !== post.id));
       try {
         await api.deletePublication(token, post.id);
+        markSocialChanged();
         setNotice({ message: 'Publication supprimée', tone: 'info' });
       } catch {
         emitFeedChange(token, (current) => restorePublication(current, post, index));
@@ -681,6 +852,8 @@ export function useFeed(
   return {
     items,
     status,
+    lastId,
+    markPosition,
     notice,
     refreshing,
     loadingMore,

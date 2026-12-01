@@ -1,21 +1,28 @@
 import { Redirect, Stack, useRouter } from 'expo-router';
-import { Lock, Shield } from 'lucide-react-native';
+import { KeyRound, ShieldCheck, Smartphone } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button } from '@/components/ui';
+import { SettingRow } from '@/components/setting-row';
+import { SettingsGroup, SettingsSection } from '@/components/settings-section';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Radii, Spacing } from '@/constants/theme';
+import { Button } from '@/components/ui';
+import { Radii, Spacing, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
-import { isE2eeEnabled } from '@/features/e2ee/policy';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
-import { useAppPreference } from '@/lib/app-preferences';
 
-/** Changement de mot de passe : vérifie l'ancien, déconnecte les sessions. */
+/**
+ * Sécurité de connexion : le mot de passe, et le chemin vers les appareils.
+ *
+ * L'aperçu des récents et le téléchargement des médias ont déménagé — le
+ * premier vers Confidentialité (il concerne ce que l'écran laisse voir), le
+ * second vers Discussions (il concerne les médias reçus). Un réglage, un
+ * seul endroit.
+ */
 export default function SecurityScreen() {
   const { token, signOut } = useAuth();
   const theme = useTheme();
@@ -25,9 +32,6 @@ export default function SecurityScreen() {
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
-  const [hidePreview, setHidePreview] = useAppPreference('hideRecentsPreview');
-  const [wifiDownload, setWifiDownload] = useAppPreference('mediaAutoDownloadWifi');
-  const [cellularDownload, setCellularDownload] = useAppPreference('mediaAutoDownloadCellular');
 
   if (!token) {
     return <Redirect href="/login" />;
@@ -36,25 +40,23 @@ export default function SecurityScreen() {
   const submit = async () => {
     if (!token || busy) return;
     if (next.length < 8) {
-      Alert.alert('Mot de passe trop court', 'Utilisez au moins 8 caractères.');
+      Alert.alert(fr.settings.passwordShortTitle, fr.settings.passwordShortBody);
       return;
     }
     if (next !== confirm) {
-      Alert.alert('Confirmation différente', 'Les deux nouveaux mots de passe ne correspondent pas.');
+      Alert.alert(fr.settings.passwordMismatchTitle, fr.settings.passwordMismatchBody);
       return;
     }
     setBusy(true);
     try {
       await api.changePassword(token, current, next);
-      Alert.alert(
-        'Mot de passe modifié',
-        'Toutes les sessions ont été déconnectées. Reconnectez-vous avec votre nouveau mot de passe.',
-        [{ text: 'Se reconnecter', onPress: () => void signOut() }],
-      );
+      Alert.alert(fr.settings.passwordChangedTitle, fr.settings.passwordChangedBody, [
+        { text: fr.settings.passwordChangedAction, onPress: () => void signOut() },
+      ]);
     } catch (cause) {
       Alert.alert(
-        'Modification impossible',
-        cause instanceof ApiError ? cause.message : 'Réessayez plus tard.',
+        fr.settings.passwordFailedTitle,
+        cause instanceof ApiError ? cause.message : fr.settings.serverError,
       );
     } finally {
       setBusy(false);
@@ -71,90 +73,70 @@ export default function SecurityScreen() {
       <Stack.Screen options={{ title: fr.settings.security }} />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.four }]}>
-        <View style={styles.header}>
-          <Shield size={28} color={theme.accent} />
-          <ThemedText type="sectionTitle">Mot de passe</ThemedText>
-        </View>
-        <ThemedText type="small" themeColor="textSecondary">
-          Le changement déconnecte les autres appareils. Utilisez un mot de passe unique.
-        </ThemedText>
-        <TextInput
-          value={current}
-          onChangeText={setCurrent}
-          placeholder="Mot de passe actuel"
-          placeholderTextColor={theme.textSecondary}
-          secureTextEntry
-          autoCapitalize="none"
-          style={inputStyle}
-        />
-        <TextInput
-          value={next}
-          onChangeText={setNext}
-          placeholder="Nouveau mot de passe"
-          placeholderTextColor={theme.textSecondary}
-          secureTextEntry
-          autoCapitalize="none"
-          style={inputStyle}
-        />
-        <TextInput
-          value={confirm}
-          onChangeText={setConfirm}
-          placeholder="Confirmer le nouveau mot de passe"
-          placeholderTextColor={theme.textSecondary}
-          secureTextEntry
-          autoCapitalize="none"
-          style={inputStyle}
-        />
-        <Button
-          title="Modifier le mot de passe"
-          onPress={() => void submit()}
-          loading={busy}
-        />
-        <Pressable onPress={() => router.back()} style={styles.cancel}>
-          <ThemedText type="small" themeColor="textSecondary">
-            {fr.common.cancel}
-          </ThemedText>
-        </Pressable>
-        {isE2eeEnabled() ? (
-          <View style={[styles.e2eeSection, { borderColor: theme.border }]}>
-            <View style={styles.header}>
-              <Lock size={28} color={theme.accent} />
-              <ThemedText type="sectionTitle">{fr.e2ee.securitySection}</ThemedText>
+        <SettingsSection title={fr.settings.passwordSection} note={fr.settings.passwordHint}>
+          <View style={styles.form}>
+            <View style={styles.formHeader}>
+              <KeyRound size={22} color={theme.accentStrong} />
+              <ThemedText type="smallBold">{fr.settings.password}</ThemedText>
             </View>
-            <View style={styles.switchRow}>
-              <ThemedText style={styles.switchLabel}>{fr.e2ee.hideRecentsPreview}</ThemedText>
-              <Switch
-                value={hidePreview}
-                onValueChange={setHidePreview}
-                accessibilityLabel={fr.e2ee.hideRecentsPreview}
-              />
-            </View>
-            <ThemedText type="small" themeColor="textSecondary">
-              {fr.e2ee.hideRecentsPreviewHint}
-            </ThemedText>
-            <View style={styles.switchRow}>
-              <ThemedText style={styles.switchLabel}>{fr.e2ee.mediaAutoDownloadWifi}</ThemedText>
-              <Switch
-                value={wifiDownload}
-                onValueChange={setWifiDownload}
-                accessibilityLabel={fr.e2ee.mediaAutoDownloadWifi}
-              />
-            </View>
-            <View style={styles.switchRow}>
-              <ThemedText style={styles.switchLabel}>
-                {fr.e2ee.mediaAutoDownloadCellular}
+            <TextInput
+              value={current}
+              onChangeText={setCurrent}
+              placeholder={fr.settings.passwordCurrent}
+              placeholderTextColor={theme.textSecondary}
+              secureTextEntry
+              autoCapitalize="none"
+              style={inputStyle}
+            />
+            <TextInput
+              value={next}
+              onChangeText={setNext}
+              placeholder={fr.settings.passwordNew}
+              placeholderTextColor={theme.textSecondary}
+              secureTextEntry
+              autoCapitalize="none"
+              style={inputStyle}
+            />
+            <TextInput
+              value={confirm}
+              onChangeText={setConfirm}
+              placeholder={fr.settings.passwordConfirm}
+              placeholderTextColor={theme.textSecondary}
+              secureTextEntry
+              autoCapitalize="none"
+              style={inputStyle}
+            />
+            <Button
+              title={fr.settings.passwordSubmit}
+              onPress={() => void submit()}
+              loading={busy}
+            />
+            <Pressable
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              style={styles.cancel}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {fr.common.cancel}
               </ThemedText>
-              <Switch
-                value={cellularDownload}
-                onValueChange={setCellularDownload}
-                accessibilityLabel={fr.e2ee.mediaAutoDownloadCellular}
-              />
-            </View>
-            <ThemedText type="small" themeColor="textSecondary">
-              {fr.e2ee.mediaAutoDownloadHint}
-            </ThemedText>
+            </Pressable>
           </View>
-        ) : null}
+        </SettingsSection>
+
+        <SettingsSection title={fr.settings.sessionsSection}>
+          <SettingsGroup>
+            <SettingRow
+              icon={Smartphone}
+              label={fr.settings.devices}
+              onPress={() => router.push('/settings/devices')}
+            />
+          </SettingsGroup>
+        </SettingsSection>
+
+        <SettingsSection note={fr.settings.e2eeNote}>
+          <SettingsGroup>
+            <SettingRow icon={ShieldCheck} label={fr.settings.e2eeActive} />
+          </SettingsGroup>
+        </SettingsSection>
       </ScrollView>
     </ThemedView>
   );
@@ -164,23 +146,15 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: {
     padding: Spacing.three,
-    gap: Spacing.two,
+    gap: Spacing.four,
   },
-  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  form: { gap: Spacing.two },
+  formHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   input: {
     minHeight: 48,
     borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
-    fontSize: 16,
+    ...Type.text,
   },
   cancel: { alignSelf: 'center', padding: Spacing.two },
-  e2eeSection: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Radii.md,
-    padding: Spacing.three,
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
-  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  switchLabel: { flex: 1, paddingRight: Spacing.two },
 });

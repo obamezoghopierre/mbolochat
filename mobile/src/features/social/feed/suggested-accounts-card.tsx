@@ -6,7 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { FeedMetrics, FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
+import { CompactButton, FeedMetrics, FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 import { api, type SuggestedAccount } from '@/lib/api';
 import { resolveMediaUrl } from '@/lib/media-url';
@@ -131,6 +131,7 @@ export function SuggestedAccountsCard({ token }: { token: string }) {
                 disabled={followDisabled}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: followDisabled }}
+                hitSlop={CompactButton.hitSlop}
                 style={({ pressed }) => [
                   styles.follow,
                   followState !== 'none'
@@ -192,9 +193,11 @@ const styles = StyleSheet.create({
   // suggestions : jaune au repos, grisée une fois le suivi fait.
   follow: {
     alignSelf: 'center',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Radii.full,
+    height: CompactButton.height,
+    paddingHorizontal: CompactButton.paddingHorizontal,
+    borderRadius: CompactButton.radius,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   followPressed: { opacity: 0.75 },
   followText: { ...Type.caption, fontWeight: '700' },

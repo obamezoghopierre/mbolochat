@@ -1,18 +1,19 @@
 import { Redirect, Stack, useRouter } from 'expo-router';
-import { Ban, CircleUserRound, Clock, EyeOff, Lock, MessageSquare, Phone } from 'lucide-react-native';
+import { Ban, CircleUserRound, EyeOff, Lock, MessageSquare, Phone } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChoiceSheet, type ChoiceOption } from '@/components/choice-sheet';
+import { SettingsGroup, SettingsSection } from '@/components/settings-section';
 import { SettingRow } from '@/components/setting-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Radii, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useUserSettings } from '@/features/settings/useUserSettings';
-import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { ApiError } from '@/lib/api';
+import { useAppPreference } from '@/lib/app-preferences';
 import { useAuth } from '@/lib/auth-context';
 import type { UserSettings, Visibility } from '@/lib/types';
 
@@ -40,11 +41,11 @@ function visibilityOptions(): ChoiceOption<string>[] {
 /** Confidentialité : visibilité du profil, contacts et présence. */
 export default function PrivacySettingsScreen() {
   const { token } = useAuth();
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { settings, error, update } = useUserSettings();
   const [choice, setChoice] = useState<ChoiceState | null>(null);
+  const [hidePreview, setHidePreview] = useAppPreference('hideRecentsPreview');
 
   if (!token) {
     return <Redirect href="/login" />;
@@ -84,80 +85,80 @@ export default function PrivacySettingsScreen() {
           </ThemedText>
         ) : null}
 
-        <View style={[styles.group, { backgroundColor: theme.backgroundElement }]}>
-          <SettingRow
-            icon={Clock}
-            label={fr.settings.presence}
-            onPress={() => router.push('/settings/presence')}
-          />
-          <SettingRow
-            icon={EyeOff}
-            label={fr.settings.hiddenChats}
-            onPress={() => router.push('/settings/hidden')}
-          />
-          <SettingRow
-            icon={Lock}
-            label={fr.settings.profileVisibility}
-            value={VISIBILITY_LABELS[settings.privacy.profile]}
-            onPress={() =>
-              privacyChoice('profile', fr.settings.profileVisibility, fr.privacy.profile)
-            }
-          />
-          <SettingRow
-            icon={MessageSquare}
-            label={fr.settings.whoCanWrite}
-            value={VISIBILITY_LABELS[settings.privacy.write]}
-            onPress={() => privacyChoice('write', fr.settings.whoCanWrite, fr.privacy.write)}
-          />
-          <SettingRow
-            icon={CircleUserRound}
-            label={fr.settings.whoCanAddToGroup}
-            value={VISIBILITY_LABELS[settings.privacy.groupAdd]}
-            onPress={() =>
-              privacyChoice('groupAdd', fr.settings.whoCanAddToGroup, fr.privacy.groupAdd)
-            }
-          />
-          <SettingRow
-            icon={Phone}
-            label={fr.settings.whoCanCall}
-            value={VISIBILITY_LABELS[settings.privacy.call]}
-            onPress={() => privacyChoice('call', fr.settings.whoCanCall, fr.privacy.call)}
-          />
-          <SettingRow
-            icon={CircleUserRound}
-            label={fr.settings.discoverability}
-            value={VISIBILITY_LABELS[settings.privacy.discoverability]}
-            onPress={() =>
-              privacyChoice(
-                'discoverability',
-                fr.settings.discoverability,
-                fr.privacy.discoverability,
-              )
-            }
-          />
-          <SettingRow
-            icon={MessageSquare}
-            label={fr.settings.readReceipts}
-            toggle={{
-              value: settings.readReceipts,
-              onChange: (value) => apply({ readReceipts: value }),
-            }}
-          />
-          <SettingRow
-            icon={MessageSquare}
-            label={fr.settings.typing}
-            toggle={{
-              value: settings.typingIndicator,
-              onChange: (value) => apply({ typingIndicator: value }),
-            }}
-          />
-          <SettingRow
-            icon={Ban}
-            label={fr.settings.blocked}
-            onPress={() => router.push('/settings/blocked')}
-            style={styles.lastRow}
-          />
-        </View>
+        <SettingsSection title={fr.settings.visibilitySection}>
+          <SettingsGroup>
+            <SettingRow
+              icon={Lock}
+              label={fr.settings.profileVisibility}
+              value={VISIBILITY_LABELS[settings.privacy.profile]}
+              onPress={() =>
+                privacyChoice('profile', fr.settings.profileVisibility, fr.privacy.profile)
+              }
+            />
+            <SettingRow
+              icon={MessageSquare}
+              label={fr.settings.whoCanWrite}
+              value={VISIBILITY_LABELS[settings.privacy.write]}
+              onPress={() => privacyChoice('write', fr.settings.whoCanWrite, fr.privacy.write)}
+            />
+            <SettingRow
+              icon={CircleUserRound}
+              label={fr.settings.whoCanAddToGroup}
+              value={VISIBILITY_LABELS[settings.privacy.groupAdd]}
+              onPress={() =>
+                privacyChoice('groupAdd', fr.settings.whoCanAddToGroup, fr.privacy.groupAdd)
+              }
+            />
+            <SettingRow
+              icon={Phone}
+              label={fr.settings.whoCanCall}
+              value={VISIBILITY_LABELS[settings.privacy.call]}
+              onPress={() => privacyChoice('call', fr.settings.whoCanCall, fr.privacy.call)}
+            />
+            <SettingRow
+              icon={CircleUserRound}
+              label={fr.settings.discoverability}
+              value={VISIBILITY_LABELS[settings.privacy.discoverability]}
+              onPress={() =>
+                privacyChoice(
+                  'discoverability',
+                  fr.settings.discoverability,
+                  fr.privacy.discoverability,
+                )
+              }
+            />
+          </SettingsGroup>
+        </SettingsSection>
+
+        <SettingsSection title={fr.settings.blockingSection}>
+          <SettingsGroup>
+            <SettingRow
+              icon={Ban}
+              label={fr.settings.blocked}
+              onPress={() => router.push('/settings/blocked')}
+            />
+            <SettingRow
+              icon={EyeOff}
+              label={fr.settings.muted}
+              onPress={() => router.push('/settings/muted')}
+            />
+            <SettingRow
+              icon={EyeOff}
+              label={fr.settings.hiddenChats}
+              onPress={() => router.push('/settings/hidden')}
+            />
+          </SettingsGroup>
+        </SettingsSection>
+
+        <SettingsSection title={fr.settings.screenSection} note={fr.settings.hidePreviewHint}>
+          <SettingsGroup>
+            <SettingRow
+              icon={EyeOff}
+              label={fr.settings.hidePreview}
+              toggle={{ value: hidePreview, onChange: setHidePreview }}
+            />
+          </SettingsGroup>
+        </SettingsSection>
       </ScrollView>
 
       {choice ? (
@@ -182,7 +183,6 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: {
     padding: Spacing.three,
+    gap: Spacing.four,
   },
-  group: { borderRadius: Radii.md, overflow: 'hidden' },
-  lastRow: { borderBottomWidth: 0 },
 });

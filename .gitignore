@@ -28,3 +28,9 @@ mbolo/
 # Captures d'écran et config d'agents locaux
 .shots/
 .ccode/
+
+# APK de développement construit localement (jamais versionné)
+apk/
+
+# Pages locales générées (audits visuels, captures de travail)
+artifacts/

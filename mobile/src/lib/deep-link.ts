@@ -12,6 +12,17 @@ export function postDeepLink(publicationId: string): string {
 }
 
 /**
+ * Lien profond vers un profil (`mbolochat://user/<id>`).
+ *
+ * L'API ne sert pas encore de page web de profil : partager hors de l'app
+ * donne donc le nom d'usage et ce lien, utilisable par un appareil où
+ * MboloChat est installé.
+ */
+export function userDeepLink(userId: string): string {
+  return `${APP_SCHEME}://user/${userId}`;
+}
+
+/**
  * Adresse web publique de l'API (`EXPO_PUBLIC_WEB_URL`), sans « / » final.
  * Quand elle est définie, les partages vers l'extérieur utilisent un lien
  * https lisible par tout le monde (aperçu, puis ouverture de l'app).

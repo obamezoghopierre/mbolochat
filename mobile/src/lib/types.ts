@@ -113,6 +113,11 @@ export interface UserSettings {
     reactions: boolean;
     sound: boolean;
     preview: boolean;
+    /** Notifications du réseau social (table `user_social_settings`). */
+    likes: boolean;
+    comments: boolean;
+    follows: boolean;
+    reposts: boolean;
   };
   quietHours: {
     enabled: boolean;
@@ -479,6 +484,16 @@ export interface SocialAuthor {
 }
 
 export type SocialReaction = 'like' | 'love' | 'fire' | 'clap';
+
+/** Signaux négatifs du fil (« Pas intéressé », auteur masqué). */
+export interface ContentFeedback {
+  targetType: 'publication' | 'author';
+  targetId: string;
+  kind: 'not_interested';
+  createdAt: string;
+  /** Auteur concerné : renseigné pour `targetType: 'author'`. */
+  author: SocialAuthor | null;
+}
 
 /** Motifs de signalement acceptés par l'API (`POST /reports`). */
 export type ReportReason =

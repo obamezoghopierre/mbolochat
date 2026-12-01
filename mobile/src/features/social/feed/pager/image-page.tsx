@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
+import { useEventListener } from 'expo';
 import { BadgeCheck, Ellipsis, MapPin, Volume2, VolumeX } from 'lucide-react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +18,7 @@ import Reanimated, {
 import { Avatar } from '@/components/avatar';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
+import { StaggerReveal } from '@/components/stagger-reveal';
 import { FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { fr } from '@/i18n/fr';
@@ -59,6 +61,11 @@ const MAX_ZOOM = 3;
 const PAGE_SPRING = { damping: 30, stiffness: 240, mass: 0.9 } as const;
 /** Le badge « 2/5 » s'efface après ce délai sans changement de photo. */
 const PAGE_BADGE_VISIBLE_MS = 2500;
+/**
+ * Fenêtre du double-tap (j'aime) : le tap simple diffère d'autant la bascule
+ * du son pour qu'un second tap l'annule, sinon chaque j'aime couperait l'audio.
+ */
+const DOUBLE_TAP_DELAY_MS = 280;
 
 /**
  * Publication photo ou carrousel au format Instagram : en-tête au-dessus,
@@ -80,11 +87,14 @@ export function ImagePage({
   muted,
   onToggleMuted,
   onOpenReels,
+  isOwn = false,
 }: {
   post: FeedPost;
   chrome: FeedPageChrome;
   actions: FeedActions;
   state: FeedActionState;
+  /** Publication du lecteur lui-même : pas de bouton « Suivre » sur soi. */
+  isOwn?: boolean;
   likeScale?: Animated.Value;
   onDoubleTapLike: (point: { x: number; y: number } | null) => void;
   /** Son global du fil, partagé avec les Reels. */
@@ -171,10 +181,16 @@ export function ImagePage({
   // Instagram : quand la hauteur manque, il rétrécit en largeur et se centre,
   // au lieu de rogner la photo dans un cadre plus plat.
   const fullHeight = windowWidth / aspect;
-  const mediaHeight = Math.round(
-    Math.max(MIN_MEDIA_HEIGHT, Math.min(fullHeight, available)),
-  );
-  const mediaWidth = Math.round(Math.min(windowWidth, mediaHeight * aspect));
+  // Plein écran (visionneuse du profil ou de Découvrir) : la photo occupe
+  // toute la place, quitte à être rognée, comme une vidéo. Garder le ratio
+  // dans une visionneuse laissait une photo presque seule au milieu du noir,
+  // alors que la vignette voisine, elle, remplissait l'écran.
+  const mediaHeight = fullScreen
+    ? Math.round(available)
+    : Math.round(Math.max(MIN_MEDIA_HEIGHT, Math.min(fullHeight, available)));
+  const mediaWidth = fullScreen
+    ? Math.round(windowWidth)
+    : Math.round(Math.min(windowWidth, mediaHeight * aspect));
 
   // Média visible : une vidéo de carrousel réagit au tap (son) et à l'appui
   // long (pause), comme les Reels.
@@ -248,22 +264,53 @@ export function ImagePage({
       zoom.value = withTiming(1, { duration: 180 });
     });
 
+  // Annulation du son différé (hors visionneuse) : le double-tap j'aime ne
+  // doit pas couper le son au premier tap.
+  const pendingSoundRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Diffère/annule le son (hors visionneuse) : le double-tap j'aime ne doit
+  // pas couper le son au premier tap. Les refs ne sont touchées que depuis
+  // un geste utilisateur, jamais pendant le render — le compilateur ne peut
+  // pas le déduire à travers `runOnJS`, d'où les dérogations ci-dessous.
+  const scheduleSoundToggle = () => {
+    if (pendingSoundRef.current) {
+      clearTimeout(pendingSoundRef.current);
+    }
+    pendingSoundRef.current = setTimeout(onToggleSound, DOUBLE_TAP_DELAY_MS);
+  };
+  const cancelSoundToggle = () => {
+    if (pendingSoundRef.current) {
+      clearTimeout(pendingSoundRef.current);
+      pendingSoundRef.current = null;
+    }
+  };
+
+  // Tap simple : agit IMMÉDIATEMENT (composition Simultaneous, pas Exclusive
+  // — aucune attente de la fenêtre du double-tap). En visionneuse, il masque
+  // ou réaffiche les surcouches sur-le-champ ; un double-tap corrige derrière
+  // (j'aime + réaffichage — le cœur couvre le micro-rebond du fondu).
+  const singleTap = Gesture.Tap()
+    .maxDuration(250)
+    // eslint-disable-next-line react-hooks/refs -- refs touchées uniquement depuis un geste utilisateur
+    .onEnd((_event, success) => {
+      if (success) {
+        if (fullScreen && chrome.onToggleChrome) {
+          runOnJS(chrome.onToggleChrome)();
+        } else {
+          runOnJS(scheduleSoundToggle)();
+        }
+      }
+    });
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
-    .maxDelay(280)
+    .maxDelay(DOUBLE_TAP_DELAY_MS)
+    // eslint-disable-next-line react-hooks/refs -- refs touchées uniquement depuis un geste utilisateur
     .onEnd((event, success) => {
       if (success) {
         runOnJS(onDoubleTapLike)({ x: event.x, y: event.y });
-      }
-    });
-
-  // Vidéo du carrousel : un tap coupe ou remet le son, l'appui long met en
-  // pause, comme les Reels. Sur une photo, le tap simple ne fait rien.
-  const singleTap = Gesture.Tap()
-    .maxDuration(250)
-    .onEnd((_event, success) => {
-      if (success) {
-        runOnJS(onToggleSound)();
+        runOnJS(cancelSoundToggle)();
+        if (fullScreen && chrome.onShowChrome) {
+          runOnJS(chrome.onShowChrome)();
+        }
       }
     });
   const hold = Gesture.LongPress()
@@ -278,7 +325,7 @@ export function ImagePage({
   const gestures = Gesture.Simultaneous(
     pinch,
     hold,
-    Gesture.Race(pan, Gesture.Exclusive(doubleTap, singleTap)),
+    Gesture.Race(pan, Gesture.Simultaneous(doubleTap, singleTap)),
   );
 
   const rowStyle = useAnimatedStyle(() => ({
@@ -346,6 +393,7 @@ export function ImagePage({
             « Suivre » en texte et menu ⋯. Absent en plein écran : le pager
             superpose `PostInfoBlock` à la place. */}
         {fullScreen ? null : (
+        <StaggerReveal>
         <View
           style={styles.top}
           onLayout={(event) => measure(setTopHeight, topHeight)(event.nativeEvent.layout.height)}>
@@ -411,7 +459,7 @@ export function ImagePage({
               </View>
             </Pressable>
             <View style={styles.headerActions}>
-              {actions.onFollow ? (
+              {actions.onFollow && !isOwn ? (
                 <Pressable
                   onPress={actions.onFollow}
                   hitSlop={8}
@@ -453,6 +501,7 @@ export function ImagePage({
             </Pressable>
           ) : null}
         </View>
+        </StaggerReveal>
         )}
 
         {/* Photo pleine largeur au ratio d'origine (borné). */}
@@ -474,23 +523,31 @@ export function ImagePage({
                 {media.map((entry, slide) => (
                   <View key={entry.assetId} style={{ width: mediaWidth, height: mediaHeight }}>
                     {entry.kind === 'video' ? (
-                      // Une seule vidéo vivante dans l'app : la page visible du
-                      // carrousel, sur la page active du fil. Les autres
-                      // montrent leur poster.
-                      chrome.isActive && slide === index && !chrome.hideOverlays ? (
-                        <CarouselVideo
-                          uri={entry.url!}
-                          posterUrl={entry.posterUrl}
-                          muted={muted}
-                          paused={held}
-                        />
-                      ) : entry.posterUrl ? (
-                        <Image
-                          source={{ uri: entry.posterUrl }}
-                          style={StyleSheet.absoluteFill}
-                          contentFit="cover"
-                        />
-                      ) : null
+                      <>
+                        {/* Le poster statique reste monté **sous** le lecteur :
+                            à l'activation de la page, le lecteur et son propre
+                            poster se montent par-dessus sans jamais découvrir
+                            le fond sombre de la boîte média — c'est cette
+                            bascule qui produisait le flash. Quel que soit le
+                            retard du décodeur, une image reste affichée. */}
+                        {entry.posterUrl ? (
+                          <Image
+                            source={{ uri: entry.posterUrl }}
+                            style={StyleSheet.absoluteFill}
+                            contentFit="cover"
+                          />
+                        ) : null}
+                        {/* Une seule vidéo vivante dans l'app : la page visible
+                            du carrousel, sur la page active du fil. */}
+                        {chrome.isActive && slide === index && !chrome.hideOverlays ? (
+                          <CarouselVideo
+                            uri={entry.url!}
+                            posterUrl={entry.posterUrl}
+                            muted={muted}
+                            paused={held}
+                          />
+                        ) : null}
+                      </>
                     ) : (
                       <Image
                         source={{ uri: entry.url! }}
@@ -607,6 +664,18 @@ export function ImagePage({
  * du carrousel sur la page active du fil — une seule `VideoView` vivante dans
  * l'app, comme `VideoPage` (conflit natif d'expo-video sinon).
  */
+/** Cadence des `timeUpdate` du lecteur du carrousel (révélation du poster). */
+const CAROUSEL_TIME_UPDATE_S = 0.25;
+/**
+ * Effacement du poster du carrousel : la lecture démarre **sous** la couverture
+ * et celle-ci ne s'efface qu'une fois la lecture avancée, quand le contenu
+ * réel est à l'écran. Le poster étant extrait à ~10 % de la vidéo, les
+ * premières images à t=0 sont souvent plus sombres : révélé immédiatement,
+ * elles formaient le flash avant la lecture.
+ */
+const REVEAL_S = 0.4;
+const POSTER_FADE_MS = 220;
+
 function CarouselVideo({
   uri,
   posterUrl,
@@ -621,9 +690,41 @@ function CarouselVideo({
   const player = useVideoPlayer({ uri, useCaching: true }, (instance) => {
     instance.loop = true;
     instance.muted = muted;
+    // Cadence rapprochée : la révélation du poster (cf. `REVEAL_S`) doit
+    // réagir vite au démarrage de la lecture.
+    instance.timeUpdateEventInterval = CAROUSEL_TIME_UPDATE_S;
     instance.play();
   });
   const [firstFrame, setFirstFrame] = useState(false);
+  // Le poster ne saute pas au premier frame : il couvre le démarrage réel de
+  // la lecture et ne s'efface en fondu qu'une fois le contenu réel à l'écran.
+  // Le poster est extrait à ~10 % de la vidéo (pour éviter les fondus noirs),
+  // donc les premières images à t=0 sont souvent plus sombres que lui —
+  // révélé trop tôt, elles formaient le flash avant la lecture.
+  const [revealed, setRevealed] = useState(false);
+  const [posterGone, setPosterGone] = useState(false);
+  const posterOpacity = useMemo(() => new Animated.Value(1), []);
+  useEventListener(player, 'timeUpdate', ({ currentTime }) => {
+    if (currentTime >= REVEAL_S && !revealed && firstFrame) {
+      setRevealed(true);
+    }
+  });
+  useEffect(() => {
+    if (!revealed || posterGone) {
+      return;
+    }
+    const animation = Animated.timing(posterOpacity, {
+      toValue: 0,
+      duration: POSTER_FADE_MS,
+      useNativeDriver: true,
+    });
+    animation.start(({ finished }) => {
+      if (finished) {
+        setPosterGone(true);
+      }
+    });
+    return () => animation.stop();
+  }, [posterGone, posterOpacity, revealed]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/immutability
     player.muted = muted;
@@ -646,8 +747,16 @@ function CarouselVideo({
         pointerEvents="none"
         onFirstFrameRender={() => setFirstFrame(true)}
       />
-      {!firstFrame && posterUrl ? (
-        <Image source={{ uri: posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      {!posterGone && posterUrl ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { opacity: posterOpacity }]}>
+          <Image
+            source={{ uri: posterUrl }}
+            style={StyleSheet.absoluteFill}
+            contentFit="cover"
+          />
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -738,7 +847,10 @@ const styles = StyleSheet.create({
   },
   media: {
     overflow: 'hidden',
-    backgroundColor: FeedSurface.background,
+    // Place réservée au média : une teinte de surface, jamais le noir du fil —
+    // sinon le bloc occupe l'écran en noir pendant le décodage et se lit comme
+    // un écran noir entre le squelette et la publication.
+    backgroundColor: FeedSurface.mediaLoading,
   },
   row: {
     flexDirection: 'row',

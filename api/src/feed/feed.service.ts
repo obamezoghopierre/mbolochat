@@ -530,6 +530,10 @@ export class FeedService {
       // Comme le fil Abonnements : les republications d'anciens posts ne sont
       // pas des nouveautés (leur `created_at` est celui de l'original).
       conditions.push(this.followsAuthor(viewerId));
+    } else {
+      // Ses propres publications ne comptent pas comme « nouveautés » de son
+      // propre fil : elles y sont insérées côté client à la publication.
+      conditions.push(this.ownPostsExclusion(viewerId));
     }
     if (format) {
       conditions.push(...this.formatConditions(format));
@@ -1101,6 +1105,11 @@ export class FeedService {
     if (tab === 'local') {
       conditions.push(eq(users.city, city!));
     } else {
+      // « Pour toi » est un fil de découverte : ni ce qui vient d'être vu, ni
+      // les publications du lecteur lui-même — comme Facebook et Instagram.
+      // Les siennes reviennent en tête du fil juste après la publication,
+      // insérées côté client (cf. `insertOwnPublication`).
+      conditions.push(this.ownPostsExclusion(viewerId));
       // « Pour toi » ne resert pas ce qui vient d'être vu : le fil doit avancer.
       // Les Reels gardent une fenêtre bien plus courte : une session ne doit
       // pas se vider en quelques swipes, mais une vidéo ne doit pas revenir
@@ -1155,7 +1164,37 @@ export class FeedService {
       rankedRows as RankedCandidate[],
       explorationRows as RankedCandidate[],
     );
-    if (order.length === 0) {
+    // Repli « inventaire déjà vu », comme Facebook : la fenêtre « déjà vu »
+    // est une préférence de classement, pas un filtre absolu. Quand il n'y a
+    // plus rien de neuf à montrer, le fil resert ce qui a déjà été vu plutôt
+    // que de mourir sur une liste vide — et les vraies nouveautés viendront
+    // s'insérer ensuite, au fil du scroll et des actualisations.
+    let finalOrder = order;
+    if (finalOrder.length === 0) {
+      // Le repli non plus ne resert pas les publications du lecteur : « Pour
+      // toi » est un fil de découverte, pas un journal de ses propres posts —
+      // ceux-ci reviennent en tête du fil juste après la publication (insérés
+      // côté client, comme Facebook).
+      const fallbackConditions = this.baseConditions(viewerId);
+      if (tab === 'local') {
+        fallbackConditions.push(eq(users.city, city!));
+      } else {
+        // Le repli non plus ne resert pas les publications du lecteur.
+        fallbackConditions.push(this.ownPostsExclusion(viewerId));
+      }
+      if (format) {
+        fallbackConditions.push(...this.formatConditions(format));
+      }
+      const fallbackRows = await this.db
+        .select({ id: publications.id })
+        .from(publications)
+        .innerJoin(users, eq(users.id, publications.authorId))
+        .where(and(...fallbackConditions))
+        .orderBy(desc(publications.createdAt), desc(publications.id))
+        .limit(FEED_SESSION_SIZE);
+      finalOrder = fallbackRows.map((row) => row.id);
+    }
+    if (finalOrder.length === 0) {
       return { items: [], nextCursor: null };
     }
 
@@ -1166,12 +1205,12 @@ export class FeedService {
         tab,
         format: format ?? null,
         city: tab === 'local' ? (city ?? null) : null,
-        publicationIds: order,
+        publicationIds: finalOrder,
         expiresAt: new Date(Date.now() + FEED_SESSION_TTL_MS),
       })
       .returning({ id: feedSessions.id });
 
-    const pageIds = order.slice(0, limit);
+    const pageIds = finalOrder.slice(0, limit);
     return {
       items: await this.hydrate(pageIds, viewerId, {
         tab,
@@ -1179,7 +1218,7 @@ export class FeedService {
         city: tab === 'local' ? (city ?? null) : null,
       }),
       nextCursor:
-        order.length > limit && session
+        finalOrder.length > limit && session
           ? encodeSessionCursor(session.id, limit)
           : null,
     };
@@ -1312,6 +1351,15 @@ export class FeedService {
       ...visiblePublicationConditions(viewerId),
       this.feedbackCondition(viewerId),
     ];
+  }
+
+  /**
+   * Les publications du lecteur ne sont jamais candidates dans ses fils de
+   * découverte (« Pour toi », « Local ») : on n'y croise pas ses propres
+   * posts, comme sur Facebook et Instagram.
+   */
+  private ownPostsExclusion(viewerId: string) {
+    return sql`${publications.authorId} <> ${viewerId}`;
   }
 
   /**

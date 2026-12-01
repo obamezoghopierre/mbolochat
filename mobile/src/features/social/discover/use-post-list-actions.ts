@@ -2,6 +2,7 @@ import { useCallback, useMemo, type Dispatch, type SetStateAction } from 'react'
 
 import { discoverFr } from '@/i18n/discover-fr';
 import { api } from '@/lib/api';
+import { markSocialChanged } from '@/lib/social-refresh';
 import type { FeedPost, SocialReaction } from '@/lib/types';
 import {
   applyReaction as applyReactionToItems,
@@ -73,7 +74,7 @@ export function usePostListActions({
       setItems((current) => current.filter((item) => item.id !== post.id));
       void api
         .deletePublication(token, post.id)
-        .then(() => undefined)
+        .then(() => markSocialChanged())
         .catch(() => {
           setItems((current) => {
             // La publication reprend sa place d'origine, sauf si une

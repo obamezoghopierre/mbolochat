@@ -136,7 +136,7 @@ export function E2eeSpikeScreen() {
           style={({ pressed }) => [
             styles.button,
             {
-              backgroundColor: theme.accent,
+              backgroundColor: theme.accentSolid,
               opacity: running ? 0.6 : pressed ? 0.85 : 1,
             },
           ]}>

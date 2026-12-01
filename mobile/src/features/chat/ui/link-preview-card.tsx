@@ -140,9 +140,9 @@ function LinkPreviewCardInner({
             { backgroundColor: theme.accentSoft },
           ]}>
           {compact ? (
-            <Link2 size={18} strokeWidth={2.2} color={theme.accent} />
+            <Link2 size={18} strokeWidth={2.2} color={theme.accentStrong} />
           ) : (
-            <Globe2 size={22} strokeWidth={2.1} color={theme.accent} />
+            <Globe2 size={22} strokeWidth={2.1} color={theme.accentStrong} />
           )}
         </View>
       )}
@@ -161,7 +161,7 @@ function LinkPreviewCardInner({
             {preview.description}
           </ThemedText>
         ) : null}
-        <ThemedText type="micro" numberOfLines={1} style={{ color: theme.accent }}>
+        <ThemedText type="micro" numberOfLines={1} style={{ color: theme.accentStrong }}>
           {preview.host}
         </ThemedText>
       </View>

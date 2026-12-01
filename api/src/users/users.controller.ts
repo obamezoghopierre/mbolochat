@@ -221,64 +221,6 @@ export class UsersController {
     return `/uploads/${filename}?v=${Date.now()}`;
   }
 
-  /**
-   * Photo de couverture du profil (style Facebook). Même pipeline que
-   * l'avatar : signature vérifiée, écriture atomique, nom dédié
-   * `<userId>-cover.<ext>` pour ne pas entrer en conflit avec l'avatar.
-   */
-  @Post('me/cover')
-  async uploadCover(@CurrentUser() current: JwtPayload, @Req() req: Request) {
-    const body = req.body as { data?: string; mimeType?: string } | undefined;
-    if (!body?.data) {
-      throw new BadRequestException('Missing image data');
-    }
-    if (body.data.length > MAX_BASE64_CHARS) {
-      throw new BadRequestException('Image too large (max 2MB)');
-    }
-    if (!isStrictBase64(body.data)) {
-      throw new BadRequestException('Image invalide (base64)');
-    }
-    const buffer = Buffer.from(body.data, 'base64');
-    if (buffer.length === 0) {
-      throw new BadRequestException('Image vide');
-    }
-    if (buffer.length > MAX_IMAGE_BYTES) {
-      throw new BadRequestException('Image too large (max 2MB)');
-    }
-    const detected = detectImageKind(buffer);
-    if (!detected) {
-      throw new BadRequestException('Format d’image non pris en charge (JPEG, PNG ou WebP attendu)');
-    }
-    const ext = detected.extension;
-    const dir = join(process.cwd(), 'uploads');
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-    const filename = `${current.sub}-cover.${ext}`;
-    const filepath = join(dir, filename);
-    for (const oldExt of ['png', 'jpg', 'webp']) {
-      if (oldExt !== ext) rmSync(join(dir, `${current.sub}-cover.${oldExt}`), { force: true });
-    }
-    await new Promise<void>((resolve, reject) => {
-      const stream = createWriteStream(filepath);
-      stream.on('error', reject);
-      stream.on('finish', () => resolve());
-      stream.end(buffer);
-    });
-    const url = `/uploads/${filename}?v=${Date.now()}`;
-    const user = await this.usersService.updateProfile(current.sub, { coverUrl: url });
-    return toPublicUser(user);
-  }
-
-  /** Retire la photo de couverture et efface ses fichiers. */
-  @Delete('me/cover')
-  async deleteCover(@CurrentUser() current: JwtPayload) {
-    const dir = join(process.cwd(), 'uploads');
-    for (const ext of ['png', 'jpg', 'webp']) {
-      rmSync(join(dir, `${current.sub}-cover.${ext}`), { force: true });
-    }
-    const user = await this.usersService.updateProfile(current.sub, { coverUrl: null });
-    return toPublicUser(user);
-  }
-
   /** Enregistre le jeton push de l'appareil pour les notifications. */
   @Post('me/push-token')
   async registerPushToken(

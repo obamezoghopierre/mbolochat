@@ -138,7 +138,7 @@ function ConversationRowComponent({
             {title}
           </ThemedText>
           {liveCall ? (
-            <Phone size={13} strokeWidth={2.6} color={theme.accent} style={styles.icon} />
+            <Phone size={13} strokeWidth={2.6} color={theme.accentStrong} style={styles.icon} />
           ) : null}
           {conversation.pinned ? (
             <Pin size={13} strokeWidth={2.4} color={theme.textSecondary} style={styles.icon} />
@@ -152,7 +152,7 @@ function ConversationRowComponent({
             <Phone size={14} strokeWidth={2.2} color={theme.textSecondary} />
           ) : !typing && preview.mine ? (
             preview.read ? (
-              <CheckCheck size={14} strokeWidth={2.4} color={theme.accent} />
+              <CheckCheck size={14} strokeWidth={2.4} color={theme.accentStrong} />
             ) : (
               <Check size={14} strokeWidth={2.4} color={theme.textSecondary} />
             )
@@ -179,7 +179,7 @@ function ConversationRowComponent({
             numberOfLines={1}
             style={[
               styles.previewText,
-              { color: typing ? theme.accent : theme.textSecondary },
+              { color: typing ? theme.accentStrong : theme.textSecondary },
               unread && styles.bold,
               typing ? styles.typing : null,
             ]}>
@@ -192,7 +192,7 @@ function ConversationRowComponent({
           type="small"
           themeColor="textSecondary"
           maxFontSizeMultiplier={1.4}
-          style={[unread ? styles.timeUnread : undefined, unread ? { color: theme.accent } : null]}>
+          style={[unread ? styles.timeUnread : undefined, unread ? { color: theme.accentStrong } : null]}>
           {timestamp}
         </ThemedText>
         {unread ? (

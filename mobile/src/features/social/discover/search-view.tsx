@@ -327,7 +327,7 @@ export function SearchView() {
               accessibilityRole="button"
               onPress={search.retry}
               style={styles.retryButton}>
-              <ThemedText type="smallBold" style={{ color: theme.accent }}>
+              <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
                 {discoverFr.retry}
               </ThemedText>
             </Pressable>

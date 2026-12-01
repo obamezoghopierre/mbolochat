@@ -13,8 +13,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useChatColors } from '@/constants/chat-theme';
-import { Spacing, Radii } from '@/constants/theme';
+import { Spacing, Radii, Type } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { fr } from '@/i18n/fr';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import type {
@@ -24,14 +25,14 @@ import type {
 } from '@/lib/types';
 
 const LAST_SEEN_OPTIONS: { value: LastSeenVisibility; label: string }[] = [
-  { value: 'everyone', label: 'Tout le monde' },
-  { value: 'contacts', label: 'Mes contacts' },
-  { value: 'nobody', label: 'Personne' },
+  { value: 'everyone', label: fr.common.everyone },
+  { value: 'contacts', label: fr.common.contacts },
+  { value: 'nobody', label: fr.common.nobody },
 ];
 
 const ONLINE_OPTIONS: { value: OnlineVisibility; label: string }[] = [
-  { value: 'everyone', label: 'Tout le monde' },
-  { value: 'same_as_last_seen', label: 'Comme la dernière connexion' },
+  { value: 'everyone', label: fr.common.everyone },
+  { value: 'same_as_last_seen', label: fr.settings.presenceSameAsLastSeen },
 ];
 
 function RadioRow({
@@ -89,7 +90,7 @@ export default function PresenceSettingsScreen() {
       setError(null);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : 'Impossible de charger ces réglages.',
+        err instanceof ApiError ? err.message : fr.settings.presenceLoadError,
       );
     } finally {
       setLoading(false);
@@ -109,7 +110,7 @@ export default function PresenceSettingsScreen() {
       } catch (err) {
         if (active) {
           setError(
-            err instanceof ApiError ? err.message : 'Impossible de charger ces réglages.',
+            err instanceof ApiError ? err.message : fr.settings.presenceLoadError,
           );
         }
       } finally {
@@ -145,8 +146,8 @@ export default function PresenceSettingsScreen() {
           if (id !== requestId.current) return;
           setSettings(previous);
           Alert.alert(
-            'Enregistrement impossible',
-            err instanceof ApiError ? err.message : 'Réessaie dans un instant.',
+            fr.settings.presenceSaveError,
+            err instanceof ApiError ? err.message : fr.settings.presenceSaveErrorHint,
           );
         }
       })();
@@ -160,22 +161,22 @@ export default function PresenceSettingsScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: 'Dernière connexion et en ligne' }} />
+      <Stack.Screen options={{ title: fr.settings.presenceTitle }} />
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator color={chat.send} />
         </View>
       ) : !settings ? (
         <View style={styles.center}>
-          <ThemedText themeColor="textSecondary" style={styles.errorText}>
-            {error ?? 'Impossible de charger ces réglages.'}
+          <ThemedText themeColor="danger" style={styles.errorText}>
+            {error ?? fr.settings.presenceLoadError}
           </ThemedText>
           <Pressable
             onPress={retry}
             accessibilityRole="button"
-            accessibilityLabel="Réessayer de charger les réglages"
+            accessibilityLabel={fr.settings.presenceRetryLabel}
             style={[styles.retry, { borderColor: theme.backgroundElement }]}>
-            <ThemedText style={styles.retryText}>Réessayer</ThemedText>
+            <ThemedText style={styles.retryText}>{fr.settings.presenceRetry}</ThemedText>
           </Pressable>
         </View>
       ) : (
@@ -185,7 +186,7 @@ export default function PresenceSettingsScreen() {
             { paddingBottom: insets.bottom + Spacing.four },
           ]}>
           <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionTitle}>
-            QUI PEUT VOIR MA DERNIÈRE CONNEXION
+            {fr.settings.presenceLastSeenSection}
           </ThemedText>
           <ThemedView style={[styles.group, { backgroundColor: theme.backgroundElement }]}>
             {LAST_SEEN_OPTIONS.map((option, index) => (
@@ -205,7 +206,7 @@ export default function PresenceSettingsScreen() {
           </ThemedView>
 
           <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionTitle}>
-            QUI PEUT VOIR QUAND JE SUIS EN LIGNE
+            {fr.settings.presenceOnlineSection}
           </ThemedText>
           <ThemedView style={[styles.group, { backgroundColor: theme.backgroundElement }]}>
             {ONLINE_OPTIONS.map((option, index) => (
@@ -225,11 +226,10 @@ export default function PresenceSettingsScreen() {
           </ThemedView>
 
           <ThemedText type="small" themeColor="textSecondary" style={styles.explanation}>
-            Si vous masquez votre dernière connexion, vous ne verrez pas non plus celle des
-            autres.
+            {fr.settings.presenceReciprocityHint}
           </ThemedText>
           {error ? (
-            <ThemedText type="small" style={styles.errorText}>
+            <ThemedText type="small" themeColor="danger" style={styles.errorText}>
               {error}
             </ThemedText>
           ) : null}
@@ -273,7 +273,6 @@ const styles = StyleSheet.create({
   },
   rowLabel: {
     flex: 1,
-    fontSize: 16,
   },
   radio: {
     width: 22,
@@ -294,7 +293,6 @@ const styles = StyleSheet.create({
     lineHeight: 19,
   },
   errorText: {
-    color: '#e5484d',
     textAlign: 'center',
     lineHeight: 19,
     paddingHorizontal: Spacing.three,
@@ -306,7 +304,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
   },
   retryText: {
-    fontSize: 15,
+    ...Type.body,
     fontWeight: '600',
   },
 });

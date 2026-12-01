@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { DRIZZLE, type Database } from '../db/db.module.js';
 import { contentFeedback, publications, users } from '../db/schema.js';
@@ -60,7 +60,7 @@ export class FeedbackService {
 
   /** Ce que le visiteur a écarté, pour un futur écran de réglages. */
   async list(userId: string) {
-    return this.db
+    const rows = await this.db
       .select({
         targetType: contentFeedback.targetType,
         targetId: contentFeedback.targetId,
@@ -69,6 +69,31 @@ export class FeedbackService {
       })
       .from(contentFeedback)
       .where(eq(contentFeedback.userId, userId));
+
+    // Les auteurs masqués ne sont que des identifiants en base : l'écran
+    // « Comptes masqués » a besoin d'un nom et d'un avatar pour les rendre
+    // reconnaissables et permettre de les démuter.
+    const authorIds = rows
+      .filter((row) => row.targetType === 'author')
+      .map((row) => row.targetId);
+    if (authorIds.length === 0) {
+      return rows;
+    }
+    const authors = await this.db
+      .select({
+        id: users.id,
+        username: users.username,
+        displayName: users.displayName,
+        avatarUrl: users.avatarUrl,
+        verified: users.verified,
+      })
+      .from(users)
+      .where(inArray(users.id, authorIds));
+    const byId = new Map(authors.map((author) => [author.id, author]));
+    return rows.map((row) => ({
+      ...row,
+      author: row.targetType === 'author' ? (byId.get(row.targetId) ?? null) : null,
+    }));
   }
 
   private async assertTarget(

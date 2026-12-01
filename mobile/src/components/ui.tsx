@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { Glass } from './glass';
 import { ThemedText } from './themed-text';
-import { Colors, Radii, Spacing } from '@/constants/theme';
+import { Colors, DisabledOpacity, FontWeight, PressOpacity, Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
@@ -33,8 +33,8 @@ export const AuthSurface = {
   placeholder: '#AEBBCB',
   /** Liens, icônes et boutons texte posés sur la surface sombre. */
   accent: '#6FA8FF',
-  /** Fond plein (bouton principal, option sélectionnée), avec texte blanc. */
-  accentSolid: Colors.light.accent,
+  /** Fond plein (bouton principal, option sélectionnée), avec texte blanc 4,75:1. */
+  accentSolid: Colors.light.accentSolid,
 } as const;
 
 /** Bleu solide des fonds accentués (bouton principal, option sélectionnée). */
@@ -115,7 +115,7 @@ export function PasswordField({
         hitSlop={8}
         accessibilityRole="button"
         accessibilityLabel={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}>
-        <ThemedText type="smallBold" style={{ color: glass ? AuthSurface.accent : theme.accent }}>
+        <ThemedText type="smallBold" style={{ color: glass ? AuthSurface.accent : theme.accentStrong }}>
           {visible ? 'Masquer' : 'Afficher'}
         </ThemedText>
       </Pressable>
@@ -173,16 +173,22 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: isDisabled, busy: !!loading }}
+      accessibilityLabel={title}
       style={({ pressed }) => [
         styles.button,
         glass && styles.buttonGlass,
         { backgroundColor: background },
-        (pressed || isDisabled) && styles.buttonPressed,
+        pressed && !isDisabled && styles.buttonPressed,
+        isDisabled && styles.buttonDisabled,
       ]}>
       {loading ? (
         <ActivityIndicator color={foreground} />
       ) : (
-        <ThemedText style={{ color: foreground, fontWeight: '600' }}>{title}</ThemedText>
+        <ThemedText style={{ color: foreground, fontWeight: FontWeight.semibold }}>
+          {title}
+        </ThemedText>
       )}
     </Pressable>
   );
@@ -233,6 +239,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonPressed: {
-    opacity: 0.6,
+    opacity: PressOpacity,
+  },
+  /** Indisponible : atténué sans perdre la lisibilité du libellé (>= 3:1). */
+  buttonDisabled: {
+    opacity: DisabledOpacity,
   },
 });

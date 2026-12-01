@@ -27,7 +27,11 @@ import { resolveMediaUrl } from '@/lib/media-url';
 import { fr } from '@/i18n/fr';
 import type { FeedPost } from '@/lib/types';
 import { primaryMedia } from '@/features/social/feed/pager/feed-media';
-import { invalidateFeedCache } from '@/features/social/feed/use-feed';
+import {
+  insertOwnPublication,
+  invalidateFeedCache,
+} from '@/features/social/feed/use-feed';
+import { markSocialChanged } from '@/lib/social-refresh';
 
 /**
  * Composeur de citation (« Citer » façon Instagram) : la publication
@@ -81,7 +85,7 @@ export default function QuoteScreen() {
     }
     setPublishing(true);
     try {
-      await api.createPublication(token, {
+      const created = await api.createPublication(token, {
         clientId: clientId.current,
         quotedPublicationId: id,
         ...(caption.trim().length > 0 ? { caption: caption.trim() } : {}),
@@ -90,6 +94,9 @@ export default function QuoteScreen() {
       // d'Instagram, avant de revenir au fil.
       setDone(true);
       invalidateFeedCache(token);
+      // Facebook montre d'abord la publication fraîche (cf. insertOwnPublication).
+      insertOwnPublication(created, token);
+      markSocialChanged();
       setTimeout(() => router.back(), 900);
     } catch (cause) {
       setError(
@@ -131,16 +138,16 @@ export default function QuoteScreen() {
           accessibilityState={{ disabled: publishing || done }}
           style={styles.shareButton}>
           {publishing ? (
-            <ActivityIndicator color={theme.accent} size="small" />
+            <ActivityIndicator color={theme.accentStrong} size="small" />
           ) : done ? (
             <View style={styles.doneRow}>
-              <Icon icon={Check} size={18} color={theme.accent} strokeWidth={3} />
-              <ThemedText style={{ color: theme.accent, fontWeight: '600' }}>
+              <Icon icon={Check} size={18} color={theme.accentStrong} strokeWidth={3} />
+              <ThemedText style={{ color: theme.accentStrong, fontWeight: '600' }}>
                 {fr.social.quotePublished}
               </ThemedText>
             </View>
           ) : (
-            <ThemedText style={{ color: theme.accent, fontWeight: '600' }}>
+            <ThemedText style={{ color: theme.accentStrong, fontWeight: '600' }}>
               {fr.social.shareLabel}
             </ThemedText>
           )}
@@ -149,7 +156,7 @@ export default function QuoteScreen() {
 
       {status === 'loading' ? (
         <View style={styles.centered}>
-          <ActivityIndicator color={theme.accent} />
+          <ActivityIndicator color={theme.accentStrong} />
         </View>
       ) : status === 'error' || !post ? (
         <View style={styles.centered}>
@@ -163,7 +170,7 @@ export default function QuoteScreen() {
             onPress={() => void load()}
             accessibilityRole="button"
             style={[styles.retry, { backgroundColor: theme.accentSoft }]}>
-            <ThemedText type="small" style={{ color: theme.accent }}>
+            <ThemedText type="small" style={{ color: theme.accentStrong }}>
               {fr.social.feedRetry}
             </ThemedText>
           </Pressable>

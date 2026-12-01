@@ -96,7 +96,7 @@ export function SaveCollectionSheet({
       title={fr.social.saveToCollectionTitle}>
       {collections === null ? (
         <View style={styles.center}>
-          <ActivityIndicator color={theme.accent} />
+          <ActivityIndicator color={theme.accentStrong} />
         </View>
       ) : (
         <View style={styles.list}>
@@ -150,9 +150,9 @@ export function SaveCollectionSheet({
                 accessibilityRole="button"
                 accessibilityLabel={fr.social.collectionCreate}>
                 {busy ? (
-                  <ActivityIndicator color={theme.accent} size="small" />
+                  <ActivityIndicator color={theme.accentStrong} size="small" />
                 ) : (
-                  <Icon icon={Check} size={22} color={name.trim() ? theme.accent : theme.textSecondary} />
+                  <Icon icon={Check} size={22} color={name.trim() ? theme.accentStrong : theme.textSecondary} />
                 )}
               </Pressable>
             </View>

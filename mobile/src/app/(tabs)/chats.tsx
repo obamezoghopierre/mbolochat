@@ -746,7 +746,7 @@ export default function ChatsScreen() {
             onPress={() => setFriendSearchAttempt((attempt) => attempt + 1)}
             accessibilityRole="button"
             accessibilityLabel={item.label}>
-            <ThemedText type="smallBold" themeColor="accent">
+            <ThemedText type="smallBold" themeColor="accentStrong">
               {item.label}
             </ThemedText>
           </Pressable>

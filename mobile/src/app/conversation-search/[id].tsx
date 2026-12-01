@@ -134,7 +134,7 @@ export default function ConversationSearchScreen() {
           accessibilityLabel="Rechercher dans la conversation"
         />
         {searching && searchActive ? (
-          <ActivityIndicator size="small" color={theme.accent} />
+          <ActivityIndicator size="small" color={theme.accentStrong} />
         ) : null}
       </View>
 
@@ -226,9 +226,9 @@ export default function ConversationSearchScreen() {
                   accessibilityRole="link"
                   accessibilityLabel={`Ouvrir ${link.url}`}
                   style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
-                  <Link2 size={18} color={theme.accent} />
+                  <Link2 size={18} color={theme.accentStrong} />
                   <View style={styles.rowBody}>
-                    <ThemedText numberOfLines={1} style={{ color: theme.accent }}>
+                    <ThemedText numberOfLines={1} style={{ color: theme.accentStrong }}>
                       {link.url.replace(/^https?:\/\//, '')}
                     </ThemedText>
                     <ThemedText type="micro" themeColor="textSecondary">

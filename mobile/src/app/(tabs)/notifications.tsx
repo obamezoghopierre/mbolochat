@@ -64,7 +64,7 @@ export default function NotificationsScreen() {
             onPress={activity.retry}
             accessibilityRole="button"
             style={[styles.retry, { backgroundColor: theme.accentSoft }]}>
-            <ThemedText type="small" style={{ color: theme.accent }}>
+            <ThemedText type="small" style={{ color: theme.accentStrong }}>
               {fr.social.feedRetry}
             </ThemedText>
           </Pressable>
@@ -89,7 +89,7 @@ export default function NotificationsScreen() {
             onPress={() => void activity.markAllRead()}
             accessibilityRole="button"
             hitSlop={8}>
-            <ThemedText type="small" style={{ color: theme.accent }}>
+            <ThemedText type="small" style={{ color: theme.accentStrong }}>
               {fr.social.markAllRead}
             </ThemedText>
           </Pressable>
@@ -152,7 +152,7 @@ export default function NotificationsScreen() {
         ListFooterComponent={
           activity.loadingMore ? (
             <View style={styles.footer}>
-              <ActivityIndicator color={theme.accent} />
+              <ActivityIndicator color={theme.accentStrong} />
             </View>
           ) : undefined
         }

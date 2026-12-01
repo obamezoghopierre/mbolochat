@@ -30,13 +30,15 @@ const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
 /** Plafond de la liste « Tendances » renvoyée d'un coup. */
 const TRENDING_LIMIT = 20;
+/** Plafond du sélecteur « sons populaires » renvoyé d'un coup. */
+const POPULAR_LIMIT = 30;
 
 /**
  * Bibliothèque musicale : consulter, déposer et mettre en favori des pistes,
  * puis retrouver les publications qui les utilisent.
  *
- * Les routes fixes (`trending`, `favorites`) sont déclarées avant `:id`, sinon
- * elles seraient captées comme des identifiants.
+ * Les routes fixes (`trending`, `favorites`, `popular`, `me`) sont déclarées
+ * avant `:id`, sinon elles seraient captées comme des identifiants.
  */
 @Controller('sounds')
 @UseGuards(JwtAuthGuard)
@@ -67,6 +69,18 @@ export class SoundsController {
   @Get('favorites')
   async favorites(@CurrentUser() current: JwtPayload): Promise<SoundDto[]> {
     return this.sounds.favorites(current.sub);
+  }
+
+  /** Pistes les plus reprises, pour le sélecteur de création. */
+  @Get('popular')
+  async popular(@CurrentUser() current: JwtPayload): Promise<SoundDto[]> {
+    return this.sounds.popular(current.sub, POPULAR_LIMIT);
+  }
+
+  /** Pistes déposées par le lecteur. */
+  @Get('me')
+  async mine(@CurrentUser() current: JwtPayload): Promise<SoundDto[]> {
+    return this.sounds.mine(current.sub);
   }
 
   /** Dépose une piste : tout compte peut mettre son son à disposition. */

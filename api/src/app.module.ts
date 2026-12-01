@@ -56,11 +56,12 @@ import { UsersModule } from './users/users.module.js';
     ModerationModule,
     PresenceModule,
     PublicationsModule,
+    SoundsModule,
     RankingModule,
     SocialMediaModule,
     SocialNotificationsModule,
     SearchModule,
-    // Bibliothèque musicale : catalogue de pistes des publications.
+    // Bibliothèque musicale : catalogue de pistes et pistes des publications.
     SoundsModule,
     ChatModule,
     CallsModule,

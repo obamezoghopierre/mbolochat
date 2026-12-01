@@ -80,7 +80,7 @@ function ActionRow({ action, onClose }: { action: SheetAction; onClose: () => vo
       </ThemedText>
       {action.selected ? (
         <View style={styles.check}>
-          <Icon icon={Check} size={18} color={theme.accent} />
+          <Icon icon={Check} size={18} color={theme.accentStrong} />
         </View>
       ) : null}
     </Pressable>

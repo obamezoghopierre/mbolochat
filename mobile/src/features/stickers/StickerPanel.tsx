@@ -35,7 +35,7 @@ import {
 } from './stickerLibrary';
 import { useStickerLibrary } from './useStickerLibrary';
 import { StickerView } from './StickerView';
-import { Radii } from '@/constants/theme';
+import { FontWeight, PanelMetrics, PanelText, Radii, ScrimStrong, Spacing } from '@/constants/theme';
 
 type Filter = 'all' | 'favorites' | 'recents' | 'personal';
 
@@ -50,7 +50,8 @@ type Props = {
 
 const SEARCH_H = 48;
 const COLUMNS = 4;
-const GRID_PADDING = 6;
+/** Gouttière de la grille : même jeton que le reste des panneaux de médias. */
+const GRID_PADDING = PanelMetrics.gridPaddingX;
 
 function hapticSelection(): void {
   Haptics.selectionAsync().catch(() => undefined);
@@ -458,7 +459,7 @@ function PreviewModal({ preview, busy, theme, onCancel, onSave }: PreviewProps) 
                 styles.modalButtonPlain,
                 { backgroundColor: theme.panelBg, borderColor: theme.border },
               ]}>
-              <Text style={{ color: theme.text, fontWeight: '600' }}>Annuler</Text>
+              <Text style={{ color: theme.text, fontWeight: FontWeight.semibold }}>Annuler</Text>
             </Pressable>
             <Pressable
               onPress={onSave}
@@ -470,7 +471,7 @@ function PreviewModal({ preview, busy, theme, onCancel, onSave }: PreviewProps) 
                 {busy ? (
                   <ActivityIndicator size="small" color={theme.text} />
                 ) : (
-                  <Text style={{ color: theme.text, fontWeight: '700' }}>Enregistrer</Text>
+                  <Text style={{ color: theme.text, fontWeight: FontWeight.bold }}>Enregistrer</Text>
                 )}
               </LiquidGlass>
             </Pressable>
@@ -499,7 +500,7 @@ function Checkerboard({ children }: { children: React.ReactNode }) {
               top: row * cell,
               width: cell,
               height: cell,
-              backgroundColor: (row + column) % 2 === 0 ? '#E8E4EE' : '#F8F5FA',
+              backgroundColor: (row + column) % 2 === 0 ? PanelMetrics.checkerLight : PanelMetrics.checkerDark,
             }}
           />
         );
@@ -513,88 +514,103 @@ const styles = StyleSheet.create({
   searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 8,
-    marginTop: 4,
-    marginBottom: 4,
+    gap: PanelMetrics.inlineGap,
+    paddingHorizontal: Spacing.two,
+    marginTop: Spacing.one,
+    marginBottom: Spacing.one,
   },
   searchBar: {
     flex: 1,
-    height: 40,
-    paddingHorizontal: 10,
+    height: PanelMetrics.searchBarHeight,
+    paddingHorizontal: PanelMetrics.searchPaddingX,
     borderRadius: Radii.md,
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: PanelMetrics.inlineGap,
   },
   searchInput: {
     flex: 1,
-    height: 38,
-    fontSize: 15,
+    height: PanelMetrics.searchInputHeight,
+    ...PanelText.input,
     paddingVertical: 0,
     paddingHorizontal: 0,
   },
-  grid: { paddingHorizontal: GRID_PADDING, paddingBottom: 8 },
+  grid: { paddingHorizontal: PanelMetrics.gridPaddingX, paddingBottom: PanelMetrics.gridPaddingBottom },
   row: { gap: 0 },
   createPill: {
-    height: 40,
-    paddingHorizontal: 9,
+    height: PanelMetrics.pillHeight,
+    paddingHorizontal: PanelMetrics.pillPaddingX,
     borderRadius: Radii.sm,
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 3,
+    gap: PanelMetrics.pillGap,
   },
-  createPillText: { fontSize: 12, fontWeight: '700' },
-  chips: { paddingHorizontal: 8, paddingVertical: 6, gap: 6 },
+  createPillText: { ...PanelText.pill },
+  chips: {
+    paddingHorizontal: Spacing.two,
+    paddingVertical: PanelMetrics.chipRowPaddingY,
+    gap: PanelMetrics.inlineGap,
+  },
   chip: {
-    height: 30,
-    paddingHorizontal: 12,
+    height: PanelMetrics.chipHeight,
+    paddingHorizontal: PanelMetrics.chipPaddingX,
     borderRadius: Radii.sm,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipText: { fontSize: 12.5 },
-  chipTextActive: { fontWeight: '700' },
+  chipText: { ...PanelText.chip },
+  chipTextActive: { ...PanelText.chipActive },
   cell: { alignItems: 'center', justifyContent: 'center' },
   favoriteBadge: {
     position: 'absolute',
-    right: 8,
-    bottom: 7,
-    width: 18,
-    height: 18,
+    right: PanelMetrics.badgeRight,
+    bottom: PanelMetrics.badgeBottom,
+    width: PanelMetrics.badgeSize,
+    height: PanelMetrics.badgeSize,
     borderRadius: Radii.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  empty: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 8, paddingTop: 32 },
-  emptyText: { fontSize: 13, textAlign: 'center' },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+  empty: {
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    paddingHorizontal: Spacing.four,
+    gap: PanelMetrics.emptyGap,
+    paddingTop: Spacing.five,
+  },
+  emptyText: { ...PanelText.empty, textAlign: 'center' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: ScrimStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.four,
   },
   modalCard: {
     width: '100%',
-    maxWidth: 380,
+    maxWidth: PanelMetrics.modalCardMaxWidth,
     borderRadius: Radii.md,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 18,
-    gap: 12,
+    padding: PanelMetrics.modalCardPadding,
+    gap: Spacing.threeHalf,
     alignItems: 'center',
   },
-  modalTitle: { fontSize: 17, fontWeight: '700' },
-  modalHint: { fontSize: 12.5, textAlign: 'center', lineHeight: 18 },
-  checker: { borderRadius: Radii.md, overflow: 'hidden', backgroundColor: '#F8F5FA' },
-  modalActions: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', marginTop: 4 },
+  modalTitle: { ...PanelText.modalTitle },
+  modalHint: { ...PanelText.hint, textAlign: 'center' },
+  checker: { borderRadius: Radii.md, overflow: 'hidden', backgroundColor: PanelMetrics.checkerDark },
+  modalActions: {
+    flexDirection: 'row',
+    gap: PanelMetrics.searchPaddingX,
+    alignSelf: 'stretch',
+    marginTop: Spacing.one,
+  },
   modalButton: {
     flex: 1,
-    height: 42,
+    height: PanelMetrics.modalButtonHeight,
     alignItems: 'center',
     justifyContent: 'center',
   },

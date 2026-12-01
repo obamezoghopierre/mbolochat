@@ -29,7 +29,11 @@ import { newClientId } from '@/lib/client-id';
 import { consumePendingCreation, type PendingCreation } from '@/lib/pending-creation';
 import { takePendingSound } from '@/lib/pending-sound';
 import type { SocialVisibility, Sound } from '@/lib/types';
-import { invalidateFeedCache } from '@/features/social/feed/use-feed';
+import {
+  insertOwnPublication,
+  invalidateFeedCache,
+} from '@/features/social/feed/use-feed';
+import { markSocialChanged } from '@/lib/social-refresh';
 
 /**
  * Dernière étape du flux « Créer » : aperçu des médias choisis (caméra ou
@@ -155,7 +159,7 @@ export default function CreatePreviewScreen() {
         assetIds.push(uploaded.id);
       }
       setProgress(fr.social.createPublishing);
-      await api.createPublication(token, {
+      const created = await api.createPublication(token, {
         clientId: clientId.current,
         caption: caption.trim() || undefined,
         assetIds,
@@ -167,6 +171,9 @@ export default function CreatePreviewScreen() {
         ...(hideLikeCount ? { hideLikeCount: true } : {}),
       });
       invalidateFeedCache(token);
+      // Facebook montre d'abord la publication fraîche (cf. insertOwnPublication).
+      insertOwnPublication(created, token);
+      markSocialChanged();
       setProgress(null);
       // Retour au fil : la pile de création est remplacée par le résultat.
       router.dismissTo('/');
@@ -402,7 +409,7 @@ export default function CreatePreviewScreen() {
             </View>
           ) : null}
           {error ? (
-            <ThemedText type="caption" style={{ color: '#FF5A5F' }}>
+            <ThemedText type="caption" style={{ color: MediaSurface.error }}>
               {error}
             </ThemedText>
           ) : null}
@@ -496,7 +503,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.half,
     borderRadius: Radii.full,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: MediaSurface.overlay,
   },
   counterText: { ...Type.caption, color: MediaSurface.onSurface },
   composer: {

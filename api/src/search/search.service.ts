@@ -181,6 +181,23 @@ export class SearchService {
         where (b.blocker_id = ${viewerId} and b.blocked_id = ${users.id})
            or (b.blocker_id = ${users.id} and b.blocked_id = ${viewerId})
       )`,
+      // « Qui peut me trouver par mon pseudo » : un compte masqué ne sort pas
+      // de la recherche. « Mes contacts » reprend la définition de
+      // `relationsFor` — une conversation partagée — pour que l'écran et la
+      // recherche répondent la même chose.
+      sql`(
+        ${users.discoverability} = 'everyone'
+        or (
+          ${users.discoverability} = 'contacts'
+          and exists (
+            select 1 from conversation_members cm_self
+            join conversation_members cm_target
+              on cm_target.conversation_id = cm_self.conversation_id
+            where cm_self.user_id = ${viewerId}
+              and cm_target.user_id = ${users.id}
+          )
+        )
+      )`,
     ];
 
     if (cursor) {

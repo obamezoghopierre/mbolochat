@@ -289,7 +289,7 @@ export default function PostDetailScreen() {
   if (status === 'loading' && !post) {
     return (
       <ThemedView style={styles.centered}>
-        <ActivityIndicator color={theme.accent} />
+        <ActivityIndicator color={theme.accentStrong} />
       </ThemedView>
     );
   }
@@ -305,7 +305,7 @@ export default function PostDetailScreen() {
           onPress={() => void load()}
           accessibilityRole="button"
           style={[styles.retry, { backgroundColor: theme.accentSoft }]}>
-          <ThemedText type="small" style={{ color: theme.accent }}>
+          <ThemedText type="small" style={{ color: theme.accentStrong }}>
             {fr.social.feedRetry}
           </ThemedText>
         </Pressable>
@@ -405,7 +405,7 @@ export default function PostDetailScreen() {
               styles.send,
               {
                 backgroundColor:
-                  draft.trim().length === 0 ? theme.backgroundSelected : theme.accent,
+                  draft.trim().length === 0 ? theme.backgroundSelected : theme.accentSolid,
               },
             ]}>
             {sending ? (

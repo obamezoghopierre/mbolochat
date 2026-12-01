@@ -19,7 +19,7 @@ import { Alert, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { ActionSheet, type SheetAction } from '@/components/action-sheet';
 import { Avatar } from '@/components/avatar';
 import { ThemedText } from '@/components/themed-text';
-import { FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
+import { CommentMetrics, FeedSurface, FontWeight, Radii, Spacing, Type } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
@@ -340,7 +340,7 @@ export function CommentRow({
           <ThemedText
             key={index}
             onPress={() => void Linking.openURL(segment.url).catch(() => undefined)}
-            style={{ color: theme.accent, textDecorationLine: 'underline' }}>
+            style={{ color: theme.accentStrong, textDecorationLine: 'underline' }}>
             {segment.value}
           </ThemedText>
         );
@@ -353,7 +353,7 @@ export function CommentRow({
               ? void openMention(segment.username)
               : openHashtag(segment.tag)
           }
-          style={{ color: theme.accent, fontWeight: '600' }}>
+          style={{ color: theme.accentStrong, fontWeight: FontWeight.semibold }}>
           {segment.value}
         </ThemedText>
       );
@@ -411,7 +411,7 @@ export function CommentRow({
               accessibilityLabel={
                 followedBy ? fr.social.followBack : fr.social.followInline
               }>
-              <ThemedText type="caption" style={{ color: FeedSurface.like, fontWeight: '600' }}>
+              <ThemedText type="caption" style={{ color: FeedSurface.like, fontWeight: FontWeight.semibold }}>
                 {pending
                   ? fr.social.requested
                   : followedBy
@@ -551,7 +551,7 @@ export function CommentRow({
                 {count > 0 ? (
                   <ThemedText
                     type="caption"
-                    style={{ color: mine ? theme.accent : theme.textSecondary }}>
+                    style={{ color: mine ? theme.accentStrong : theme.textSecondary }}>
                     {count}
                   </ThemedText>
                 ) : null}
@@ -646,18 +646,25 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.threeHalf,
   },
   // Réponse : décalée sous l'avatar du parent, comme Instagram.
-  indented: { paddingLeft: 34 + Spacing.threeHalf, paddingVertical: Spacing.two },
-  replyLabel: { fontWeight: '700' },
+  indented: {
+    paddingLeft: CommentMetrics.indentLeft + Spacing.threeHalf,
+    paddingVertical: Spacing.two,
+  },
+  replyLabel: { fontWeight: FontWeight.bold },
   creatorBadge: {
     borderRadius: Radii.xs,
     paddingHorizontal: Spacing.one,
-    paddingVertical: 1,
+    paddingVertical: CommentMetrics.badgeInset,
   },
-  creatorText: { fontSize: 10, fontWeight: '700' },
-  likeCount: { fontSize: 11, marginTop: 1, textAlign: 'center' },
+  creatorText: { fontSize: Type.meta.fontSize, fontWeight: FontWeight.bold },
+  likeCount: {
+    fontSize: Type.micro.fontSize,
+    marginTop: Spacing.half,
+    textAlign: 'center',
+  },
   commentImage: {
-    width: 200,
-    maxHeight: 280,
+    width: CommentMetrics.imageWidth,
+    maxHeight: CommentMetrics.imageMaxHeight,
     borderRadius: Radii.md,
   },
   // Bulle média d'un commentaire photo : image + légende dans le même
@@ -675,19 +682,40 @@ const styles = StyleSheet.create({
   },
   captionText: { fontSize: Type.body.fontSize },
   stickerWrap: { marginTop: Spacing.one, alignSelf: 'flex-start' },
-  audioWrap: { marginTop: Spacing.one, alignSelf: 'flex-start', borderRadius: Radii.full, paddingHorizontal: Spacing.two, maxWidth: 260 },
-  body: { flex: 1, gap: 2 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one + 2, flexWrap: 'wrap' },
+  audioWrap: {
+    marginTop: Spacing.one,
+    alignSelf: 'flex-start',
+    borderRadius: Radii.full,
+    paddingHorizontal: Spacing.two,
+    maxWidth: CommentMetrics.audioMaxWidth,
+  },
+  body: { flex: 1, gap: CommentMetrics.tightGap },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one + Spacing.half,
+    flexWrap: 'wrap',
+  },
   // Nom sur sa propre ligne, commentaire en dessous : le gras et l'écart de
   // taille rendent la hiérarchie visible même avec la police Android.
-  text: { ...Type.body, fontSize: 14.5, lineHeight: 20, fontWeight: '400', flexWrap: 'wrap' },
-  author: { ...Type.body, fontSize: 13.5, fontWeight: '700' },
+  text: {
+    ...Type.body,
+    fontSize: CommentMetrics.textSize,
+    lineHeight: CommentMetrics.textLineHeight,
+    fontWeight: FontWeight.regular,
+    flexWrap: 'wrap',
+  },
+  author: {
+    ...Type.body,
+    fontSize: CommentMetrics.authorSize,
+    fontWeight: FontWeight.bold,
+  },
   meta: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: Spacing.three,
-    marginTop: Spacing.one + 2,
+    marginTop: Spacing.one + Spacing.half,
   },
   pinnedBadge: {
     flexDirection: 'row',
@@ -703,7 +731,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.half,
   },
-  reactionEmoji: { fontSize: 13 },
+  reactionEmoji: { fontSize: CommentMetrics.reactionSize },
   reactionBar: {
     flexDirection: 'row',
     justifyContent: 'space-around',
@@ -711,7 +739,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
   },
   reactionBarItem: { padding: Spacing.two },
-  reactionBarEmoji: { fontSize: 26 },
-  actions: { alignItems: 'center', gap: Spacing.two, paddingTop: Spacing.one, minWidth: 28 },
+  reactionBarEmoji: { fontSize: CommentMetrics.reactionPickerSize },
+  actions: {
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingTop: Spacing.one,
+    minWidth: CommentMetrics.actionsMinWidth,
+  },
   action: { alignItems: 'center' },
 });

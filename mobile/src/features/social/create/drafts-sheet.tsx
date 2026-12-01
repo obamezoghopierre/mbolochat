@@ -123,8 +123,8 @@ export function DraftsSheet({
               { backgroundColor: theme.backgroundSelected },
               pressed && styles.pressed,
             ]}>
-            <Icon icon={FilePlus2} size={18} color={theme.accent} />
-            <ThemedText style={[Type.body, { color: theme.accent, fontWeight: '700' }]}>
+            <Icon icon={FilePlus2} size={18} color={theme.accentStrong} />
+            <ThemedText style={[Type.body, { color: theme.accentStrong, fontWeight: '700' }]}>
               {fr.social.createDraftNew}
             </ThemedText>
           </Pressable>

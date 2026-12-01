@@ -1,6 +1,6 @@
 import { Platform, StyleSheet, Text, type TextProps, type TextStyle } from 'react-native';
 
-import { Fonts, Type, ThemeColor } from '@/constants/theme';
+import { Fonts, FontWeight, Type, ThemeColor } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useTextScale } from '@/lib/text-scale';
 
@@ -25,7 +25,7 @@ export type ThemedTextProps = TextProps & {
 export function ThemedText({ style, type = 'default', themeColor, ...rest }: ThemedTextProps) {
   const theme = useTheme();
   const { factor } = useTextScale();
-  const color = type === 'linkPrimary' ? theme.accent : theme[themeColor ?? 'text'];
+  const color = type === 'linkPrimary' ? theme.accentStrong : theme[themeColor ?? 'text'];
   const base = styles[type] as TextStyle;
   const scaled: TextStyle =
     factor === 1
@@ -41,48 +41,26 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
   return <Text style={[{ color }, scaled, style]} {...rest} />;
 }
 
+/**
+ * Échelle typographique : chaque entrée pointe sur `Type`, aucune valeur locale.
+ * Les noms de clés sont ceux de `ThemedTextProps['type']`, pas ceux de `Type`.
+ */
 const styles = StyleSheet.create({
-  small: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: 500,
-  },
-  smallBold: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: 700,
-  },
-  default: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: 500,
-  },
+  small: Type.small,
+  smallBold: Type.smallBold,
+  default: Type.text,
   screenTitle: Type.screenTitle,
   sectionTitle: Type.sectionTitle,
   body: Type.body,
   caption: Type.caption,
   micro: Type.micro,
-  title: {
-    fontSize: 48,
-    fontWeight: 600,
-    lineHeight: 52,
-  },
-  subtitle: {
-    fontSize: 32,
-    lineHeight: 44,
-    fontWeight: 600,
-  },
-  link: {
-    lineHeight: 30,
-    fontSize: 14,
-  },
-  linkPrimary: {
-    lineHeight: 30,
-    fontSize: 14,
-  },
+  title: Type.display,
+  subtitle: Type.displaySmall,
+  link: Type.link,
+  linkPrimary: Type.link,
   code: {
+    ...Type.sender,
     fontFamily: Fonts.mono,
-    fontWeight: Platform.select({ android: 700 }) ?? 500,
-    fontSize: 12,
+    fontWeight: Platform.select({ android: FontWeight.bold }) ?? FontWeight.medium,
   },
 });

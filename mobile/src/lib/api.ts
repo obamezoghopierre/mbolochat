@@ -32,6 +32,7 @@ import type {
   PresenceSettings,
   PublicationComment,
   PresenceSnapshot,
+  ContentFeedback,
   SocialMediaAsset,
   SocialUploadTicket,
   ReportReason,
@@ -222,6 +223,13 @@ export interface SuggestedAccount {
   /** Amis en commun (3 max), pour les visages et la raison « Suivi par … ». */
   mutuals: { name: string; avatarUrl: string | null }[];
 }
+
+/**
+ * Publications par page du fil. La **première** page en demande moins : le
+ * premier écran se remplit deux fois plus vite sur un réseau lent, et la suite
+ * arrive au défilement (cf. `FIRST_PAGE_LIMIT` dans `use-feed`).
+ */
+const FEED_PAGE_LIMIT = 20;
 
 export const api = {
   register(body: {
@@ -679,8 +687,8 @@ export const api = {
    * Fil social : Quoi de neuf, Abonnements ou Local, avec curseur. `format`
    * filtre côté serveur (`video` = fil dédié des Reels).
    */
-  feed(token: string, tab: FeedTab, cursor?: string, format?: "video") {
-    const query = new URLSearchParams({ tab, limit: "20" });
+  feed(token: string, tab: FeedTab, cursor?: string, format?: "video", limit = FEED_PAGE_LIMIT) {
+    const query = new URLSearchParams({ tab, limit: String(limit) });
     if (cursor) {
       query.set("cursor", cursor);
     }
@@ -760,6 +768,11 @@ export const api = {
       token,
       body: { targetType: "author", targetId: authorId },
     });
+  },
+
+  /** Signaux négatifs du compte : publications écartées et auteurs masqués. */
+  listFeedback(token: string) {
+    return request<ContentFeedback[]>("/feedback", { token });
   },
 
   /** Lève le masquage d'un auteur. */

@@ -2,29 +2,19 @@ import BottomSheet, {
   BottomSheetBackdrop,
   type BottomSheetBackdropProps,
   type BottomSheetBackgroundProps,
-  BottomSheetFlatList,
-  type ScrollEventsHandlersHookType,
-  useScrollEventsHandlersDefault,
 } from "@gorhom/bottom-sheet";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentRef,
-} from "react";
-import {
-  NativeScrollEvent,
-  NativeSyntheticEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
+  ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, {
-  useAnimatedStyle,
-  useSharedValue,
-} from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Glass } from "@/components/glass";
@@ -69,8 +59,8 @@ export function ConnectionsSheet({
   const insets = useSafeAreaInsets();
   const { width: pageWidth } = useWindowDimensions();
   const [active, setActive] = useState<ConnectionKind>(initialKind);
-  const pagerRef = useRef<ComponentRef<typeof BottomSheetFlatList>>(null);
-  // Position horizontale du pager, lue sur le thread UI par l'indicateur.
+  // Position horizontale du pager en « pages » : lue sur le thread UI par
+  // l'indicateur, et base de calcul du déplacement pendant le geste.
   const scrollX = useSharedValue(KINDS.indexOf(initialKind) * pageWidth);
 
   // Hauteur pleine comme la feuille TikTok : la feuille couvre tout l'écran
@@ -120,16 +110,16 @@ export function ConnectionsSheet({
     [theme.border],
   );
 
-  const goTo = useCallback(
-    (kind: ConnectionKind) => {
-      pagerRef.current?.scrollToOffset({
-        offset: KINDS.indexOf(kind) * pageWidth,
-        animated: true,
-      });
-    },
-    [pageWidth],
-  );
+  const pagerRef = useRef<ScrollViewInstance | null>(null);
 
+  const goTo = (kind: ConnectionKind) => {
+    const index = KINDS.indexOf(kind);
+    pagerRef.current?.scrollTo({ x: index * pageWidth, animated: true });
+    scrollX.value = index * pageWidth;
+    setActive(kind);
+  };
+
+  /** Un arrêt du doigt : l'onglet actif suit la page atteinte. */
   const onMomentumScrollEnd = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const index = Math.round(event.nativeEvent.contentOffset.x / pageWidth);
@@ -138,31 +128,13 @@ export function ConnectionsSheet({
     [pageWidth],
   );
 
-  // Hook de scroll de la feuille : les handlers par défaut de gorhom pilotent
-  // le drag de la feuille (beginDrag/endDrag/momentum compris — sans eux, une
-  // liste trop courte ne rendait pas le geste à la feuille) et notre
-  // `handleOnScroll` ajoute le suivi de `contentOffset.x` pour l'indicateur.
-  const scrollEventsHandlersHook = useCallback<ScrollEventsHandlersHookType>(
-    (scrollableRef, contentOffsetY) => {
-      // Appelé par BottomSheetScrollable pendant son propre rendu : c'est un
-      // point d'appel de hook valide, mais le lint ne peut pas le savoir.
-      // eslint-disable-next-line react-hooks/rules-of-hooks
-      const handlers = useScrollEventsHandlersDefault(
-        scrollableRef,
-        contentOffsetY,
-      );
-      const defaultOnScroll = handlers.handleOnScroll;
-      return {
-        ...handlers,
-        handleOnScroll: (payload, context) => {
-          "worklet";
-          scrollX.value = payload.contentOffset.x;
-          defaultOnScroll?.(payload, context);
-        },
-      };
-    },
-    [scrollX],
-  );
+  /**
+   * Fonction simple, pas `useCallback` : passer `scrollX` en dépendance d'un
+   * hook le rendrait immuable pour React Compiler, alors qu'on doit l'écrire.
+   */
+  const onPagerScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollX.value = event.nativeEvent.contentOffset.x;
+  };
 
   // Voyant glissant en continu avec le doigt : les centres des deux onglets
   // sont à 1/4 et 3/4 de la feuille, le pas entre eux vaut pageWidth / 2.
@@ -187,6 +159,13 @@ export function ConnectionsSheet({
       topInset={insets.top}
       enablePanDownToClose
       enableDynamicSizing={false}
+      /**
+       * Le pan de contenu de la feuille captait le geste horizontal du pager :
+       * le doigt déplaçait la feuille au lieu de tourner la page. Désactivé,
+       * le pager reçoit le glissement ; la feuille se ferme toujours par la
+       * poignée et par un tap sur le voile.
+       */
+      enableContentPanningGesture={false}
       onClose={onClose}
       backdropComponent={renderBackdrop}
       backgroundComponent={renderBackground}
@@ -213,7 +192,7 @@ export function ConnectionsSheet({
                   style={[
                     styles.tabLabel,
                     {
-                      color: isActive ? theme.accent : theme.textSecondary,
+                      color: isActive ? theme.accentStrong : theme.textSecondary,
                     },
                     isActive && styles.tabLabelActive,
                   ]}
@@ -233,27 +212,22 @@ export function ConnectionsSheet({
           />
         </View>
         <View style={styles.pager}>
-          <BottomSheetFlatList
+          <ScrollView
             ref={pagerRef}
             horizontal
             pagingEnabled
-            data={KINDS}
-            keyExtractor={(kind) => kind}
-            initialScrollIndex={KINDS.indexOf(initialKind)}
-            getItemLayout={(_, index) => ({
-              length: pageWidth,
-              offset: pageWidth * index,
-              index,
-            })}
-            scrollEventsHandlersHook={scrollEventsHandlersHook}
-            onMomentumScrollEnd={onMomentumScrollEnd}
             showsHorizontalScrollIndicator={false}
-            renderItem={({ item: kind }) => (
-              <View style={{ width: pageWidth, flex: 1 }}>
+            contentOffset={{ x: KINDS.indexOf(initialKind) * pageWidth, y: 0 }}
+            onScroll={onPagerScroll}
+            scrollEventThrottle={16}
+            onMomentumScrollEnd={onMomentumScrollEnd}
+          >
+            {KINDS.map((kind) => (
+              <View key={kind} style={{ width: pageWidth, flex: 1 }}>
                 <ConnectionsList userId={userId} kind={kind} inSheet />
               </View>
-            )}
-          />
+            ))}
+          </ScrollView>
         </View>
       </View>
     </BottomSheet>
@@ -301,5 +275,6 @@ const styles = StyleSheet.create({
   },
   pager: {
     flex: 1,
+    overflow: "hidden",
   },
 });

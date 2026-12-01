@@ -101,7 +101,7 @@ export function SendOptionsSheet({
                   styles.scheduleValue,
                   { backgroundColor: theme.backgroundElement, borderColor: theme.border },
                 ]}>
-                <CalendarClock size={20} strokeWidth={2.1} color={theme.accent} />
+                <CalendarClock size={20} strokeWidth={2.1} color={theme.accentStrong} />
                 <ThemedText type="smallBold" style={[styles.flex, { color: theme.text }]}>
                   {formatSchedule(scheduledAt)}
                 </ThemedText>
@@ -110,7 +110,7 @@ export function SendOptionsSheet({
                   accessibilityRole="button"
                   accessibilityLabel={fr.chat.sendOptions.pickDate}
                   style={styles.pickButton}>
-                  <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                  <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
                     {fr.chat.sendOptions.date}
                   </ThemedText>
                 </Pressable>
@@ -119,7 +119,7 @@ export function SendOptionsSheet({
                   accessibilityRole="button"
                   accessibilityLabel={fr.chat.sendOptions.pickTime}
                   style={styles.pickButton}>
-                  <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                  <ThemedText type="smallBold" style={{ color: theme.accentStrong }}>
                     {fr.chat.sendOptions.time}
                   </ThemedText>
                 </Pressable>
@@ -139,7 +139,7 @@ export function SendOptionsSheet({
                 accessibilityLabel={fr.chat.sendOptions.confirmSchedule}
                 style={({ pressed }) => [
                   styles.confirm,
-                  { backgroundColor: theme.accent, opacity: !validSchedule ? 0.45 : pressed ? 0.8 : 1 },
+                  { backgroundColor: theme.accentSolid, opacity: !validSchedule ? 0.45 : pressed ? 0.8 : 1 },
                 ]}>
                 <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
                   {fr.chat.sendOptions.confirmSchedule}
@@ -149,7 +149,7 @@ export function SendOptionsSheet({
           ) : (
             <View style={styles.actions}>
               {action(
-                <CalendarClock size={21} strokeWidth={2.1} color={theme.accent} />,
+                <CalendarClock size={21} strokeWidth={2.1} color={theme.accentStrong} />,
                 fr.chat.sendOptions.schedule,
                 fr.chat.sendOptions.scheduleDetail,
                 () => {
@@ -158,7 +158,7 @@ export function SendOptionsSheet({
                 },
               )}
               {action(
-                <BellOff size={21} strokeWidth={2.1} color={theme.accent} />,
+                <BellOff size={21} strokeWidth={2.1} color={theme.accentStrong} />,
                 fr.chat.sendOptions.silent,
                 fr.chat.sendOptions.silentDetail,
                 () => {
@@ -167,7 +167,7 @@ export function SendOptionsSheet({
                 },
               )}
               {action(
-                <Eye size={21} strokeWidth={2.1} color={theme.accent} />,
+                <Eye size={21} strokeWidth={2.1} color={theme.accentStrong} />,
                 fr.chat.sendOptions.viewOnce,
                 fr.chat.sendOptions.viewOnceDetail,
                 () => {

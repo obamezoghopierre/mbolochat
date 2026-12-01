@@ -146,7 +146,7 @@ export function MediaComposerModal({
                   accessibilityLabel={fr.chat.mediaComposer.viewOnce}
                   style={({ pressed }) => [
                     styles.optionButton,
-                    viewOnce && { backgroundColor: theme.accent, borderColor: theme.accent },
+                    viewOnce && { backgroundColor: theme.accentSolid, borderColor: theme.accentSolid },
                     pressed && styles.pressed,
                   ]}>
                   <ThemedText
@@ -169,7 +169,7 @@ export function MediaComposerModal({
                     accessibilityLabel={fr.chat.mediaComposer.hd}
                     style={({ pressed }) => [
                       styles.hdButton,
-                      hd && { backgroundColor: theme.accent, borderColor: theme.accent },
+                      hd && { backgroundColor: theme.accentSolid, borderColor: theme.accentSolid },
                       pressed && styles.pressed,
                     ]}>
                     <ThemedText

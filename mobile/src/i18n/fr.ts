@@ -491,7 +491,58 @@ export const fr = {
     storage: 'STOCKAGE ET DONNÉES',
     about: 'AIDE ET À PROPOS',
     myProfile: 'Mon profil',
+    /** Ligne racine : photo, bio, ville et âge se règlent dans le profil. */
+    profileRow: 'Profil d’utilisateur',
+    password: 'Mot de passe',
+    privacyCenter: 'Confidentialité du compte',
+    /** Titres internes de l'écran Confidentialité. */
+    visibilitySection: 'QUI PEUT QUOI',
+    blockingSection: 'BLOCAGE ET MASQUAGE',
+    screenSection: 'ÉCRAN DE L’APPLICATION',
+    hidePreviewHint:
+      'Aucun aperçu du contenu chiffré dans le sélecteur d’applications récentes : l’écran y apparaît neutre.',
+    appearance: 'Thème et affichage',
+    /** Titres internes de l'écran Discussions. */
+    appearanceSection: 'APPARENCE',
+    messagesSection: 'MESSAGES',
+    receiptsSection: 'ACCUSÉS ET SAISIE',
+    receiptsHint:
+      'Sans accusés de lecture, tes correspondants ne voient pas quand tu as lu leurs messages ; tu vois toujours les leurs.',
+    mediaSection: 'MÉDIAS REÇUS',
+    autoDownloadWifi: 'Télécharger les vignettes en Wi-Fi',
+    autoDownloadCellular: 'Télécharger les vignettes en données mobiles',
+    dataRow: 'Stockage et cache',
+    accountData: 'Compte et données',
+    identitySection: 'IDENTITÉ',
+    usernameField: 'Nom d’utilisateur',
+    displayNameField: 'Nom affiché',
+    memberSince: 'Membre depuis',
+    dangerSection: 'SUPPRIMER LE COMPTE',
+    dangerHint:
+      'La suppression prend effet au bout de 30 jours. Tu peux encore annuler en te reconnectant avant cette date.',
+    dataSection: 'DONNÉES SUR CET APPAREIL',
     security: 'Sécurité de connexion',
+    /** Écran Sécurité : formulaire de mot de passe. */
+    passwordSection: 'MOT DE PASSE',
+    passwordHint:
+      'Le changement déconnecte les autres appareils. Utilise un mot de passe unique, que tu n’utilises nulle part ailleurs.',
+    passwordCurrent: 'Mot de passe actuel',
+    passwordNew: 'Nouveau mot de passe',
+    passwordConfirm: 'Confirmer le nouveau mot de passe',
+    passwordSubmit: 'Modifier le mot de passe',
+    passwordShortTitle: 'Mot de passe trop court',
+    passwordShortBody: 'Utilise au moins 8 caractères.',
+    passwordMismatchTitle: 'Confirmation différente',
+    passwordMismatchBody: 'Les deux nouveaux mots de passe ne correspondent pas.',
+    passwordChangedTitle: 'Mot de passe modifié',
+    passwordChangedBody:
+      'Toutes les sessions ont été déconnectées. Reconnecte-toi avec ton nouveau mot de passe.',
+    passwordChangedAction: 'Se reconnecter',
+    passwordFailedTitle: 'Modification impossible',
+    sessionsSection: 'SESSION',
+    e2eeActive: 'Chiffrement de bout en bout',
+    e2eeNote:
+      'Tes messages sont chiffrés sur ton téléphone : le serveur ne peut ni les lire ni les conserver en clair.',
     devices: 'Appareils connectés',
     devicesValue: (count: number) => (count > 1 ? `${count} appareils` : '1 appareil'),
     messages: 'Messages',
@@ -539,6 +590,43 @@ export const fr = {
     blocked: 'Comptes bloqués',
     presence: 'Dernière connexion et en ligne',
     hiddenChats: 'Conversations masquées',
+    muted: 'Comptes masqués',
+    muteNone: 'Aucun compte masqué',
+    mutedEmpty:
+      'Tu ne masques aucun compte. Depuis le fil, « Masquer cet auteur » écarte ses publications ; elles reviennent ici pour être rétablies.',
+    mutedLoadError: 'Impossible de charger les comptes masqués.',
+    mutedActionError: 'Impossible de rétablir ce compte.',
+    unmute: 'Rétablir',
+    /** Listes de comptes et de conversations masquées/bloquées. */
+    unblock: 'Débloquer',
+    showHidden: 'Afficher',
+    blockedEmpty:
+      'Tu n’as bloqué aucun compte. Un compte bloqué ne peut plus t’envoyer de messages ni voir ton profil.',
+    hiddenEmpty:
+      'Aucune conversation masquée. Masque une discussion depuis ses réglages pour la retrouver ici.',
+    listLoadError: 'Impossible de charger la liste.',
+    listActionError: 'Action impossible.',
+    /** Écran « Dernière connexion et en ligne ». */
+    presenceTitle: 'Dernière connexion et en ligne',
+    presenceSameAsLastSeen: 'Comme la dernière connexion',
+    presenceLastSeenSection: 'QUI PEUT VOIR MA DERNIÈRE CONNEXION',
+    presenceOnlineSection: 'QUI PEUT VOIR QUAND JE SUIS EN LIGNE',
+    presenceLoadError: 'Impossible de charger ces réglages.',
+    presenceSaveError: 'Enregistrement impossible',
+    presenceRetry: 'Réessayer',
+    presenceRetryLabel: 'Réessayer de charger les réglages',
+    presenceReciprocityHint:
+      'Comme sur WhatsApp, ces deux réglages sont réciproques : ce que tu masques aux autres, tu ne le vois plus non plus.',
+    presenceSaveErrorHint: 'Réessaie dans un instant.',
+    /** Notifications du réseau social. */
+    socialSection: 'RÉSEAU SOCIAL',
+    socialHint:
+      'Ces notifications concernent l’activité autour de tes publications, pas tes conversations.',
+    quietSection: 'HEURES CALMES',
+    socialLikes: 'J’aime',
+    socialComments: 'Commentaires',
+    socialFollows: 'Nouveaux abonnés',
+    socialReposts: 'Republications',
     appLock: 'Verrouillage de l’application',
     hidePreview: 'Masquer l’aperçu dans les applications récentes',
     theme: 'Thème',
@@ -657,6 +745,10 @@ export const fr = {
     /** Menu « ⋯ » d'un profil. */
     menu: 'Options du profil',
     aboutAccount: 'À propos de ce compte',
+    shareProfile: 'Partager le profil',
+    reportProfile: 'Signaler ce compte',
+    /** Pas encore d'adresse web publique de profil : on copie le lien. */
+    shareProfileCopied: 'Lien du profil copié.',
     block: 'Bloquer',
     unblock: 'Débloquer',
     blockTitle: (name: string) => `Bloquer ${name} ?`,
@@ -930,6 +1022,10 @@ export const fr = {
     photosTitle: 'Photos',
     likedTitle: 'Aimés',
     gridEmpty: 'Aucun contenu pour le moment.',
+    /** Compteurs lus par les lecteurs d'écran sur une vignette de grille. */
+    gridLikes: (count: number) => `${count} j’aime`,
+    gridComments: (count: number) => `${count} commentaire${count > 1 ? 's' : ''}`,
+    gridViews: (count: number) => `${count} vue${count > 1 ? 's' : ''}`,
     unpinFromProfile: 'Retirer de l’épinglage',
     pinnedToast: 'Épinglée sur ton profil',
     unpinnedToast: 'Retirée de l’épinglage',
@@ -1056,6 +1152,8 @@ export const fr = {
     reportError: 'Signalement impossible. Réessaie.',
     seeMore: 'voir plus',
     seeLess: 'voir moins',
+    /** Ligne « son » d'une vidéo : l'audio d'origine, convention TikTok. */
+    originalSoundOf: (author: string) => `Son original · ${author}`,
     /** Carte de post texte : ouvre le lecteur plein écran. */
     seeFullPost: 'Voir plus',
     nextPage: 'Page suivante',

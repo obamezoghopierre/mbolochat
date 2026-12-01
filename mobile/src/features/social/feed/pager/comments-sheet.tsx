@@ -1053,14 +1053,14 @@ export function CommentsSheet({
           ListFooterComponent={
             loadingMore ? (
               <View style={styles.center}>
-                <ActivityIndicator color={theme.accent} size="small" />
+                <ActivityIndicator color={theme.accentStrong} size="small" />
               </View>
             ) : undefined
           }
           ListEmptyComponent={
             status === 'loading' && comments.length === 0 ? (
               <View style={styles.center}>
-                <ActivityIndicator color={theme.accent} />
+                <ActivityIndicator color={theme.accentStrong} />
               </View>
             ) : status === 'error' && comments.length === 0 ? (
               <View style={styles.center}>
@@ -1068,7 +1068,7 @@ export function CommentsSheet({
                   {error}
                 </ThemedText>
                 <Pressable onPress={() => void load()} hitSlop={8} accessibilityRole="button">
-                  <ThemedText type="small" style={{ color: theme.accent, marginTop: Spacing.two }}>
+                  <ThemedText type="small" style={{ color: theme.accentStrong, marginTop: Spacing.two }}>
                     {fr.common.retry}
                   </ThemedText>
                 </Pressable>
@@ -1136,7 +1136,7 @@ export function CommentsSheet({
                     accessibilityRole="button"
                     style={styles.repliesToggle}>
                     {replyBusy.has(item.id) ? (
-                      <ActivityIndicator color={theme.accent} size="small" />
+                      <ActivityIndicator color={theme.accentStrong} size="small" />
                     ) : (
                       <ThemedText type="caption" themeColor="textSecondary">
                         {fr.social.loadMoreReplies}
@@ -1153,11 +1153,11 @@ export function CommentsSheet({
 
       {notice ? (
         <View style={[styles.notice, { backgroundColor: theme.accentSoft }]}>
-          <ThemedText type="caption" style={{ color: theme.accent }}>
+          <ThemedText type="caption" style={{ color: theme.accentStrong }}>
             {notice}
           </ThemedText>
           <Pressable onPress={() => setNotice(null)} hitSlop={8} accessibilityRole="button">
-            <X size={14} color={theme.accent} />
+            <X size={14} color={theme.accentStrong} />
           </Pressable>
         </View>
       ) : null}
@@ -1168,7 +1168,7 @@ export function CommentsSheet({
           accessibilityRole="button"
           style={[
             styles.newPill,
-            { backgroundColor: theme.accent, bottom: composerHeight + Spacing.two },
+            { backgroundColor: theme.accentSolid, bottom: composerHeight + Spacing.two },
           ]}
           hitSlop={6}>
           <ThemedText type="caption" style={{ color: theme.onAccent, fontWeight: '700' }}>
@@ -1205,7 +1205,7 @@ export function CommentsSheet({
               ) : (
                 <View
                   style={[styles.hashtagAvatar, { backgroundColor: theme.backgroundSelected }]}>
-                  <ThemedText style={{ color: theme.accent }}>#</ThemedText>
+                  <ThemedText style={{ color: theme.accentStrong }}>#</ThemedText>
                 </View>
               )}
               <ThemedText type="small">{item.displayName}</ThemedText>
@@ -1324,7 +1324,7 @@ export function CommentsSheet({
               accessibilityLabel={fr.social.commentSticker}
               accessibilityState={{ selected: exprOpen }}
               style={styles.pillAction}>
-              <Smile size={20} color={exprOpen ? theme.accent : theme.textSecondary} />
+              <Smile size={20} color={exprOpen ? theme.accentStrong : theme.textSecondary} />
             </Pressable>
           </View>
 
@@ -1332,7 +1332,7 @@ export function CommentsSheet({
               sinon le micro à maintenir. */}
           {sending || uploading ? (
             <View style={styles.trailing}>
-              <ActivityIndicator color={theme.accent} size="small" />
+              <ActivityIndicator color={theme.accentStrong} size="small" />
             </View>
           ) : draft.trim().length > 0 || attachment ? (
             <Pressable
@@ -1341,7 +1341,7 @@ export function CommentsSheet({
               accessibilityRole="button"
               accessibilityLabel={fr.social.commentSend}
               style={styles.trailing}>
-              <ThemedText style={[styles.publish, { color: theme.accent }]}>
+              <ThemedText style={[styles.publish, { color: theme.accentStrong }]}>
                 {fr.social.commentSend}
               </ThemedText>
             </Pressable>

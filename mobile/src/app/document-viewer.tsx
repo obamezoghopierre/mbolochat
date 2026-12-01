@@ -33,7 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PdfProps } from 'react-native-pdf';
 
 import { useChatColors } from '@/constants/chat-theme';
-import { Fonts, Spacing, Radii } from '@/constants/theme';
+import { DocMetrics, DocText, Fonts, Spacing, Radii } from '@/constants/theme';
 import {
   documentFileName,
   documentPreviewKind,
@@ -192,6 +192,7 @@ interface PdfPreviewProps {
 }
 
 function PdfPreview({ uri, onPage, onError, onUnavailable }: PdfPreviewProps) {
+  const chat = useChatColors();
   const [PdfComponent, setPdfComponent] = useState<ComponentType<PdfProps> | null>(null);
 
   useEffect(() => {
@@ -227,7 +228,7 @@ function PdfPreview({ uri, onPage, onError, onUnavailable }: PdfPreviewProps) {
   if (!PdfComponent) {
     return (
       <View style={styles.pdfLoading}>
-        <ActivityIndicator color="#07C160" />
+        <ActivityIndicator color={chat.send} />
       </View>
     );
   }
@@ -245,7 +246,7 @@ function PdfPreview({ uri, onPage, onError, onUnavailable }: PdfPreviewProps) {
       maxScale={5}
       enableDoubleTapZoom
       trustAllCerts={false}
-      renderActivityIndicator={() => <ActivityIndicator color="#07C160" />}
+      renderActivityIndicator={() => <ActivityIndicator color={chat.send} />}
       onLoadComplete={(numberOfPages) => onPage(1, numberOfPages)}
       onPageChanged={(page, numberOfPages) => onPage(page, numberOfPages)}
       onError={(error) => onError(pdfErrorMessage(error))}
@@ -767,8 +768,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerButton: {
-    width: 42,
-    height: 42,
+    width: DocMetrics.toolButton,
+    height: DocMetrics.toolButton,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -777,29 +778,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   textSizeButton: {
-    width: 30,
-    height: 42,
+    width: DocMetrics.textSizeButtonWidth,
+    height: DocMetrics.toolButton,
     alignItems: 'center',
     justifyContent: 'center',
   },
   textSizeLabel: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: '600',
+    ...DocText.sizeLabel,
   },
   headerTitle: {
     flex: 1,
     minWidth: 0,
   },
   fileName: {
-    fontSize: 15,
-    lineHeight: 19,
-    fontWeight: '600',
+    ...DocText.fileName,
   },
   fileMeta: {
-    fontSize: 11,
-    lineHeight: 14,
-    marginTop: 1,
+    ...DocText.fileMeta,
+    marginTop: Spacing.half,
   },
   center: {
     flex: 1,
@@ -816,21 +812,16 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   downloadPercent: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '600',
+    ...DocText.progressPercent,
     fontVariant: ['tabular-nums'],
   },
   downloadName: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '500',
+    ...DocText.progressName,
     maxWidth: '80%',
     textAlign: 'center',
   },
   downloadBytes: {
-    fontSize: 12,
-    lineHeight: 16,
+    ...DocText.progressBytes,
   },
   cancelButton: {
     paddingHorizontal: Spacing.three,
@@ -838,31 +829,27 @@ const styles = StyleSheet.create({
     marginTop: Spacing.two,
   },
   cancelText: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...DocText.cancel,
   },
   card: {
     width: '100%',
-    maxWidth: 420,
+    maxWidth: DocMetrics.cardMaxWidth,
     borderRadius: Radii.md,
     padding: Spacing.four,
     alignItems: 'center',
     gap: Spacing.two,
   },
   cardTitle: {
-    fontSize: 17,
-    lineHeight: 22,
-    fontWeight: '600',
+    ...DocText.cardTitle,
     textAlign: 'center',
   },
   cardBody: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...DocText.cardBody,
     textAlign: 'center',
   },
   infoIcon: {
-    width: 76,
-    height: 76,
+    width: DocMetrics.infoIcon,
+    height: DocMetrics.infoIcon,
     borderRadius: Radii.lg,
     alignItems: 'center',
     justifyContent: 'center',
@@ -873,7 +860,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.one,
   },
   primaryButton: {
-    minHeight: 46,
+    minHeight: DocMetrics.buttonHeight,
     borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
     flexDirection: 'row',
@@ -882,27 +869,23 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   primaryText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
+    ...DocText.button,
   },
   secondaryButton: {
-    minHeight: 46,
+    minHeight: DocMetrics.buttonHeight,
     borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.two,
   },
   secondaryText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '500',
+    ...DocText.buttonSecondary,
   },
   disabled: {
-    opacity: 0.45,
+    opacity: DocMetrics.disabledOpacity,
   },
   reader: {
     flex: 1,
@@ -934,14 +917,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     alignSelf: 'center',
     borderRadius: Radii.sm,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: DocMetrics.pagePillPaddingX,
+    paddingVertical: DocMetrics.pagePillPaddingY,
+    backgroundColor: DocMetrics.pagePillSurface,
   },
   pageText: {
-    color: '#ffffff',
-    fontSize: 12,
-    lineHeight: 16,
+    ...DocText.page,
+    color: DocMetrics.pagePillText,
     fontVariant: ['tabular-nums'],
   },
 });
