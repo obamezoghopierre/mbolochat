@@ -45,12 +45,15 @@ import type { FeedPost } from '@/lib/types';
 export function DiscoverView({
   topPadding,
   onReelsOpenChange,
+  isActive = false,
 }: {
   /**
    * Hauteur réservée au-dessus de la grille : dans le fil, la barre d'onglets
    * du haut occupe déjà la zone.
    */
   topPadding?: number;
+  /** Onglet Découvrir visible : le défilement de la grille pilote les barres. */
+  isActive?: boolean;
   /** Prévient le fil quand le lecteur Reels est ouvert (barre du haut masquée). */
   onReelsOpenChange?: (open: boolean) => void;
 }) {
@@ -342,6 +345,7 @@ export function DiscoverView({
           onRefresh={feed.refresh}
           onLoadMore={feed.loadMore}
           onRetryFirst={feed.retryFirst}
+          isActive={isActive}
         />
       </View>
 

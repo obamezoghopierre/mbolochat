@@ -80,6 +80,20 @@ export function DiscoverViewer({
   const height = measuredHeight > 0 ? measuredHeight : viewport.height;
   const [commentsPost, setCommentsPost] = useState<FeedPost | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Miroir de l'état des surcouches du pager (tap sur photo) :
+  // la barre du haut et son dégradé suivent le même mouvement.
+  const [chromeVisible, setChromeVisible] = useState(true);
+  const chromeOpacity = useSharedValue(1);
+  // Fonction simple (pas useCallback) : la mutation du shared value y est
+  // acceptée par le compilateur React, contrairement à dans un callback
+  // mémoïsé (règle react-hooks/immutability).
+  const handleChromeVisible = (visible: boolean) => {
+    setChromeVisible(visible);
+    chromeOpacity.value = withTiming(visible ? 1 : 0, { duration: Motion.base });
+  };
+  const chromeFadeStyle = useAnimatedStyle(() => ({
+    opacity: chromeOpacity.value,
+  }));
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Glisser vers le bas pour fermer, comme l'écran publication d'Instagram :
   // la visionneuse suit le doigt depuis la bande du haut et se referme au
@@ -320,10 +334,17 @@ export function DiscoverViewer({
           hideOverlays={commentsPost !== null}
           onLoadMore={onLoadMore}
           onRefresh={onRefresh}
+          onViewerChromeVisibleChange={handleChromeVisible}
           actions={pagerActions}
         />
 
-        <TopScrim inset={insets.top} />
+        {/* Le dégradé haut de la visionneuse s'efface avec les surcouches :
+            photo masquée = photo seule, plein écran. */}
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, chromeFadeStyle]}>
+          {chromeVisible ? <TopScrim inset={insets.top} /> : null}
+        </Animated.View>
 
         {/* Bande de glissement vers le bas pour fermer. Aucune poignée
             visible, comme la visionneuse d'Instagram ; elle est rendue après le
@@ -337,10 +358,12 @@ export function DiscoverViewer({
 
         {/* Barre du haut : retour à gauche ; le son se règle par la pastille
             de la vidéo (visible en pause) ou d'un tap — pas de doublon ici.
-            `box-none` laisse passer les touches dans les zones vides. */}
-        <View
-          pointerEvents="box-none"
-          style={[styles.topBar, { top: insets.top + Spacing.one }]}>
+            `box-none` laisse passer les touches dans les zones vides. Sur une
+            photo, elle s'efface avec les surcouches des pages au tap,
+            pour laisser la photo occuper tout l'écran. */}
+        <Animated.View
+          pointerEvents={chromeVisible ? 'box-none' : 'none'}
+          style={[styles.topBar, { top: insets.top + Spacing.one }, chromeFadeStyle]}>
           <View pointerEvents="box-none" style={styles.topBarInner}>
             <Pressable
               accessibilityRole="button"
@@ -351,7 +374,7 @@ export function DiscoverViewer({
               <Icon icon={ChevronLeft} size={Spacing.five} color={FeedSurface.onMedia} />
             </Pressable>
           </View>
-        </View>
+        </Animated.View>
 
         {/* Chargement de la page suivante, au-dessus du tab bar. */}
         {hasMore ? (

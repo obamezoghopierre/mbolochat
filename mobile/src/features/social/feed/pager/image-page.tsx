@@ -3,7 +3,7 @@ import { useEventListener } from 'expo';
 import { BadgeCheck, Ellipsis, MapPin, Volume2, VolumeX } from 'lucide-react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -61,6 +61,11 @@ const MAX_ZOOM = 3;
 const PAGE_SPRING = { damping: 30, stiffness: 240, mass: 0.9 } as const;
 /** Le badge « 2/5 » s'efface après ce délai sans changement de photo. */
 const PAGE_BADGE_VISIBLE_MS = 2500;
+/**
+ * Fenêtre du double-tap (j'aime) : le tap simple diffère d'autant la bascule
+ * du son pour qu'un second tap l'annule, sinon chaque j'aime couperait l'audio.
+ */
+const DOUBLE_TAP_DELAY_MS = 280;
 
 /**
  * Publication photo ou carrousel au format Instagram : en-tête au-dessus,
@@ -259,22 +264,53 @@ export function ImagePage({
       zoom.value = withTiming(1, { duration: 180 });
     });
 
+  // Annulation du son différé (hors visionneuse) : le double-tap j'aime ne
+  // doit pas couper le son au premier tap.
+  const pendingSoundRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Diffère/annule le son (hors visionneuse) : le double-tap j'aime ne doit
+  // pas couper le son au premier tap. Les refs ne sont touchées que depuis
+  // un geste utilisateur, jamais pendant le render — le compilateur ne peut
+  // pas le déduire à travers `runOnJS`, d'où les dérogations ci-dessous.
+  const scheduleSoundToggle = () => {
+    if (pendingSoundRef.current) {
+      clearTimeout(pendingSoundRef.current);
+    }
+    pendingSoundRef.current = setTimeout(onToggleSound, DOUBLE_TAP_DELAY_MS);
+  };
+  const cancelSoundToggle = () => {
+    if (pendingSoundRef.current) {
+      clearTimeout(pendingSoundRef.current);
+      pendingSoundRef.current = null;
+    }
+  };
+
+  // Tap simple : agit IMMÉDIATEMENT (composition Simultaneous, pas Exclusive
+  // — aucune attente de la fenêtre du double-tap). En visionneuse, il masque
+  // ou réaffiche les surcouches sur-le-champ ; un double-tap corrige derrière
+  // (j'aime + réaffichage — le cœur couvre le micro-rebond du fondu).
+  const singleTap = Gesture.Tap()
+    .maxDuration(250)
+    // eslint-disable-next-line react-hooks/refs -- refs touchées uniquement depuis un geste utilisateur
+    .onEnd((_event, success) => {
+      if (success) {
+        if (fullScreen && chrome.onToggleChrome) {
+          runOnJS(chrome.onToggleChrome)();
+        } else {
+          runOnJS(scheduleSoundToggle)();
+        }
+      }
+    });
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
-    .maxDelay(280)
+    .maxDelay(DOUBLE_TAP_DELAY_MS)
+    // eslint-disable-next-line react-hooks/refs -- refs touchées uniquement depuis un geste utilisateur
     .onEnd((event, success) => {
       if (success) {
         runOnJS(onDoubleTapLike)({ x: event.x, y: event.y });
-      }
-    });
-
-  // Vidéo du carrousel : un tap coupe ou remet le son, l'appui long met en
-  // pause, comme les Reels. Sur une photo, le tap simple ne fait rien.
-  const singleTap = Gesture.Tap()
-    .maxDuration(250)
-    .onEnd((_event, success) => {
-      if (success) {
-        runOnJS(onToggleSound)();
+        runOnJS(cancelSoundToggle)();
+        if (fullScreen && chrome.onShowChrome) {
+          runOnJS(chrome.onShowChrome)();
+        }
       }
     });
   const hold = Gesture.LongPress()
@@ -289,7 +325,7 @@ export function ImagePage({
   const gestures = Gesture.Simultaneous(
     pinch,
     hold,
-    Gesture.Race(pan, Gesture.Exclusive(doubleTap, singleTap)),
+    Gesture.Race(pan, Gesture.Simultaneous(doubleTap, singleTap)),
   );
 
   const rowStyle = useAnimatedStyle(() => ({

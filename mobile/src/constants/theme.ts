@@ -121,6 +121,8 @@ export const Fonts = Platform.select({
 
 /** Grille de 4 px. */
 export const Spacing = {
+  /** Optical padding of micro-badges (LIVE, duration): 1 px vertical. */
+  micro: 1,
   half: 2,
   one: 4,
   two: 8,
@@ -268,6 +270,17 @@ export const FeedSurface = {
   onMediaSoft: "rgba(255,255,255,0.86)",
   onMediaFaint: "rgba(255,255,255,0.62)",
   scrimTop: "rgba(0,0,0,0.38)",
+  /**
+   * Noir des dégradés de lisibilité (dégradé haut du fil) : la couleur de
+   * base du `stopColor`, l'opacité étant réglée par le dégradé lui-même.
+   */
+  scrimBase: "#000000",
+  /** Pastilles posées sur les vignettes (LIVE, lecture, durée) du sélecteur. */
+  thumbBadge: "rgba(0,0,0,0.55)",
+  /** Pastille de durée, un cran plus dense (texte micro par-dessus). */
+  thumbBadgeStrong: "rgba(0,0,0,0.6)",
+  /** Cellule vidéo dont la vignette n'est pas encore générée. */
+  thumbPending: "#1A1A20",
   glass: "rgba(255,255,255,0.16)",
   glassStrong: "rgba(255,255,255,0.26)",
   glassPressed: "rgba(255,255,255,0.32)",
@@ -825,6 +838,13 @@ export const MediaSurface = {
   glassStrong: "rgba(255,255,255,0.22)",
   border: "rgba(255,255,255,0.22)",
   recording: "#FF453A",
+  /** Erreur affichée sur les écrans média (aperçu de publication, caméra). */
+  error: "#FF5A5F",
+  /**
+   * Noir des dégradés de lisibilité posés sur un média (bas de vidéo) :
+   * couleur de base du `stopColor`, l'opacité vient des arrêts du dégradé.
+   */
+  scrimBase: "#000000",
   /** Balayage lumineux du squelette de chargement des grilles de contenu. */
   shimmer: "rgba(255,255,255,0.10)",
 } as const;

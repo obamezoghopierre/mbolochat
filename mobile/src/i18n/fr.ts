@@ -1111,6 +1111,8 @@ export const fr = {
     reportError: 'Signalement impossible. Réessaie.',
     seeMore: 'voir plus',
     seeLess: 'voir moins',
+    /** Ligne « son » d'une vidéo : l'audio d'origine, convention TikTok. */
+    originalSoundOf: (author: string) => `Son original · ${author}`,
     /** Carte de post texte : ouvre le lecteur plein écran. */
     seeFullPost: 'Voir plus',
     nextPage: 'Page suivante',

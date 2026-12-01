@@ -9,6 +9,7 @@ import { ThemedText } from '@/components/themed-text';
 import { FeedMetrics, FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 import { resolveMediaUrl } from '@/lib/media-url';
+import { hasPlayableVideo } from './feed-media';
 import { OnMediaShadow, feedText } from './feed-tokens';
 import { renderTokens } from './rich-text';
 import type { FeedPost } from '@/lib/types';
@@ -156,12 +157,20 @@ export const PostInfoBlock = memo(function PostInfoBlock({
         </Pressable>
       ) : null}
 
-      <View style={styles.soundRow}>
-        <SoundDisc />
-        <ThemedText numberOfLines={1} style={[feedText.sound, OnMediaShadow, styles.soundText]}>
-          {post.author.displayName}
-        </ThemedText>
-      </View>
+      {/* Ligne « son » : uniquement sur les publications qui ont réellement
+          de l'audio (vidéo). Une photo n'a pas de son — l'afficher serait
+          une fausse donnée. Le libellé est factuel : le son d'une vidéo est
+          son audio d'origine (« Son original · auteur », convention TikTok).
+          La bibliothèque de sons (réutilisation, page son) viendra la
+          remplacer par le titre réel du son. */}
+      {hasPlayableVideo(post) ? (
+        <View style={styles.soundRow}>
+          <SoundDisc />
+          <ThemedText numberOfLines={1} style={[feedText.sound, OnMediaShadow, styles.soundText]}>
+            {fr.social.originalSoundOf(post.author.displayName)}
+          </ThemedText>
+        </View>
+      ) : null}
     </View>
   );
 });

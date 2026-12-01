@@ -27,6 +27,7 @@ import { ThemedText } from '@/components/themed-text';
 import { DiscoverMetrics, MediaSurface, Radii, Spacing } from '@/constants/theme';
 import { HeartBurstOverlay } from '../feed/pager/heart-burst';
 import { compactCount, extraMediaCount } from '../feed/pager/feed-media';
+import { trackFeedScroll } from '@/lib/feed-chrome';
 import { useTheme } from '@/hooks/use-theme';
 import { discoverFr } from '@/i18n/discover-fr';
 import { fr } from '@/i18n/fr';
@@ -78,6 +79,12 @@ interface DiscoverExploreGridProps {
   onRefresh: () => void;
   onLoadMore: () => void;
   onRetryFirst: () => void;
+  /**
+   * Grille visible (onglet Découvrir actif) : son défilement pilote le
+   * masquage des barres, comme les fils libres — sinon les barres ne
+   * réagissent pas ici, contrairement aux autres onglets.
+   */
+  isActive?: boolean;
 }
 
 /**
@@ -103,6 +110,7 @@ export const DiscoverExploreGrid = forwardRef<
     onRefresh,
     onLoadMore,
     onRetryFirst,
+    isActive = false,
   },
   ref,
 ) {
@@ -222,6 +230,12 @@ export const DiscoverExploreGrid = forwardRef<
       // contenu est plus court que l'écran, sans calcul de hauteur ici.
       onEndReached={onLoadMore}
       onEndReachedThreshold={DiscoverMetrics.endReachScreens}
+      onScroll={
+        isActive
+          ? (event) => trackFeedScroll(event.nativeEvent.contentOffset.y)
+          : undefined
+      }
+      scrollEventThrottle={isActive ? 16 : undefined}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}

@@ -1,4 +1,6 @@
 import { Image } from "expo-image";
+
+import { resolveMediaUrl } from "@/lib/media-url";
 import {
   Bookmark,
   Clapperboard,
@@ -107,7 +109,11 @@ function thumbnail(post: FeedPost): {
   if (!media) {
     return { uri: null, media: null };
   }
-  return { uri: media.kind === "video" ? media.posterUrl : media.url, media };
+  // L'API sert des chemins relatifs signés (`/social-cdn/…`) : résolus vers
+  // l'origine API de l'appareil (voir `resolveMediaUrl`), sinon l'image ne
+  // charge jamais hors du réseau du serveur.
+  const raw = media.kind === "video" ? media.posterUrl : media.url;
+  return { uri: resolveMediaUrl(raw), media };
 }
 
 /** Vignette de grille : média carré, pastilles vidéo/carrousel/épinglé. */

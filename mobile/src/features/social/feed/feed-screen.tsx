@@ -48,6 +48,7 @@ import {
   feedChromeHidden,
   resetFeedChromeTracking,
   showFeedChrome,
+  trackFeedScroll,
 } from "@/lib/feed-chrome";
 import { markLaunchReady } from "@/lib/launch-gate";
 import { resolveMediaUrl } from "@/lib/media-url";
@@ -282,6 +283,7 @@ export function FeedScreen() {
                   <DiscoverView
                     topPadding={insets.top + FLOW_TOP_BAR}
                     onReelsOpenChange={setReelsOpen}
+                    isActive={entry.id === tab}
                   />
                 ) : (
                   <View style={[styles.screen, { width }]} />
@@ -795,6 +797,15 @@ function FeedSurfaceView({
         // la hauteur, le contenu défile au lieu d'être rogné en haut/bas.
         <ScrollView
           style={styles.container}
+          // Même règle que les fils : le défilement de l'état vide (message +
+          // suggestions) pilote les barres, seulement quand l'onglet est
+          // visible — sinon les barres ne réagiraient pas ici.
+          onScroll={
+            playbackActive
+              ? (event) => trackFeedScroll(event.nativeEvent.contentOffset.y)
+              : undefined
+          }
+          scrollEventThrottle={16}
           contentContainerStyle={[
             styles.emptyFill,
             { paddingTop: topInset + FLOW_TOP_BAR, paddingBottom: barInset },

@@ -50,6 +50,21 @@ export interface FeedPageChrome {
   /** Feuille de commentaires ouverte : le média s'affiche sans contrôles. */
   hideOverlays: boolean;
   /**
+   * Visionneuse plein écran : surcouches (rail, infos, dégradé haut)
+   * visibles ou non. Seule la page photo les masque — automatiquement
+   * après quelques secondes puis au tap — pour laisser la photo occuper
+   * tout l'écran ; la page vidéo garde ses contrôles en permanence, les
+   * deux visionneuses devant se différencier.
+   */
+  chromeVisible?: boolean;
+  /** Tap simple en visionneuse photo : montre/cache les surcouches. */
+  onToggleChrome?: () => void;
+  /**
+   * Double-tap en visionneuse photo : après le j'aime, les surcouches sont
+   * réaffichées (le premier tap du double les avoir fait bouger).
+   */
+  onShowChrome?: () => void;
+  /**
    * Fil d'accueil façon Instagram : la carte prend sa hauteur naturelle dans
    * une liste à défilement libre, au lieu d'occuper un écran entier.
    */

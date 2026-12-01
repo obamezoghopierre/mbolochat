@@ -365,7 +365,7 @@ export default function CreatePreviewScreen() {
             </View>
           ) : null}
           {error ? (
-            <ThemedText type="caption" style={{ color: '#FF5A5F' }}>
+            <ThemedText type="caption" style={{ color: MediaSurface.error }}>
               {error}
             </ThemedText>
           ) : null}
@@ -459,7 +459,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.two,
     paddingVertical: Spacing.half,
     borderRadius: Radii.full,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: MediaSurface.overlay,
   },
   counterText: { ...Type.caption, color: MediaSurface.onSurface },
   composer: {
