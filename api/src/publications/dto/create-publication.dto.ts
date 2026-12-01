@@ -161,6 +161,15 @@ export class CreatePublicationDto {
   assetIds?: string[];
 
   /**
+   * Son repris de la bibliothèque (`/sounds`). Réservé à une vidéo : une
+   * photo n'a pas d'audio. Sans `soundId`, la vidéo crée automatiquement son
+   * propre « Son original · auteur », réutilisable par les autres.
+   */
+  @IsOptional()
+  @IsString()
+  soundId?: string;
+
+  /**
    * Publication citée (« Citer »). La citation copie les médias de
    * l'originale : `assetIds` doit alors être vide, et seules les
    * publications publiques d'un compte public peuvent être citées.

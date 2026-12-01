@@ -17,6 +17,7 @@ import { MediaModule } from './media/media.module.js';
 import { ModerationModule } from './moderation/moderation.module.js';
 import { PresenceModule } from './presence/presence.module.js';
 import { PublicationsModule } from './publications/publications.module.js';
+import { SoundsModule } from './sounds/sounds.module.js';
 import { RankingModule } from './ranking/ranking.module.js';
 import { SearchModule } from './search/search.module.js';
 import { SocialMediaModule } from './social-media/social-media.module.js';
@@ -55,6 +56,7 @@ import { UsersModule } from './users/users.module.js';
     ModerationModule,
     PresenceModule,
     PublicationsModule,
+    SoundsModule,
     RankingModule,
     SocialMediaModule,
     SocialNotificationsModule,

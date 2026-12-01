@@ -42,6 +42,7 @@ import {
   publicationSaves,
   publicationViews,
   publications,
+  sounds,
   userSocialSettings,
   users,
   type TextPageStyle,
@@ -116,6 +117,11 @@ export interface PublicationView {
   id: string;
   /** Médias attachés, dans l'ordre du carrousel. */
   media: PublicationMediaView[];
+  /**
+   * Son de la publication (vidéo uniquement) : titre de la bibliothèque et
+   * nombre d'utilisations. `null` pour une photo ou un post texte.
+   */
+  sound?: { id: string; title: string; usageCount: number } | null;
   kind: 'post' | 'reel';
   format: 'text' | 'image' | 'carousel' | 'video';
   caption: string | null;
@@ -547,6 +553,56 @@ export class PublicationsService {
               : 'text';
 
       const now = new Date();
+      // Son : une vidéo crée automatiquement son « Son original · auteur »,
+      // réutilisable par les autres ; une reprise (`soundId`) rattache la
+      // publication au son choisi et incrémente son compteur côté serveur.
+      // Une photo n'a pas d'audio : aucun son. Le client ne touche jamais
+      // `usageCount`.
+      let soundId: string | null = null;
+      if (format === 'video') {
+        if (dto.soundId) {
+          // Le son doit exister et appartenir à un compte visible : reprendre
+          // le son d'un compte privé ou supprimé exposerait son contenu, ce
+          // que la bibliothèque interdit déjà (voir `SoundsService`).
+          const [reusable] = await tx
+            .select({
+              id: sounds.id,
+              privateAccount: users.privateAccount,
+              deletedAt: users.deletedAt,
+            })
+            .from(sounds)
+            .leftJoin(users, eq(users.id, sounds.createdById))
+            .where(eq(sounds.id, dto.soundId))
+            .limit(1);
+          if (!reusable || reusable.privateAccount === true || reusable.deletedAt !== null) {
+            throw new BadRequestException('Son introuvable.');
+          }
+          // Incrément atomique : deux reprises simultanées ne doivent pas
+          // s'écraser (lecture puis écriture perdrait un usage).
+          await tx
+            .update(sounds)
+            .set({ usageCount: sql`${sounds.usageCount} + 1` })
+            .where(eq(sounds.id, reusable.id));
+          soundId = reusable.id;
+        } else {
+          const [authorRow] = await tx
+            .select({ displayName: users.displayName })
+            .from(users)
+            .where(eq(users.id, authorId))
+            .limit(1);
+          const [createdSound] = await tx
+            .insert(sounds)
+            .values({
+              title: `Son original · ${authorRow?.displayName ?? ''}`.trim(),
+              assetId: ordered[0].id,
+              createdById: authorId,
+              durationMs: ordered[0].durationMs ?? null,
+              usageCount: 1,
+            })
+            .returning({ id: sounds.id });
+          soundId = createdSound.id;
+        }
+      }
       const [row] = await tx
         .insert(publications)
         .values({
@@ -587,6 +643,7 @@ export class PublicationsService {
           hideLikeCount: dto.hideLikeCount === true,
           moderationStatus: flagged ? 'flagged' : 'pending',
           quotedPublicationId: quoted?.id ?? null,
+          soundId,
           clientId: dto.clientId,
           createdAt: now,
           // Score matérialisé dès la création : le feed pagine dessus.
@@ -2732,11 +2789,28 @@ export class PublicationsService {
         ? await loadLikedByFollowed(this.db, [row.id], viewerId)
         : new Map<string, AuthorCard>();
 
+    // Son rattaché (vidéo seulement) : titre et compteur d'utilisations,
+    // lus à la volée pour rester justes après chaque reprise.
+    const soundRow = row.soundId
+      ? (
+          await this.db
+            .select({
+              id: sounds.id,
+              title: sounds.title,
+              usageCount: sounds.usageCount,
+            })
+            .from(sounds)
+            .where(eq(sounds.id, row.soundId))
+            .limit(1)
+        )[0] ?? null
+      : null;
+
     return {
       id: row.id,
       media: mediaMap.get(row.id) ?? [],
       kind: row.kind,
       format: row.format,
+      sound: soundRow,
       caption: row.caption,
       textBackground: row.textBackground ?? null,
       pages: row.textPages ?? null,
