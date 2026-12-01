@@ -1,4 +1,4 @@
-import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 /** Plafonds du formulaire de dépôt de piste, alignés sur les contraintes SQL. */
 export const MAX_SOUND_TITLE_LENGTH = 120;
