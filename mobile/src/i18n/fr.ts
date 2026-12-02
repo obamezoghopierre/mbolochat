@@ -1263,6 +1263,41 @@ export const fr = {
     createMixedMedia: 'Une vidéo se publie seule : choisis-la sans autre média.',
     createLibraryTitle: 'Récentes',
     createNext: 'Suivant',
+    /** Éditeur de publication (étape 2, façon Instagram). */
+    editTitle: 'Nouvelle publication',
+    /** Onglets de l'éditeur : recadrage/réglages, puis filtres. */
+    editTabEdit: 'Éditer',
+    editTabFilter: 'Filtrer',
+    /** Retour à l'étape précédente, avec perte des modifications en cours. */
+    editBack: 'Retour',
+    /** Valider l'édition et passer au partage. */
+    editNext: 'Suivant',
+    /** Indicateur « 2 / 5 » posé sur le média du carrousel. */
+    editCounter: (index: number, total: number) => `${index} / ${total}`,
+    /** Choix du cadrage, comme le bouton « Recadrer » d'Instagram. */
+    editCrop: 'Recadrer',
+    editCropTitle: 'Recadrer',
+    editCropDone: 'Terminé',
+    editAspectOriginal: 'Original',
+    editAspectSquare: 'Carré',
+    editAspectPortrait: 'Portrait',
+    editAspectLandscape: 'Paysage',
+    /** Rotation par quart de tour. */
+    editRotate: 'Pivoter',
+    /** Réinitialise le cadrage et la rotation du média affiché. */
+    editReset: 'Réinitialiser',
+    /** Texte alternatif, pour les lecteurs d'écran. */
+    editAltText: 'Texte alternatif',
+    editAltTextPlaceholder: 'Décris cette image pour les personnes malvoyantes',
+    editAltTextHint: 'Sert aux lecteurs d’écran. Facultatif.',
+    editAltTextCount: (length: number, max: number) => `${length}/${max}`,
+    /** Bandelette du carrousel : choisir le média à éditer. */
+    editStripLabel: 'Médias de la publication',
+    editMediaLabel: (index: number) => `Média ${index}`,
+    /** Gestes de recadrage, lus par le lecteur d'écran. */
+    editCropHint: 'Pince pour zoomer, glisse pour déplacer l’image.',
+    /** Un média non pris en charge par l'éditeur. */
+    editUnsupported: 'Ce média ne peut pas être modifié.',
     createLibraryPermissionTitle: 'Accès à la photothèque',
     createLibraryPermissionBody:
       'Autorise MboloChat à voir tes photos et vidéos pour les publier.',

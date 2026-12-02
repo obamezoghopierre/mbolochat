@@ -33,6 +33,7 @@ import type {
   PublicationComment,
   PresenceSnapshot,
   ContentFeedback,
+  MediaCrop,
   SocialMediaAsset,
   SocialUploadTicket,
   ReportReason,
@@ -52,6 +53,17 @@ import type {
   SoundUsePage,
   SoundUseSort,
 } from "./types";
+
+/**
+ * Composition d'un média envoyée avec `assetIds` : cadrage en fractions
+ * (0–1), rotation en quarts de tour, texte alternatif. C'est ce que l'éditeur
+ * enregistre, et ce que le fil rejoue.
+ */
+export interface PublicationMediaEdit {
+  crop?: MediaCrop | null;
+  rotation?: 0 | 90 | 180 | 270;
+  altText?: string | null;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -315,8 +327,15 @@ export const api = {
       location?: string;
       commentsDisabled?: boolean;
       hideLikeCount?: boolean;
-      /** Filtre visuel d'une publication média (clé de `MEDIA_FILTERS`). */
+      /** Filtre visuel d'une publication média (clé servi par l'API). */
       mediaFilter?: string;
+      /**
+       * Composition de chaque média, alignée sur `assetIds` par index :
+       * cadrage, rotation, texte alternatif. Une entrée absente = rendu brut.
+       */
+      mediaEdits?: PublicationMediaEdit[];
+      /** Couverture choisie d'une vidéo seule (`poster` ou `poster:<n>`). */
+      posterKey?: string | null;
       /** Piste reprise dans une vidéo (uniquement sur une vidéo seule). */
       soundId?: string;
       /** Point de départ de la piste, en millisecondes (ignoré sans `soundId`). */
@@ -669,6 +688,16 @@ export const api = {
   /** Hashtags les plus utilisés, pour l'écran Découvrir. */
   trendingHashtags(token: string) {
     return request<SearchHashtag[]>("/hashtags/trending?limit=20", { token });
+  },
+
+  /**
+   * Clés de filtres acceptées à la publication. Le serveur est l'autorité :
+   * une clé inconnue du serveur ferait échouer la publication en 400.
+   */
+  mediaFilters(token: string) {
+    return request<{ filters: string[] }>("/publications/media-filters", {
+      token,
+    });
   },
 
   /** Activité : notifications sociales, du plus récent au plus ancien. */

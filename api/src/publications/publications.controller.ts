@@ -16,7 +16,10 @@ import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import type { JwtPayload } from '../auth/jwt-payload.js';
-import { CreatePublicationDto } from './dto/create-publication.dto.js';
+import {
+  CreatePublicationDto,
+  MEDIA_FILTERS,
+} from './dto/create-publication.dto.js';
 import { UpdatePublicationDto } from './dto/update-publication.dto.js';
 import { CreateCommentDto, CommentReactDto, ReactDto, RecordViewDto } from './dto/interactions.dto.js';
 import {
@@ -33,6 +36,22 @@ export class PublicationsController {
   @Post()
   async create(@CurrentUser() current: JwtPayload, @Body() body: CreatePublicationDto) {
     return this.publications.create(current.sub, body);
+  }
+
+  /**
+   * Clés de filtres acceptées à la publication.
+   *
+   * Le serveur est l'autorité : le client lit cette liste au lieu de garder sa
+   * propre copie. Sans cela, une clé ajoutée côté mobile était rejetée en 400
+   * par `@IsIn(MEDIA_FILTERS)` jusqu'au redéploiement de l'API. Seules les
+   * clés sortent — le rendu de chaque filtre reste côté client.
+   *
+   * Déclarée avant `@Get(':id')` : sinon `media-filters` serait pris pour un
+   * identifiant de publication.
+   */
+  @Get('media-filters')
+  mediaFilters(): { filters: readonly string[] } {
+    return { filters: MEDIA_FILTERS };
   }
 
   @Get(':id')

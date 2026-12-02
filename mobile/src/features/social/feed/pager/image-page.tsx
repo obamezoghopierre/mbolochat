@@ -21,10 +21,13 @@ import { ThemedText } from '@/components/themed-text';
 import { StaggerReveal } from '@/components/stagger-reveal';
 import { FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
+import { CroppedImage } from '@/features/social/create/cropped-media';
+import { mediaAspect } from '@/features/social/create/edit-crop';
+import { MediaFrame } from '@/features/social/create/media-frame';
 import { fr } from '@/i18n/fr';
 import { formatRelativeTimestamp } from '@/lib/format';
 import { resolveMediaUrl } from '@/lib/media-url';
-import type { FeedPost } from '@/lib/types';
+import type { FeedPost, MediaCrop } from '@/lib/types';
 import { LikedByLine } from '../liked-by-line';
 import type { FeedActions, FeedActionState } from './action-rail';
 import { feedText, useTextPostTones } from './feed-tokens';
@@ -146,7 +149,12 @@ export function ImagePage({
   // qui rogne chaque diapositive (vidéo comprise) au ratio de la première.
   const first = media[0];
   const rawAspect =
-    first?.width && first?.height ? first.width / first.height : MIN_ASPECT;
+    mediaAspect(
+      first?.crop ?? null,
+      first?.rotation ?? 0,
+      first?.width ?? 0,
+      first?.height ?? 0,
+    ) ?? MIN_ASPECT;
   const aspect = Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, rawAspect));
 
   // En-tête et pied mesurés : la photo prend son ratio s'il tient, sinon la
@@ -531,10 +539,14 @@ export function ImagePage({
                             bascule qui produisait le flash. Quel que soit le
                             retard du décodeur, une image reste affichée. */}
                         {entry.posterUrl ? (
-                          <Image
-                            source={{ uri: entry.posterUrl }}
-                            style={StyleSheet.absoluteFill}
-                            contentFit="cover"
+                          <CroppedImage
+                            uri={entry.posterUrl}
+                            crop={entry.crop}
+                            rotation={entry.rotation}
+                            naturalWidth={entry.width}
+                            naturalHeight={entry.height}
+                            width={mediaWidth}
+                            height={mediaHeight}
                           />
                         ) : null}
                         {/* Une seule vidéo vivante dans l'app : la page visible
@@ -543,16 +555,28 @@ export function ImagePage({
                           <CarouselVideo
                             uri={entry.url!}
                             posterUrl={entry.posterUrl}
+                            crop={entry.crop}
+                            rotation={entry.rotation}
+                            naturalWidth={entry.width}
+                            naturalHeight={entry.height}
+                            width={mediaWidth}
+                            height={mediaHeight}
                             muted={muted}
                             paused={held}
                           />
                         ) : null}
                       </>
                     ) : (
-                      <Image
-                        source={{ uri: entry.url! }}
-                        style={StyleSheet.absoluteFill}
-                        contentFit="cover"
+                      // Cadrage enregistré à la publication, rejoué à
+                      // l'identique : même calcul que l'aperçu de création.
+                      <CroppedImage
+                        uri={entry.url}
+                        crop={entry.crop}
+                        rotation={entry.rotation}
+                        naturalWidth={entry.width}
+                        naturalHeight={entry.height}
+                        width={mediaWidth}
+                        height={mediaHeight}
                         transition={120}
                       />
                     )}
@@ -679,11 +703,23 @@ const POSTER_FADE_MS = 220;
 function CarouselVideo({
   uri,
   posterUrl,
+  crop,
+  rotation,
+  naturalWidth,
+  naturalHeight,
+  width,
+  height,
   muted,
   paused,
 }: {
   uri: string;
   posterUrl: string | null;
+  crop: MediaCrop | null;
+  rotation: number;
+  naturalWidth: number | null;
+  naturalHeight: number | null;
+  width: number;
+  height: number;
   muted: boolean;
   paused: boolean;
 }) {
@@ -737,28 +773,36 @@ function CarouselVideo({
     }
   }, [paused, player]);
   return (
-    <View style={StyleSheet.absoluteFill}>
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        nativeControls={false}
-        surfaceType="textureView"
-        pointerEvents="none"
-        onFirstFrameRender={() => setFirstFrame(true)}
-      />
-      {!posterGone && posterUrl ? (
-        <Animated.View
+    <MediaFrame
+      crop={crop}
+      rotation={rotation}
+      naturalWidth={naturalWidth}
+      naturalHeight={naturalHeight}
+      width={width}
+      height={height}>
+      <View style={StyleSheet.absoluteFill}>
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          nativeControls={false}
+          surfaceType="textureView"
           pointerEvents="none"
-          style={[StyleSheet.absoluteFill, { opacity: posterOpacity }]}>
-          <Image
-            source={{ uri: posterUrl }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
-          />
-        </Animated.View>
-      ) : null}
-    </View>
+          onFirstFrameRender={() => setFirstFrame(true)}
+        />
+        {!posterGone && posterUrl ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { opacity: posterOpacity }]}>
+            <Image
+              source={{ uri: posterUrl }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+            />
+          </Animated.View>
+        ) : null}
+      </View>
+    </MediaFrame>
   );
 }
 

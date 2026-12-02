@@ -22,6 +22,9 @@ function media(overrides: Partial<PublicationMedia> = {}): PublicationMedia {
     url: 'https://cdn/a.webp',
     posterUrl: null,
     altText: null,
+    // Composition par défaut d'un média jamais modifié : ce que l'API renvoie.
+    crop: null,
+    rotation: 0,
     ...overrides,
   };
 }

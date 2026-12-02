@@ -2,7 +2,8 @@
 
 > Backlog daté : les éléments sont traités par ordre de priorité produit.
 
-État au 31 octobre 2026, après le commit `feat: messagerie et appels de groupe, moteur d'appel unifié`.
+État au 1er novembre 2026, après la bibliothèque musicale et les lots 0–1 de
+l'éditeur de publication (socle back-end et éditeur unique photo/vidéo).
 
 ## 1. Vérification matérielle des appels vocaux (bloquant avant la suite)
 
@@ -222,7 +223,124 @@ mesurée dans un navigateur (390 px).
       le champ de recherche de `app/sounds/index.tsx` (aucun jeton de thème
       pour la taille de saisie ; même valeur en dur dans `components/ui.tsx`).
 
-## 10. Pour reprendre
+## 10. Éditeur de publication — plan par lots
+
+Objectif : un **éditeur unique photo + vidéo**, comme l'étape « Éditer » des
+carrousels Instagram, à la place de l'écran « aperçu » actuel. L'audit complet
+(outils manquants, défauts UI, blocages serveur) a servi de base à ce découpage :
+chaque lot est livrable et vérifiable seul, et le suivant suppose le précédent.
+
+Le principe d'architecture retenu est **déclaratif** : l'éditeur n'envoie pas
+d'image retouchée, il enregistre une composition (cadrage, rotation, réglages,
+texte alternatif) que le fil rejoue. C'est ce qui garde « ce qui est montré est
+ce qui est publié » et préserve le modèle de filtres existant.
+
+### Lot 0 — Socle back-end · `[x]` fait, reste à valider sur appareil
+
+- [x] migration `0070_old_toro.sql` : `publication_media.crop` (jsonb),
+      `.rotation` (smallint), `.poster_key` (text), 6 contraintes `CHECK`
+      (cadrage dans 0–1, `x + w ≤ 1`, rotation ∈ {0,90,180,270}) posées
+      `NOT VALID` puis validées, plus un `.down.sql` manuel ;
+- [x] contrat API : `mediaEdits[]` aligné sur `assetIds`, `posterKey`,
+      `altText` par média — à la création **et** en `PATCH` ; cadrage conservé
+      quand l'ordre du carrousel change ;
+- [x] validation serveur : `x + w ≤ 1` contrôlé au service (décorateur
+      impossible), liste plus longue que les médias refusée, couverture limitée
+      à une vidéo seule et au motif `poster`/`poster:<n>` ;
+- [x] borne de durée vidéo côté serveur (3 min) : la galerie pouvait fournir
+      plus long que la caméra, le fichier partait au transcodage ;
+- [x] `GET /publications/media-filters` : le serveur devient l'autorité des
+      clés de filtres (fin de la double liste qui rejetait en 400 une clé
+      ajoutée côté mobile) ;
+- [x] `crop` + `rotation` remontés au fil dans chaque média ;
+- [x] vérifications : migration appliquée sur base existante (26 lignes),
+      contraintes validées et testées en SQL, `.down.sql` testé, 256 tests
+      unitaires API, `media-edit.e2e-spec.ts` **11/11** sur vraie base ;
+- [ ] **à valider par toi** : démarrage de l'API sans erreur de migration, puis
+      publication normale d'une photo / vidéo / carrousel inchangée dans le fil.
+
+### Lot 1 — L'éditeur unique · `[x]` fait, reste à valider sur appareil
+
+- [x] route `app/create/edit.tsx`, étape 2 du flux : le sélecteur et la caméra
+      y mènent désormais, au lieu de `create/preview` ;
+- [x] **un seul écran pour photo et vidéo** : média plein cadre, bandelette de
+      vignettes du carrousel, onglets `Éditer` / `Filtrer` ;
+- [x] recadrage aux gestes (`crop-frame.tsx`) : glisser pour déplacer, pincer
+      pour zoomer, grille des tiers pendant le geste ; les gestes restent sur
+      le thread UI (Reanimated), le cadrage ne remonte à React qu'au relâchement ;
+- [x] choix du format (Original / Carré / Portrait / Paysage) dans une feuille,
+      rotation par quarts de tour, réinitialisation, texte alternatif par média ;
+- [x] **mathématique du cadrage isolée et testée** (`features/social/create/
+      edit-crop.ts`, 26 tests) : fractions du média, `cropForAspect`,
+      `translateCrop`, `zoomCrop`, `cropImageFrame`, `rotatedSize`, `mediaAspect` ;
+- [x] **état d'édition testé** (`edit-state.ts`, 31 tests) : un média jamais
+      touché n'envoie pas d'entrée, ce qui évite de stocker un cadrage « média
+      entier » qui passerait pour un choix ;
+- [x] le fil **rejoue** le cadrage (`cropped-media.tsx`, partagé avec l'aperçu) :
+      l'éditeur ne peut plus mentir sur ce qui sera publié ;
+- [x] `mediaEdits` transmis à la publication depuis `create/preview` ;
+- [x] vérifications : `tsc` mobile et API, 885 tests mobiles, 256 tests API,
+      `expo lint` sans nouvelle erreur (le bruit `chats.tsx` / `feed-pager.tsx`
+      reste) ;
+- [ ] **à valider par toi sur appareil** : recadrage au doigt (glisser, pincer),
+      choix de format, rotation, texte alternatif, bandelette sur un carrousel,
+      et surtout **rendu du cadrage dans le fil après publication**.
+
+### Lot 2 — Réglages photo (onglet « Éditer » complet)
+
+- [ ] luminosité, contraste, saturation, vignette, netteté, structure : un
+      modèle `MediaAdjustments` (7 curseurs, JSONB) et un rendu par calques,
+      **même contrat que les filtres** (pas de nouveau chemin de rendu) ;
+- [ ] intensité des filtres (curseur) + compléter la gamme face à Instagram ;
+- [ ] miroir et redressement fin (rotation libre, pas seulement les quarts) ;
+- [ ] **décision à prendre** : flouter la sortie d'un recadrage très zoomé
+      suppose un retraitement serveur — à trancher avec la limite du modèle
+      déclaratif.
+
+### Lot 3 — Vidéo
+
+- [ ] rognage in/out avec timeline visuelle et aperçu de la frame, enregistré
+      comme `trimStartMs`/`trimEndMs` **et** appliqué par un job worker
+      `video_trim` : sans retraitement, le fichier servi reste l'original ;
+- [ ] choix de couverture (galerie de frames) → `posterKey` (le champ existe
+      déjà côté base et contrat, reste l'interface et la variante worker) ;
+- [ ] garder / couper le son d'origine, et le mixer avec la piste du catalogue.
+
+### Lot 4 — Texte, stickers, composition par-dessus le média
+
+- [ ] `MediaOverlays` en JSONB : texte (police, taille, couleur, fond, rotation,
+      position normalisée), stickers (lieu, mention, hashtag, heure) ;
+- [ ] réutiliser `features/social/text-style.ts`, déjà écrit pour le compositeur
+      texte — ne pas dupliquer le catalogue de polices/couleurs ;
+- [ ] interaction Instagram : appui = poignée, glisser = supprimer.
+
+### Lot 5 — Partage (étape 3) et fusion du compositeur texte
+
+- [ ] un seul écran `create/share` pour média et texte : légende, lieu, piste,
+      paramètres avancés en feuille (fin des chips inline), visibilité avec
+      libellés de `fr.ts` ;
+- [ ] **fusionner `create/text.tsx` dans l'éditeur** : « Texte » ouvre le même
+      écran en mode carte. C'est la brique qui rend l'éditeur réellement unique,
+      et celle qui doit déplacer les brouillons et l'outillage par page sans les
+      perdre ;
+- [ ] brouillon média local + SQLite, comme `lib/text-draft.ts` : quitter
+      l'éditeur avec dix médias ne doit plus tout perdre ;
+- [ ] envoi **parallèle** des médias avec progression par média et reprise
+      (aujourd'hui séquentiel, puis attente `status=ready` en sondant, 180 s
+      max) ;
+- [ ] distinguer « hors réseau » de « échec serveur ».
+
+### Lot 6 — Dette imposée par `AGENTS.md`
+
+- [ ] **valeurs de design codées en dur** : 103 littéraux dans les écrans
+      `create/` + 3 couleurs dans `filter-strip.tsx` (`#5A6472`, `#2A2F3A`,
+      `#333`) — violation directe de la règle UI, à verser dans `theme.ts` ;
+- [ ] libellés anglais dans `create/preview.tsx` (`Public`/`Abonnés`/`Privé`
+      écrits en dur au lieu de `fr.ts`) ;
+- [ ] double audio possible : le `muted` de `PreviewVideo` est un effet
+      impératif, à confirmer sur un appareil lent.
+
+## 11. Pour reprendre
 
 ```bash
 # API (actuellement arrêtée)

@@ -13,6 +13,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { MediaEditDto } from './media-edit.dto.js';
 
 /** Bornes nommées, alignées sur les futurs DTO mobiles. */
 /** Limite d'une publication texte, alignée sur les limites usuelles (~63 200 caractères). */
@@ -159,6 +160,27 @@ export class CreatePublicationDto {
   @ArrayMaxSize(10)
   @IsString({ each: true })
   assetIds?: string[];
+
+  /**
+   * Composition de chaque média (cadrage, rotation, texte alternatif),
+   * alignée sur `assetIds` par index. Une entrée absente ou vide = rendu brut.
+   * C'est ce qui permet à l'éditeur de montrer exactement ce qui sera publié.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => MediaEditDto)
+  mediaEdits?: MediaEditDto[];
+
+  /**
+   * Couverture choisie d'une vidéo, libellé de variante (`poster:<n>`).
+   * Réservé à une vidéo seule ; absent = poster automatique du worker.
+   */
+  @IsOptional()
+  @IsString({ message: 'La couverture doit être un identifiant de variante.' })
+  @MaxLength(64)
+  posterKey?: string | null;
 
   /**
    * Publication citée (« Citer »). La citation copie les médias de

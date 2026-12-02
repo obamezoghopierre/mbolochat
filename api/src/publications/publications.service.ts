@@ -46,6 +46,7 @@ import {
   sounds,
   userSocialSettings,
   users,
+  type MediaCrop,
   type TextPageStyle,
 } from '../db/schema.js';
 import { FollowsService } from '../follows/follows.service.js';
@@ -74,6 +75,12 @@ import {
   COMMENT_REACTION_KINDS,
   MAX_WATCH_MS,
 } from './dto/interactions.dto.js';
+import {
+  DEFAULT_ROTATION,
+  normalizeMediaEdit,
+  type MediaEdit,
+  type MediaEditDto,
+} from './dto/media-edit.dto.js';
 import {
   loadPublicationMedia,
   type PublicationMediaView,
@@ -331,6 +338,24 @@ type PublicationCommentNotification = NonNullable<
 const MAX_SOUND_START_MS = 10 * 60 * 1000;
 
 /**
+ * Durée maximale d'une vidéo publiée, en millisecondes.
+ *
+ * C'est l'autorité : la caméra borne déjà l'enregistrement, mais la galerie
+ * peut fournir n'importe quel fichier. Sans ce contrôle, un clip de dix
+ * minutes partirait au transcodage et serait servi en entier à chaque
+ * lecture du fil. La valeur reprend la borne du compositeur (3 minutes) : un
+ * reel du fil ne dépasse pas 60 s, mais un extrait importé garde une marge.
+ */
+const MAX_VIDEO_DURATION_MS = 3 * 60 * 1000;
+
+/**
+ * Couvertures acceptées : le poster automatique du worker ou une frame choisie
+ * (`poster:3`). Le libellé sert d'identifiant de variante, jamais de clé de
+ * stockage brute — voir `MediaVariant.label` au schéma.
+ */
+const POSTER_KEY_PATTERN = /^poster(?::[0-9]{1,3})?$/;
+
+/**
  * Publications et interactions de base (ADR-0001, plan phase 1).
  *
  * Les règles de visibilité sont celles de `users/visibility.ts`. Les compteurs
@@ -497,6 +522,15 @@ export class PublicationsService {
       );
     }
     const kind = quoted ? 'post' : (dto.kind ?? 'post');
+    // Composition des médias (cadrage, rotation, texte alternatif) : la liste
+    // est alignée sur `assetIds`. Une entrée absente = rendu brut. La
+    // validation des bornes se fait ici, pas dans le décorateur, parce que
+    // `x + w ≤ 1` compare deux champs entre eux.
+    const mediaEdits = this.normalizeMediaEdits(dto.mediaEdits, effectiveAssetIds.length);
+    // Couverture : réservée à une vidéo seule, et seulement si le libellé
+    // désigne une variante réellement produite pour ce média. Sans ce
+    // contrôle, un client pourrait pointer vers n'importe quelle clé.
+    const posterKey = this.resolvePosterKey(dto.posterKey, effectiveAssetIds.length);
     // Auto-flag : un contenu qui contient un mot bloqué part en revue humaine
     // au lieu d'être publié directement. Toutes les pages sont modérées.
     const moderationText =
@@ -551,6 +585,19 @@ export class PublicationsService {
       // dans l'ordre choisi. Le son seul n'est jamais un média de publication.
       if (ordered.some((asset) => asset.kind === 'audio')) {
         throw new BadRequestException('Le son seul n’est pas une publication.');
+      }
+      // Durée : la galerie peut fournir plus long que la caméra. Le worker a
+      // déjà renseigné la durée réelle quand l'asset est `ready`.
+      const tooLong = ordered.find(
+        (asset) =>
+          asset.kind === 'video' &&
+          asset.durationMs !== null &&
+          asset.durationMs > MAX_VIDEO_DURATION_MS,
+      );
+      if (tooLong) {
+        throw new BadRequestException(
+          `Une vidéo ne peut pas dépasser ${MAX_VIDEO_DURATION_MS / 60_000} minutes.`,
+        );
       }
       const mediaKind = ordered[0]?.kind;
       const format: 'text' | 'image' | 'carousel' | 'video' =
@@ -643,6 +690,13 @@ export class PublicationsService {
             publicationId: row.id,
             assetId: asset.id,
             position,
+            // Composition choisie dans l'éditeur ; `null`/défaut = rendu brut,
+            // ce que les publications existantes ont déjà.
+            crop: mediaEdits[position]?.crop ?? null,
+            rotation: mediaEdits[position]?.rotation ?? DEFAULT_ROTATION,
+            altText: mediaEdits[position]?.altText ?? null,
+            // La couverture ne concerne que le média unique d'une vidéo.
+            posterKey: ordered.length === 1 ? (posterKey ?? null) : null,
           })),
         );
       }
@@ -1012,8 +1066,17 @@ export class PublicationsService {
     }
 
     // Médias : retirer ou réordonner ceux déjà attachés, jamais en ajouter.
-    let nextMedia: Array<{ assetId: string; altText: string | null }> | null =
-      null;
+    // `crop` et `rotation` sont conservés quand l'ordre change : une
+    // réorganisation ne doit pas effacer le cadrage déjà choisi.
+    let nextMedia:
+      | Array<{
+          assetId: string;
+          altText: string | null;
+          crop: MediaCrop | null;
+          rotation: number;
+          posterKey: string | null;
+        }>
+      | null = null;
     let nextFormat: 'image' | 'carousel' | 'video' | null = null;
     let removedAssetIds: string[] = [];
     if (dto.mediaAssetIds !== undefined) {
@@ -1035,6 +1098,9 @@ export class PublicationsService {
         .select({
           assetId: publicationMedia.assetId,
           altText: publicationMedia.altText,
+          crop: publicationMedia.crop,
+          rotation: publicationMedia.rotation,
+          posterKey: publicationMedia.posterKey,
           kind: mediaAssets.kind,
         })
         .from(publicationMedia)
@@ -1056,6 +1122,11 @@ export class PublicationsService {
         nextMedia = requested.map((assetId) => ({
           assetId,
           altText: byId.get(assetId)?.altText ?? null,
+          crop: byId.get(assetId)?.crop ?? null,
+          rotation: byId.get(assetId)?.rotation ?? DEFAULT_ROTATION,
+          // Une couverture n'a de sens que tant que la vidéo est seule dans la
+          // publication : un carrousel n'en affiche pas.
+          posterKey: requested.length === 1 ? (byId.get(assetId)?.posterKey ?? null) : null,
         }));
         removedAssetIds = current
           .map((entry) => entry.assetId)
@@ -1069,6 +1140,81 @@ export class PublicationsService {
               ? 'video'
               : 'image';
       }
+    }
+
+    // Composition seule (cadrage, rotation, texte alternatif, couverture),
+    // sans réorganisation : l'éditeur retouche un média sans renvoyer l'ordre.
+    // La liste suit l'ordre actuel, ou celui de `mediaAssetIds` s'il change.
+    const edits = dto.mediaEdits;
+    const posterKeyProvided = dto.posterKey !== undefined;
+    let mediaComposition:
+      | Map<
+          string,
+          {
+            altText: string | null;
+            crop: MediaCrop | null;
+            rotation: number;
+            posterKey: string | null;
+          }
+        >
+      | null = null;
+    if (edits !== undefined || posterKeyProvided) {
+      if (!hasMedia) {
+        throw new BadRequestException(
+          'Un post texte n’a pas de média à composer.',
+        );
+      }
+      const currentMedia =
+        nextMedia ??
+        (
+          await this.db
+            .select({
+              assetId: publicationMedia.assetId,
+              altText: publicationMedia.altText,
+              crop: publicationMedia.crop,
+              rotation: publicationMedia.rotation,
+              posterKey: publicationMedia.posterKey,
+            })
+            .from(publicationMedia)
+            .where(eq(publicationMedia.publicationId, publicationId))
+            .orderBy(asc(publicationMedia.position))
+        ).map((entry) => ({ ...entry }));
+      if (edits !== undefined && edits.length > currentMedia.length) {
+        throw new BadRequestException(
+          'La composition des médias ne correspond pas aux médias publiés.',
+        );
+      }
+      // La couverture ne concerne qu'une vidéo seule.
+      const finalCount = nextMedia?.length ?? currentMedia.length;
+      const posterKey = this.resolvePosterKey(dto.posterKey, finalCount);
+      mediaComposition = new Map(
+        currentMedia.map((entry, index) => {
+          const normalized = edits?.[index]
+            ? normalizeMediaEdit(edits[index])
+            : null;
+          if (normalized && !normalized.ok) {
+            throw new BadRequestException(normalized.message);
+          }
+          return [
+            entry.assetId,
+            {
+              // Une entrée absente garde la composition actuelle.
+              altText: normalized?.ok ? normalized.value.altText : entry.altText,
+              crop: normalized?.ok ? normalized.value.crop : entry.crop,
+              rotation: normalized?.ok
+                ? normalized.value.rotation
+                : entry.rotation,
+              // Couverture : seul le média unique d'une vidéo peut en porter une.
+              posterKey:
+                finalCount === 1 && posterKeyProvided
+                  ? posterKey
+                  : finalCount === 1
+                    ? entry.posterKey
+                    : null,
+            },
+          ];
+        }),
+      );
     }
 
     // Le texte réellement publié est re-scanné, légende d'une photo ou d'une
@@ -1184,7 +1330,13 @@ export class PublicationsService {
           nextMedia.map((entry, position) => ({
             publicationId,
             assetId: entry.assetId,
-            altText: entry.altText,
+            altText:
+              mediaComposition?.get(entry.assetId)?.altText ?? entry.altText,
+            crop: mediaComposition?.get(entry.assetId)?.crop ?? entry.crop,
+            rotation:
+              mediaComposition?.get(entry.assetId)?.rotation ?? entry.rotation,
+            posterKey:
+              mediaComposition?.get(entry.assetId)?.posterKey ?? entry.posterKey,
             position,
           })),
         );
@@ -1192,6 +1344,21 @@ export class PublicationsService {
         // leur URL resterait valable.
         if (removedAssetIds.length > 0) {
           await enqueueOrphanAssetCleanup(tx, removedAssetIds);
+        }
+      } else if (mediaComposition) {
+        // Composition seule : chaque média est mis à jour sur place. L'ordre
+        // des lignes ne change pas, donc l'index unique (publication, position)
+        // n'est jamais violé, même transitoirement.
+        for (const [assetId, composition] of mediaComposition) {
+          await tx
+            .update(publicationMedia)
+            .set(composition)
+            .where(
+              and(
+                eq(publicationMedia.publicationId, publicationId),
+                eq(publicationMedia.assetId, assetId),
+              ),
+            );
         }
       }
       // Nouvelles mentions ajoutées par la retouche : notifiées comme à la
@@ -2646,6 +2813,70 @@ export class PublicationsService {
    * cours de suppression n'expose plus rien. Sans cela, le détail d'une
    * publication restait accessible alors que le fil la masquait.
    */
+  /**
+ * Normalise la composition des médias envoyée par l'éditeur.
+ *
+ * Une liste absente donne un rendu brut pour tous les médias, ce qui conserve
+ * le comportement des publications existantes. Une liste plus longue que les
+ * médias est refusée plutôt que tronquée : c'est le signe d'un client qui
+ * désynchronise `assetIds` et `mediaEdits`, et le taire produirait un cadrage
+ * appliqué au mauvais média.
+ */
+private normalizeMediaEdits(
+    edits: MediaEditDto[] | undefined,
+    mediaCount: number,
+  ): MediaEdit[] {
+    const result: MediaEdit[] = Array.from({ length: mediaCount }, () => ({
+      crop: null,
+      rotation: DEFAULT_ROTATION,
+      altText: null,
+    }));
+    if (!edits || edits.length === 0) {
+      return result;
+    }
+    if (edits.length > mediaCount) {
+      throw new BadRequestException(
+        'La composition des médias ne correspond pas aux médias fournis.',
+      );
+    }
+    for (const [index, edit] of edits.entries()) {
+      const normalized = normalizeMediaEdit(edit);
+      if (!normalized.ok) {
+        throw new BadRequestException(normalized.message);
+      }
+      result[index] = normalized.value;
+    }
+    return result;
+  }
+
+  /**
+   * Couverture d'une vidéo : `null` laisse le poster automatique. Un libellé
+   * n'est accepté que sur une vidéo seule — un carrousel n'a pas d'une
+   * couverture — et doit désigner une frame produite (`poster` ou
+   * `poster:<n>`), pas une clé libre.
+   */
+  private resolvePosterKey(
+    posterKey: string | null | undefined,
+    mediaCount: number,
+  ): string | null {
+    if (posterKey === undefined || posterKey === null) {
+      return null;
+    }
+    const clean = posterKey.trim();
+    if (clean.length === 0) {
+      return null;
+    }
+    if (mediaCount !== 1) {
+      throw new BadRequestException(
+        'La couverture ne s’applique qu’à une vidéo seule.',
+      );
+    }
+    if (!POSTER_KEY_PATTERN.test(clean)) {
+      throw new BadRequestException('Couverture inconnue.');
+    }
+    return clean;
+  }
+
   private async assertVisible(
     publicationId: string,
     viewerId: string,

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   boolean,
+  check,
   customType,
   date,
   doublePrecision,
@@ -10,6 +11,7 @@ import {
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   index,
@@ -1532,6 +1534,19 @@ export const publications = pgTable(
 );
 
 /** Médias attachés à une publication, ordonnés (carrousel). */
+/**
+ * Cadrage d'un média dans son carrousel, en fractions du média d'origine.
+ * `x`/`y` = coin haut-gauche, `w`/`h` = taille de la fenêtre, tous dans 0–1.
+ * C'est une donnée de composition, pas un dérivé : la même valeur est rejouée
+ * à l'identique en aperçu et dans le fil, sans retraiter le fichier.
+ */
+export interface MediaCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export const publicationMedia = pgTable(
   'publication_media',
   {
@@ -1548,6 +1563,19 @@ export const publicationMedia = pgTable(
     position: integer('position').notNull().default(0),
     /** Texte alternatif saisi par l'auteur (accessibilité). */
     altText: text('alt_text'),
+    /**
+     * Cadrage choisi dans l'éditeur, en fractions du média d'origine (0–1) :
+     * la même valeur se rejoue à l'identique en aperçu et dans le fil, sans
+     * jamais retraiter l'image. `null` = média entier, comportement historique.
+     */
+    crop: jsonb('crop').$type<MediaCrop | null>(),
+    /** Rotation par quarts de tour appliquée par-dessus le cadrage. */
+    rotation: smallint('rotation').notNull().default(0),
+    /**
+     * Couverture d'une vidéo : libellé de variante (`poster` ou `poster:<n>`).
+     * `null` = poster automatique du worker. Le média n'est jamais retraité.
+     */
+    posterKey: text('poster_key'),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1558,6 +1586,35 @@ export const publicationMedia = pgTable(
       table.position,
     ),
     index('publication_media_asset_idx').on(table.assetId),
+    // Bornes du cadrage au niveau du stockage : une fraction hors de [0, 1] ou
+    // une image vide (largeur/hauteur nulle) n'a pas de sens et révélerait un
+    // client fautif. Contraintes `NOT VALID` puis validées par la migration.
+    check(
+      'publication_media_crop_x_check',
+      sql`${table.crop} is null or ((${table.crop}->>'x')::numeric between 0 and 1)`,
+    ),
+    check(
+      'publication_media_crop_y_check',
+      sql`${table.crop} is null or ((${table.crop}->>'y')::numeric between 0 and 1)`,
+    ),
+    check(
+      'publication_media_crop_w_check',
+      sql`${table.crop} is null or ((${table.crop}->>'w')::numeric > 0 and (${table.crop}->>'w')::numeric <= 1)`,
+    ),
+    check(
+      'publication_media_crop_h_check',
+      sql`${table.crop} is null or ((${table.crop}->>'h')::numeric > 0 and (${table.crop}->>'h')::numeric <= 1)`,
+    ),
+    // Le cadrage doit tenir dans le média : x + w et y + h ne dépassent pas 1.
+    check(
+      'publication_media_crop_bounds_check',
+      sql`${table.crop} is null or ((${table.crop}->>'x')::numeric + (${table.crop}->>'w')::numeric <= 1.0001 and (${table.crop}->>'y')::numeric + (${table.crop}->>'h')::numeric <= 1.0001)`,
+    ),
+    // Quarts de tour seulement : 0, 90, 180, 270.
+    check(
+      'publication_media_rotation_check',
+      sql`${table.rotation} in (0, 90, 180, 270)`,
+    ),
   ],
 );
 

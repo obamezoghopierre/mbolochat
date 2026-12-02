@@ -28,6 +28,7 @@ import {
   TEXT_FONTS,
   TextPageStyleDto,
 } from './create-publication.dto.js';
+import { MediaEditDto } from './media-edit.dto.js';
 
 /**
  * Mise à jour d'une publication par son auteur.
@@ -47,6 +48,25 @@ export class UpdatePublicationDto {
   @ArrayMaxSize(20)
   @IsString({ each: true })
   mediaAssetIds?: string[];
+
+  /**
+   * Nouvelle composition des médias, alignée sur `mediaAssetIds` quand il est
+   * fourni — sinon sur l'ordre actuel des médias de la publication, ce qui
+   * permet de retoucher un seul média sans renvoyer la liste complète.
+   * Seuls les médias déjà attachés sont concernés.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => MediaEditDto)
+  mediaEdits?: MediaEditDto[];
+
+  /** Couverture choisie d'une vidéo ; `null` = poster automatique. */
+  @IsOptional()
+  @IsString({ message: 'La couverture doit être un identifiant de variante.' })
+  @MaxLength(64)
+  posterKey?: string | null;
 
   @IsOptional()
   @IsString({ message: 'La légende doit être un texte.' })

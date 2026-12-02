@@ -298,6 +298,26 @@ export const FeedSurface = {
   glass: "rgba(255,255,255,0.16)",
   glassStrong: "rgba(255,255,255,0.26)",
   glassPressed: "rgba(255,255,255,0.32)",
+  /** Fond de l'éditeur : noir franc, pour que le média soit seul en lumière. */
+  editorBackground: "#000000",
+  /** Barre d'onglets basse de l'éditeur (Éditer / Filtrer). */
+  editorTabBar: "rgba(18,18,20,0.96)",
+  /** Onglet actif de l'éditeur : le texte passe en clair, les autres en retrait. */
+  editorTabActive: "#FFFFFF",
+  /** Onglet inactif : assez lisible pour être choisi, assez discret pour ne pas dominer. */
+  editorTabIdle: "rgba(255,255,255,0.66)",
+  /**
+   * Masque des bandes autour de la zone de recadrage : c'est ce qui montre
+   * ce qui sera coupé. Assez dense pour être lu, assez transparent pour
+   * laisser deviner le média hors cadre.
+   */
+  editorCropShade: "rgba(0,0,0,0.62)",
+  /** Grille de tiers de la zone de recadrage. */
+  editorCropGrid: "rgba(255,255,255,0.34)",
+  /** Poignées d'angle de la zone de recadrage. */
+  editorCropHandle: "#FFFFFF",
+  /** Ombre portée sous la bandelette de vignettes, pour la détacher du média. */
+  editorStripShadow: "rgba(0,0,0,0.5)",
   /** Réaction et abonnement : jaune clair, cohérent sur le média sombre. */
   /** Cœur rempli : le jaune de la marque, partout dans le fil. */
   like: "#FFFC00",
@@ -429,6 +449,64 @@ export const SoundPageMetrics = {
   rowBarMaxHeight: 12,
   /** Durée d'un aller-retour d'une barre de l'indicateur de lecture. */
   rowBarDurationMs: 520,
+} as const;
+
+/**
+ * Mesures de l'éditeur de publication, calqué sur l'étape « Éditer » des
+ * carrousels Instagram : le média occupe l'écran, les outils tiennent dans
+ * une barre basse atteignable au pouce, et les vignettes du carrousel
+ * s'égrènent sous le média.
+ */
+export const EditorMetrics = {
+  /** Hauteur de la barre de navigation haute de l'éditeur. */
+  topBarHeight: 48,
+  /** Côté d'une vignette du carrousel, sous le média. */
+  stripThumbSize: 64,
+  /** Écart entre deux vignettes du carrousel. */
+  stripGap: 6,
+  /** Marge verticale de la bandelette de vignettes. */
+  stripPadding: 8,
+  /**
+   * Part de la hauteur libre réservée au média. Le reste accueille la
+   * bandelette et la barre d'onglets ; 0.84 laisse toujours voir le média
+   * entier sans qu'il touche les contrôles.
+   */
+  mediaAreaRatio: 0.84,
+  /** Hauteur de la barre d'onglets basse (Éditer / Filtrer). */
+  tabBarHeight: 52,
+  /** Hauteur d'un onglet, pour rester une cible tactile. */
+  tabHeight: 48,
+  /** Largeur minimale d'un onglet (deux onglets partagent la largeur). */
+  tabMinWidth: 96,
+  /** Côté des icônes de la barre d'outils supérieure. */
+  iconSize: 22,
+  /** Zone tactile minimale d'un bouton de l'éditeur. */
+  touchTarget: 44,
+  /** Épaisseur du trait de la grille des tiers et des poignées de recadrage. */
+  cropBorderWidth: 2,
+  /** Longueur d'un segment de poignée d'angle. */
+  cropHandleLength: 18,
+  /** Marge intérieure de la zone de recadrage par rapport au média. */
+  cropInset: 0,
+  /** Ratio minimal et maximal proposés par le choix de format, comme Instagram. */
+  minAspect: 4 / 5,
+  maxAspect: 1.91,
+  /** Zoom maximal du cadrage : au-delà, le média devient illisible. */
+  maxZoom: 4,
+  /** Durée de l'animation de retour au cadrage par défaut. */
+  resetDurationMs: 220,
+  /**
+   * Sortie de l'éditeur : distance verticale à parcourir pour annuler, et
+   * vitesse au-delà de laquelle un geste court suffit. Aligné sur le geste
+   * « descendre pour fermer » d'iOS.
+   */
+  dismissDistance: 120,
+  dismissVelocity: 800,
+  /** Opacité de l'aperçu d'un média non sélectionné dans la bandelette. */
+  stripThumbIdleOpacity: 0.55,
+  /** Taille de l'indicateur « X / N » posé sur le média. */
+  counterBadgeMinWidth: 44,
+  counterBadgeHeight: 24,
 } as const;
 
 /** Mesures des rails de l'écran Découvrir. */

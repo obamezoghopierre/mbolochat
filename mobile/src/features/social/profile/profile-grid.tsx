@@ -45,6 +45,7 @@ import {
   Type,
 } from "@/constants/theme";
 import { MediaFilterOverlay } from "@/features/media/media-filter";
+import { CroppedImage } from "@/features/social/create/cropped-media";
 import { useTheme } from "@/hooks/use-theme";
 import { fr } from "@/i18n/fr";
 import { formatCompactCount } from "@/lib/format";
@@ -179,10 +180,14 @@ function GridCell({
     >
       {uri ? (
         <>
-          <Image
-            source={{ uri }}
-            style={StyleSheet.absoluteFill}
-            contentFit="cover"
+          <CroppedImage
+            uri={uri}
+            crop={media?.crop}
+            rotation={media?.rotation}
+            naturalWidth={media?.width}
+            naturalHeight={media?.height}
+            width={width}
+            height={height}
             transition={120}
             accessibilityLabel={media?.altText ?? fr.social.postTitle}
           />

@@ -37,7 +37,7 @@ import { setPendingCreation } from '@/lib/pending-creation';
  * Caméra de publication, plein écran façon TikTok/Instagram : aperçu en
  * direct avec filtre sélectionnable, bascule vidéo/photo, flash, caméra
  * avant/arrière et accès galerie. La capture part vers l'écran de
- * publication (`/create/preview`) avec le filtre choisi.
+ * éditeur (`/create/edit`) avec le filtre choisi.
  */
 
 const MAX_VIDEO_DURATION_S = 60;
@@ -107,7 +107,7 @@ export default function CreateCameraScreen() {
     (asset: PickedAttachment) => {
       setPendingCreation({ assets: [asset], filter });
       // `replace` : retour depuis l'aperçu = hub, pas retour caméra.
-      router.replace('/create/preview');
+      router.replace('/create/edit');
     },
     [filter],
   );
@@ -232,7 +232,7 @@ export default function CreateCameraScreen() {
       return;
     }
     setPendingCreation({ assets, filter });
-    router.replace('/create/preview');
+    router.replace('/create/edit');
   }, [busy, filter, recording]);
 
   const permissionGranted = cameraPermission?.granted === true;

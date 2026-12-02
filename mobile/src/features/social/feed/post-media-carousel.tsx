@@ -14,6 +14,9 @@ import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, Radii, Spacing } from '@/constants/theme';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
+import { CroppedImage } from '@/features/social/create/cropped-media';
+import { mediaAspect } from '@/features/social/create/edit-crop';
+import { MediaFrame } from '@/features/social/create/media-frame';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { resolveMediaUrl } from '@/lib/media-url';
@@ -54,7 +57,9 @@ export function PostMediaCarousel({ post }: { post: FeedPost }) {
     return null;
   }
   const first = media[0];
-  const rawAspect = first.width && first.height ? first.width / first.height : MIN_ASPECT;
+  const rawAspect =
+    mediaAspect(first.crop, first.rotation, first.width ?? 0, first.height ?? 0) ??
+    MIN_ASPECT;
   const aspect = Math.min(MAX_ASPECT, Math.max(MIN_ASPECT, rawAspect));
   const height = width > 0 ? Math.round(width / aspect) : 0;
   const total = media.length;
@@ -99,15 +104,35 @@ export function PostMediaCarousel({ post }: { post: FeedPost }) {
                 }>
                 {entry.kind === 'video' ? (
                   slide === index ? (
-                    <DetailVideo uri={entry.url!} posterUrl={entry.posterUrl} muted={muted} />
+                    <MediaFrame
+                      crop={entry.crop}
+                      rotation={entry.rotation}
+                      naturalWidth={entry.width}
+                      naturalHeight={entry.height}
+                      width={width}
+                      height={height}>
+                      <DetailVideo uri={entry.url!} posterUrl={entry.posterUrl} muted={muted} />
+                    </MediaFrame>
                   ) : entry.posterUrl ? (
-                    <Image source={{ uri: entry.posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                    <CroppedImage
+                      uri={entry.posterUrl}
+                      crop={entry.crop}
+                      rotation={entry.rotation}
+                      naturalWidth={entry.width}
+                      naturalHeight={entry.height}
+                      width={width}
+                      height={height}
+                    />
                   ) : null
                 ) : (
-                  <Image
-                    source={{ uri: entry.url! }}
-                    style={StyleSheet.absoluteFill}
-                    contentFit="cover"
+                  <CroppedImage
+                    uri={entry.url}
+                    crop={entry.crop}
+                    rotation={entry.rotation}
+                    naturalWidth={entry.width}
+                    naturalHeight={entry.height}
+                    width={width}
+                    height={height}
                     transition={120}
                   />
                 )}

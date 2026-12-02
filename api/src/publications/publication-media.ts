@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import type { Database } from '../db/db.module.js';
 import { mediaAssets, publicationMedia } from '../db/schema.js';
-import type { MediaVariant } from '../db/schema.js';
+import type { MediaCrop, MediaVariant } from '../db/schema.js';
 
 /** Média tel que le client le reçoit : URL prête à lire, jamais la clé S3. */
 export interface PublicationMediaView {
@@ -19,6 +19,14 @@ export interface PublicationMediaView {
   /** Image fixe d'une vidéo (variante `poster`). */
   posterUrl: string | null;
   altText: string | null;
+  /**
+   * Composition choisie dans l'éditeur. `null` = média entier, rendu
+   * historique. Le client la rejoue telle quelle : c'est elle qui garantit
+   * que l'aperçu de création et le fil montrent le même cadrage.
+   */
+  crop: MediaCrop | null;
+  /** Rotation par quarts de tour, appliquée par-dessus le cadrage. */
+  rotation: number;
 }
 
 /**
@@ -134,6 +142,8 @@ export async function loadPublicationMedia(
       publicationId: publicationMedia.publicationId,
       position: publicationMedia.position,
       altText: publicationMedia.altText,
+      crop: publicationMedia.crop,
+      rotation: publicationMedia.rotation,
       asset: mediaAssets,
     })
     .from(publicationMedia)
@@ -164,6 +174,8 @@ export async function loadPublicationMedia(
       lowUrl: urls.lowUrl,
       posterUrl: urls.posterUrl,
       altText: row.altText,
+      crop: row.crop ?? null,
+      rotation: row.rotation ?? 0,
     });
     result.set(row.publicationId, list);
   }

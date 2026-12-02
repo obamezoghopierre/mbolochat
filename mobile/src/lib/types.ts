@@ -520,6 +520,22 @@ export interface PublicationMedia {
   lowUrl?: string | null;
   posterUrl: string | null;
   altText: string | null;
+  /**
+   * Cadrage choisi dans l'éditeur, en fractions du média d'origine (0–1).
+   * `null` = média entier. Le fil et l'aperçu de création rejouent la même
+   * valeur : c'est ce qui garantit qu'ils montrent le même cadrage.
+   */
+  crop: MediaCrop | null;
+  /** Rotation par quarts de tour, appliquée par-dessus le cadrage. */
+  rotation: number;
+}
+
+/** Fenêtre de cadrage d'un média, en fractions de ses dimensions d'origine. */
+export interface MediaCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /** Résumé de la publication citée par une citation (« Citer »). */

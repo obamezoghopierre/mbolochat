@@ -22,9 +22,12 @@ import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, MediaSurface, Radii, Spacing, Type } from '@/constants/theme';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { formatSoundTime, SoundTrimSheet } from '@/features/sound/sound-trim-sheet';
+import { CroppedImage } from '@/features/social/create/cropped-media';
+import { mediaAspect } from '@/features/social/create/edit-crop';
 import { FilterStrip } from '@/features/social/create/filter-strip';
+import { MediaFrame } from '@/features/social/create/media-frame';
 import { fr } from '@/i18n/fr';
-import { api } from '@/lib/api';
+import { api, type PublicationMediaEdit } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { newClientId } from '@/lib/client-id';
 import { consumePendingCreation, type PendingCreation } from '@/lib/pending-creation';
@@ -68,6 +71,8 @@ export default function CreatePreviewScreen() {
   // Consommé une seule fois : un retour sur cet écran sans média repart.
   const [creation] = useState<PendingCreation | null>(() => consumePendingCreation());
   const assets = useMemo(() => creation?.assets ?? [], [creation]);
+  /** Composition des médias réglée dans l'éditeur (cadrage, rotation, alt). */
+  const mediaEdits = useMemo(() => creation?.mediaEdits, [creation]);
   const [filter, setFilter] = useState<string | null>(creation?.filter ?? null);
   const [caption, setCaption] = useState('');
   const [location, setLocation] = useState('');
@@ -110,6 +115,22 @@ export default function CreatePreviewScreen() {
     () => assets.filter((asset) => asset.kind === 'image' || asset.kind === 'video'),
     [assets],
   );
+  /**
+   * Composition de chaque média, retrouvée par son URI. `mediaEdits` est
+   * aligné sur `assets` (pas sur `slides`, qui exclut les fichiers) : la carte
+   * évite un décalage quand un média non affichable précède une photo.
+   */
+  const editsByUri = useMemo(() => {
+    const map = new Map<string, PublicationMediaEdit>();
+    assets.forEach((asset, index) => {
+      const edit = mediaEdits?.[index];
+      if (edit) {
+        map.set(asset.uri, edit);
+      }
+    });
+    return map;
+  }, [assets, mediaEdits]);
+  const singleEdit = singleVideo ? editsByUri.get(singleVideo.uri) : undefined;
   const [slideIndex, setSlideIndex] = useState(0);
   /**
    * Une piste ne s'attache qu'à une vidéo : une photo n'a pas d'audio, et le
@@ -121,14 +142,25 @@ export default function CreatePreviewScreen() {
   const [area, setArea] = useState({ width: 0, height: 0 });
   const frame = useMemo(() => {
     const first = slides[0];
-    const raw = first?.width && first?.height ? first.width / first.height : FEED_MIN_ASPECT;
+    const firstEdit = first ? editsByUri.get(first.uri) : undefined;
+    // Le cadre suit le ratio **composé** du premier média (rotation puis
+    // cadrage), borné comme Instagram : un carré recadré reste carré.
+    const composed = first
+      ? mediaAspect(
+          firstEdit?.crop ?? null,
+          firstEdit?.rotation ?? 0,
+          first.width ?? 0,
+          first.height ?? 0,
+        )
+      : null;
+    const raw = composed ?? FEED_MIN_ASPECT;
     const aspect = Math.min(FEED_MAX_ASPECT, Math.max(FEED_MIN_ASPECT, raw));
     if (area.width <= 0 || area.height <= 0) {
       return { width: 0, height: 0 };
     }
     const height = Math.min(area.height, area.width / aspect);
     return { width: Math.round(height * aspect), height: Math.round(height) };
-  }, [area, slides]);
+  }, [area, editsByUri, slides]);
 
   const waitUntilReady = useCallback(
     async (assetId: string): Promise<void> => {
@@ -178,6 +210,9 @@ export default function CreatePreviewScreen() {
         assetIds,
         visibility,
         mediaFilter: filter ?? undefined,
+        // Composition réglée dans l'éditeur, alignée sur `assetIds`. Absente
+        // quand rien n'a été modifié : le serveur garde alors le rendu brut.
+        ...(mediaEdits && mediaEdits.length > 0 ? { mediaEdits } : {}),
         ...(sound
           ? { soundId: sound.id, soundStartMs }
           : {}),
@@ -198,7 +233,7 @@ export default function CreatePreviewScreen() {
       setProgress(null);
       setError(fr.social.createPublishError);
     }
-  }, [assets, caption, commentsDisabled, filter, hideLikeCount, location, publishing, sound, soundStartMs, token, visibility, waitUntilReady]);
+  }, [assets, caption, commentsDisabled, filter, hideLikeCount, location, mediaEdits, publishing, sound, soundStartMs, token, visibility, waitUntilReady]);
 
   // Pré-écoute : la piste choisie joue en boucle depuis le début de l’extrait,
   // à la place du son de la vidéo. Elle suit `soundStartMs` : valider un
@@ -276,12 +311,30 @@ export default function CreatePreviewScreen() {
             })
           }>
           {singleVideo ? (
-            <PreviewVideo
-              uri={singleVideo.uri}
-              filterKey={filter}
-              // Une piste choisie remplace le son de la vidéo, comme au fil.
-              muted={sound !== null}
-            />
+            area.width > 0 && area.height > 0 ? (
+              // Vidéo seule : la composition est rejouée sur toute la zone,
+              // comme le plein écran du fil — rotation comprise.
+              <MediaFrame
+                crop={singleEdit?.crop}
+                rotation={singleEdit?.rotation ?? 0}
+                naturalWidth={singleVideo.width}
+                naturalHeight={singleVideo.height}
+                width={area.width}
+                height={area.height}>
+                <PreviewVideo
+                  uri={singleVideo.uri}
+                  filterKey={filter}
+                  // Une piste choisie remplace le son de la vidéo, comme au fil.
+                  muted={sound !== null}
+                />
+              </MediaFrame>
+            ) : (
+              <PreviewVideo
+                uri={singleVideo.uri}
+                filterKey={filter}
+                muted={sound !== null}
+              />
+            )
           ) : slides.length > 0 && frame.width > 0 ? (
             // Cadre du fil : ratio du premier média, borné 4:5 – 1.91:1 comme
             // Instagram — ce qui est montré ici est ce qui sera publié.
@@ -300,27 +353,50 @@ export default function CreatePreviewScreen() {
                     ),
                   )
                 }>
-                {slides.map((asset, index) => (
-                  <View key={asset.uri} style={{ width: frame.width, height: frame.height }}>
-                    {asset.kind === 'video' && index === slideIndex ? (
-                      <PreviewVideo uri={asset.uri} filterKey={filter} muted />
-                    ) : (
-                      <>
-                        {asset.kind === 'video' ? (
-                          <VideoSlideThumb uri={asset.uri} />
-                        ) : (
-                          <Image
-                            source={{ uri: asset.uri }}
-                            style={StyleSheet.absoluteFill}
-                            contentFit="cover"
-                            accessibilityLabel={asset.name}
-                          />
-                        )}
-                        <MediaFilterOverlay filterKey={filter} />
-                      </>
-                    )}
-                  </View>
-                ))}
+                {slides.map((asset, index) => {
+                  const edit = editsByUri.get(asset.uri);
+                  return (
+                    <View key={asset.uri} style={{ width: frame.width, height: frame.height }}>
+                      {asset.kind === 'video' && index === slideIndex ? (
+                        <MediaFrame
+                          crop={edit?.crop}
+                          rotation={edit?.rotation ?? 0}
+                          naturalWidth={asset.width}
+                          naturalHeight={asset.height}
+                          width={frame.width}
+                          height={frame.height}>
+                          <PreviewVideo uri={asset.uri} filterKey={filter} muted />
+                        </MediaFrame>
+                      ) : (
+                        <>
+                          {asset.kind === 'video' ? (
+                            <MediaFrame
+                              crop={edit?.crop}
+                              rotation={edit?.rotation ?? 0}
+                              naturalWidth={asset.width}
+                              naturalHeight={asset.height}
+                              width={frame.width}
+                              height={frame.height}>
+                              <VideoSlideThumb uri={asset.uri} />
+                            </MediaFrame>
+                          ) : (
+                            <CroppedImage
+                              uri={asset.uri}
+                              crop={edit?.crop}
+                              rotation={edit?.rotation}
+                              naturalWidth={asset.width}
+                              naturalHeight={asset.height}
+                              width={frame.width}
+                              height={frame.height}
+                              accessibilityLabel={asset.name}
+                            />
+                          )}
+                          <MediaFilterOverlay filterKey={filter} />
+                        </>
+                      )}
+                    </View>
+                  );
+                })}
               </ScrollView>
             </View>
           ) : null}

@@ -207,7 +207,7 @@ export default function CreatePickerScreen() {
         Alert.alert(fr.social.createMediaErrorTitle, rejected[0].reason);
       }
       setPendingCreation({ assets: files, filter: null });
-      router.push('/create/preview');
+      router.push('/create/edit');
     } finally {
       setPublishing(false);
     }
@@ -232,7 +232,7 @@ export default function CreatePickerScreen() {
         return;
       }
       setPendingCreation({ assets: files, filter: null });
-      router.push('/create/preview');
+      router.push('/create/edit');
     } catch {
       Alert.alert(fr.social.createPublishErrorTitle, fr.social.createPublishError);
     } finally {
