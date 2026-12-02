@@ -1,10 +1,19 @@
 import { Image } from 'expo-image';
-import { Heart, Music2, Pause, Play } from 'lucide-react-native';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Heart, Music2, Play } from 'lucide-react-native';
+import { useEffect, useMemo } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
-import { FontWeight, Radii, Spacing, Type } from '@/constants/theme';
+import {
+  FeedMetrics,
+  FontWeight,
+  PressOpacity,
+  Radii,
+  SoundPageMetrics,
+  Spacing,
+  Type,
+} from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { fr } from '@/i18n/fr';
 import { resolveMediaUrl } from '@/lib/media-url';
@@ -17,7 +26,7 @@ interface SoundDiscProps {
 }
 
 /** Pochette ronde d'une piste : photo si elle existe, note de musique sinon. */
-export function SoundDisc({ sound, size = 44 }: SoundDiscProps) {
+export function SoundDisc({ sound, size = SoundPageMetrics.rowCoverSize }: SoundDiscProps) {
   const theme = useTheme();
   const cover = resolveMediaUrl(sound.coverUrl);
   return (
@@ -46,6 +55,58 @@ export function SoundDisc({ sound, size = 44 }: SoundDiscProps) {
   );
 }
 
+/**
+ * Indicateur de lecture posé sur la pochette : un bouton lecture quand la
+ * piste est à l'arrêt, deux barres qui battent quand elle joue — le signe
+ * universel d'un « audio en cours ».
+ */
+function PlayingBars() {
+  const theme = useTheme();
+  const bar = useMemo(() => new Animated.Value(0), []);
+  useEffect(() => {
+    const swing = (to: number, delay: number) =>
+      Animated.timing(bar, {
+        toValue: to,
+        duration: SoundPageMetrics.rowBarDurationMs,
+        delay,
+        useNativeDriver: false,
+      });
+    // Les deux barres partagent une valeur, décalée dans le temps : la
+    // seconde part après la première, sans jamais être en phase.
+    const loop = Animated.loop(Animated.sequence([swing(1, 0), swing(0, 0)]));
+    loop.start();
+    return () => loop.stop();
+  }, [bar]);
+  return (
+    <View style={styles.bars}>
+      <Animated.View
+        style={[
+          styles.bar,
+          {
+            backgroundColor: theme.text,
+            height: bar.interpolate({
+              inputRange: [0, 1],
+              outputRange: [Spacing.two, SoundPageMetrics.rowBarMaxHeight],
+            }),
+          },
+        ]}
+      />
+      <Animated.View
+        style={[
+          styles.bar,
+          {
+            backgroundColor: theme.text,
+            height: bar.interpolate({
+              inputRange: [0, 1],
+              outputRange: [SoundPageMetrics.rowBarMaxHeight, Spacing.two],
+            }),
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
 interface SoundRowProps {
   sound: Sound;
   /** Ouvre la page de la piste (usages, auteur, favori). */
@@ -59,6 +120,9 @@ interface SoundRowProps {
  * Ligne d'une piste : la pochette lance un extrait de quinze secondes, le reste
  * de la ligne ouvre la piste. Deux gestes distincts, comme dans TikTok, où la
  * vignette sert à écouter et la ligne à ouvrir la page du son.
+ *
+ * Le nombre de vidéos a sa propre ligne, avec une icône « lecture » : c'est le
+ * chiffre qui fait choisir une piste, il doit se lire d'un coup d'œil.
  */
 export function SoundRow({ sound, onPress, onToggleFavorite, selected = false }: SoundRowProps) {
   const theme = useTheme();
@@ -75,6 +139,7 @@ export function SoundRow({ sound, onPress, onToggleFavorite, selected = false }:
         accessibilityRole="button"
         accessibilityLabel={playing ? fr.sound.pause : fr.sound.play}
         accessibilityState={{ disabled: !sound.audioUrl }}
+        hitSlop={Spacing.two}
         style={({ pressed }) => [
           styles.previewButton,
           pressed && styles.pressed,
@@ -83,12 +148,16 @@ export function SoundRow({ sound, onPress, onToggleFavorite, selected = false }:
         <SoundDisc sound={sound} />
         {sound.audioUrl ? (
           <View style={[styles.previewBadge, { backgroundColor: theme.background }]}>
-            <Icon
-              icon={playing ? Pause : Play}
-              size={11}
-              color={theme.text}
-              fill={theme.text}
-            />
+            {playing ? (
+              <PlayingBars />
+            ) : (
+              <Icon
+                icon={Play}
+                size={SoundPageMetrics.rowPlayIconSize}
+                color={theme.text}
+                fill={theme.text}
+              />
+            )}
           </View>
         ) : null}
       </Pressable>
@@ -103,8 +172,19 @@ export function SoundRow({ sound, onPress, onToggleFavorite, selected = false }:
           {sound.title}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          {sound.artist ?? fr.sound.originalSound(sound.title)} · {fr.sound.uses(sound.usageCount)}
+          {sound.artist ?? fr.sound.originalSound(sound.title)}
         </ThemedText>
+        <View style={styles.uses}>
+          <Icon
+            icon={Play}
+            size={SoundPageMetrics.rowPlayIconSize}
+            color={theme.textSecondary}
+            fill={theme.textSecondary}
+          />
+          <ThemedText type="caption" themeColor="textSecondary" numberOfLines={1}>
+            {fr.sound.uses(sound.usageCount)}
+          </ThemedText>
+        </View>
       </Pressable>
 
       {onToggleFavorite ? (
@@ -117,7 +197,7 @@ export function SoundRow({ sound, onPress, onToggleFavorite, selected = false }:
           style={({ pressed }) => [styles.favorite, pressed && styles.pressed]}>
           <Icon
             icon={Heart}
-            size={20}
+            size={SoundPageMetrics.rowHeartSize}
             color={sound.favorite ? theme.accent : theme.textSecondary}
             fill={sound.favorite ? theme.accent : 'transparent'}
           />
@@ -136,11 +216,17 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.three,
-    minHeight: Spacing.six,
+    gap: SoundPageMetrics.rowCoverGap,
+    minHeight: FeedMetrics.touchTarget + Spacing.two,
     paddingRight: Spacing.three,
   },
-  previewButton: { alignItems: 'center', justifyContent: 'center' },
+  // La zone tactile déborde de la pochette : 48 px visés, pour un doigt.
+  previewButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: SoundPageMetrics.rowPreviewTarget,
+    minHeight: SoundPageMetrics.rowPreviewTarget,
+  },
   previewBadge: {
     position: 'absolute',
     right: -Spacing.half,
@@ -151,14 +237,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  bars: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: Spacing.micro,
+    // Deux barres et l'interstice tiennent dans la pastille.
+    height: SoundPageMetrics.rowBarMaxHeight,
+  },
+  bar: {
+    width: SoundPageMetrics.rowBarWidth,
+    borderRadius: Radii.full,
+  },
   copy: { flex: 1, minWidth: 0, gap: Spacing.half, paddingVertical: Spacing.two },
   title: { ...Type.body, fontWeight: FontWeight.semibold },
+  uses: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    marginTop: Spacing.micro,
+  },
   favorite: {
-    width: Spacing.five,
-    height: Spacing.five,
+    width: FeedMetrics.touchTarget,
+    height: FeedMetrics.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pressed: { opacity: 0.7 },
+  pressed: { opacity: PressOpacity },
   disabled: { opacity: 0.5 },
 });

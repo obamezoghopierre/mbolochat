@@ -135,6 +135,12 @@ export const Spacing = {
   pageDot: 6,
   /** Toucher des boutons «‹›» du lecteur de posts texte multi-cartes. */
   pageNav: 44,
+  /** Hauteur de la piste du sélecteur d'extrait d'un son (zone de glissement). */
+  soundTrimTrack: 48,
+  /** Largeur de la poignée de départ de l'extrait d'un son. */
+  soundTrimHandle: 4,
+  /** Débord de la poignée au-dessus et au-dessous de la piste du sélecteur. */
+  soundTrimHandleOverhang: 4,
 } as const;
 
 /** Marges latérales d'écran. */
@@ -281,6 +287,14 @@ export const FeedSurface = {
   thumbBadgeStrong: "rgba(0,0,0,0.6)",
   /** Cellule vidéo dont la vignette n'est pas encore générée. */
   thumbPending: "#1A1A20",
+  /** Piste du sélecteur d'extrait d'un son : le morceau entier, en retrait. */
+  soundTrimTrack: "rgba(255,255,255,0.22)",
+  /** Partie du morceau déjà derrière le point de départ de l'extrait. */
+  soundTrimPlayed: "rgba(255,255,255,0.62)",
+  /** Poignée du point de départ de l'extrait d'un son. */
+  soundTrimHandle: "#FFFFFF",
+  /** Disque de la page d'une piste : cercle sombre derrière la pochette, comme un vinyle. */
+  soundDisc: "rgba(0,0,0,0.55)",
   glass: "rgba(255,255,255,0.16)",
   glassStrong: "rgba(255,255,255,0.26)",
   glassPressed: "rgba(255,255,255,0.32)",
@@ -366,6 +380,55 @@ export const FilterTabMetrics = {
   dotSize: Spacing.two,
   /** Décalage du point, pour l'aligner optiquement sur le libellé. */
   dotOffset: Spacing.half,
+} as const;
+
+/**
+ * Mesures de la page d'une piste, calquées sur la page « son » de TikTok :
+ * pochette carrée à gauche, titre et auteur alignés à sa droite, puis grille
+ * pleine largeur des vidéos qui l'utilisent.
+ */
+export const SoundPageMetrics = {
+  /** Côté de la pochette, en tête de la page (TikTok : 80 px). */
+  coverSize: 80,
+  /** Colonnes de la grille des vidéos : les vignettes se touchent, sans texte. */
+  gridColumns: 3,
+  /**
+   * Gouttière entre deux vignettes de la grille. Même valeur que la mosaïque
+   * Découvrir (`DiscoverMetrics.tileGutter`) : les deux grilles se lisent pareil.
+   */
+  tileGutter: 2,
+  /** Ratio d'une vignette de la grille (hauteur / largeur), proche de 3:4. */
+  tileAspect: 4 / 3,
+  /** Rapport de la largeur du disque qui tourne avec celle de la pochette. */
+  spinningDiscRatio: 0.56,
+  /** Durée d'un tour complet du disque, en millisecondes. */
+  spinDurationMs: 6000,
+  /** Coefficient d'agrandissement de la pochette à la lecture. */
+  playingScale: 1.04,
+  /** Écart entre la pochette et le bloc de texte à sa droite. */
+  coverGap: 12,
+  /** Hauteur minimale des onglets de tri (cible tactile). */
+  sortTabHeight: 44,
+  /** Largeur minimale d'un onglet de tri, pour rester tactile. */
+  sortTabMinWidth: 80,
+  /** Côté des icônes des boutons d'action de la page d'une piste. */
+  actionIconSize: 18,
+  /** Pochette d'une rangée de la bibliothèque. */
+  rowCoverSize: 48,
+  /** Écart entre la pochette et le texte d'une rangée de la bibliothèque. */
+  rowCoverGap: 12,
+  /** Icône « lecture » du compteur de vidéos d'une rangée. */
+  rowPlayIconSize: 12,
+  /** Zone tactile minimale du bouton d'écoute d'une rangée (couvre la pochette). */
+  rowPreviewTarget: 44,
+  /** Côté du cœur de favori d'une rangée. */
+  rowHeartSize: 20,
+  /** Largeur d'une barre de l'indicateur de lecture d'une rangée. */
+  rowBarWidth: 2,
+  /** Hauteur maximale d'une barre de l'indicateur de lecture d'une rangée. */
+  rowBarMaxHeight: 12,
+  /** Durée d'un aller-retour d'une barre de l'indicateur de lecture. */
+  rowBarDurationMs: 520,
 } as const;
 
 /** Mesures des rails de l'écran Découvrir. */

@@ -546,8 +546,20 @@ export interface Sound {
   usageCount: number;
   /** Piste de la bibliothèque officielle (import éditorial). */
   isCatalog: boolean;
+  /**
+   * La piste est le « Son original » de **cette** vidéo : son audio est déjà
+   * dans le flux, il ne faut pas le lire séparément. Faux pour une piste
+   * reprise, à jouer par-dessus une vidéo mise en sourdine. Toujours faux hors
+   * du fil (bibliothèque, page d'une piste).
+   */
+  isOriginal?: boolean;
   /** Le compte connecté l'a mise de côté. */
   favorite: boolean;
+  /**
+   * Compte qui a créé la piste, pour le lien vers son profil. Renseigné par la
+   * page d'une piste ; `null` pour un son de catalogue ou un créateur absent.
+   */
+  creator?: { username: string; displayName: string } | null;
   createdAt: string;
 }
 
@@ -562,8 +574,13 @@ export interface SoundUse {
   id: string;
   caption: string | null;
   createdAt: string;
+  /** Vignette de la vidéo (ou de sa première image), pour la grille de la page. */
+  thumbnailUrl: string | null;
   author: { id: string; username: string; displayName: string; avatarUrl: string | null };
 }
+
+/** Tri des vidéos d'une piste : « Tendances » (les plus aimées) ou « Récents ». */
+export type SoundUseSort = 'trending' | 'recent';
 
 export interface SoundUsePage {
   items: SoundUse[];

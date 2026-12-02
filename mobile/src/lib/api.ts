@@ -50,6 +50,7 @@ import type {
   Sound,
   SoundPage,
   SoundUsePage,
+  SoundUseSort,
 } from "./types";
 
 export class ApiError extends Error {
@@ -316,6 +317,10 @@ export const api = {
       hideLikeCount?: boolean;
       /** Filtre visuel d'une publication média (clé de `MEDIA_FILTERS`). */
       mediaFilter?: string;
+      /** Piste reprise dans une vidéo (uniquement sur une vidéo seule). */
+      soundId?: string;
+      /** Point de départ de la piste, en millisecondes (ignoré sans `soundId`). */
+      soundStartMs?: number;
     },
   ) {
     return request<FeedPost>("/publications", { method: "POST", token, body });
@@ -809,14 +814,38 @@ export const api = {
     return request<Sound[]>("/sounds/favorites", { token });
   },
 
+  /** Pistes déposées par le compte (« Mes sons »). */
+  mySounds(token: string) {
+    return request<Sound[]>("/sounds/me", { token });
+  },
+
+  /** Pistes les plus reprises, pour le sélecteur du compositeur. */
+  popularSounds(token: string) {
+    return request<Sound[]>("/sounds/popular", { token });
+  },
+
+  /** Retire une piste du catalogue (auteur de la piste ou modération). */
+  deleteSound(token: string, id: string) {
+    return request<{ removed: boolean }>(`/sounds/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      token,
+    });
+  },
+
   getSound(token: string, id: string) {
     return request<Sound>(`/sounds/${encodeURIComponent(id)}`, { token });
   },
 
-  /** Publications publiques qui utilisent la piste. */
-  soundPublications(token: string, id: string, cursor?: string) {
-    const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-    return request<SoundUsePage>(`/sounds/${encodeURIComponent(id)}/publications${query}`, {
+  /**
+   * Publications publiques qui utilisent la piste. `sort` suit la page d'un
+   * son de TikTok : `trending` (les plus aimées) ou `recent`.
+   */
+  soundPublications(token: string, id: string, cursor?: string, sort?: SoundUseSort) {
+    const params = new URLSearchParams();
+    if (cursor) params.set("cursor", cursor);
+    if (sort) params.set("sort", sort);
+    const query = params.toString();
+    return request<SoundUsePage>(`/sounds/${encodeURIComponent(id)}/publications${query ? `?${query}` : ""}`, {
       token,
     });
   },

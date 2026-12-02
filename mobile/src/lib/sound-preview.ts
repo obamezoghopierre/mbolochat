@@ -2,12 +2,14 @@ import { useSyncExternalStore } from 'react';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 
 /**
- * Aperçu sonore de la bibliothèque musicale.
+ * Aperçu sonore de la bibliothèque musicale et de la création.
  *
  * Un seul lecteur natif partagé, comme les notes vocales : jamais deux pistes
  * en même temps, et la mémoire reste stable dans une longue liste. L'aperçu
- * dure au plus quelques secondes puis s'arrête de lui-même — il ne s'agit pas
- * de lire le morceau, seulement d'en juger l'intro.
+ * de la bibliothèque dure au plus quelques secondes puis s'arrête de
+ * lui-même — il ne s'agit pas de lire le morceau, seulement d'en juger
+ * l'intro. L'aperçu de publication, lui, joue en continu (voir
+ * `playSoundContinuously`).
  */
 
 /** Durée maximale d'un aperçu, en millisecondes. */
@@ -66,17 +68,59 @@ export function stopSoundPreview() {
 /**
  * Lance l'aperçu d'une piste, ou l'arrête si c'est déjà celle qui joue.
  * Une erreur réseau ou un fichier illisible laisse simplement l'état au repos.
+ *
+ * `startMs` fait démarrer l'écoute à un point donné du morceau : c'est ce
+ * qu'entend l'auteur quand il choisit le début de son extrait.
  */
 export async function toggleSoundPreview(
   id: string,
   uri: string | null,
   durationHintMs: number,
+  startMs = 0,
 ): Promise<void> {
   if (state.id === id && player) {
-    release();
-    setState(IDLE);
+    stopSoundPreview();
     return;
   }
+  await previewSoundFrom(id, uri, durationHintMs, startMs);
+}
+
+/**
+ * Écoute une piste depuis un point donné, sans bascule : chaque appel repart
+ * du nouveau point. Sert à choisir le début d'un extrait — on doit entendre
+ * le résultat pendant qu'on déplace la poignée. L'écoute reste courte, comme
+ * celle de la bibliothèque.
+ */
+export async function previewSoundFrom(
+  id: string,
+  uri: string | null,
+  durationHintMs: number,
+  startMs: number,
+): Promise<void> {
+  await startPreview(id, uri, durationHintMs, startMs, false);
+}
+
+/**
+ * Écoute continue, en boucle et sans limite de durée : l'aperçu de
+ * publication, où la piste tient lieu de bande-son tant que l'écran est ouvert.
+ */
+export async function playSoundContinuously(
+  id: string,
+  uri: string | null,
+  durationHintMs: number,
+  startMs: number,
+): Promise<void> {
+  await startPreview(id, uri, durationHintMs, startMs, true);
+}
+
+/** Unique chemin de création d'un lecteur d'aperçu. */
+async function startPreview(
+  id: string,
+  uri: string | null,
+  durationHintMs: number,
+  startMs: number,
+  continuous: boolean,
+): Promise<void> {
   release();
   if (!uri) {
     setState(IDLE);
@@ -86,13 +130,14 @@ export async function toggleSoundPreview(
     await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
     const next = createAudioPlayer({ uri }, { updateInterval: 250 });
     player = next;
-    setState({ id, playing: false, positionMs: 0, durationMs: durationHintMs });
+    next.loop = continuous;
+    setState({ id, playing: false, positionMs: Math.max(0, startMs), durationMs: durationHintMs });
 
     subscription = next.addListener('playbackStatusUpdate', (status) => {
       if (player !== next) {
         return; // événement d'un lecteur remplacé
       }
-      if (status.didJustFinish) {
+      if (status.didJustFinish && !continuous) {
         stopSoundPreview();
         return;
       }
@@ -107,8 +152,15 @@ export async function toggleSoundPreview(
     });
 
     next.play();
-    // L'aperçu s'arrête tout seul : on ne laisse pas un lecteur tourner.
-    timer = setTimeout(() => stopSoundPreview(), PREVIEW_LENGTH_MS);
+    if (startMs > 0) {
+      // La tête est placée après le lancement : un `seekTo` avant `play()`
+      // est parfois ignoré par un lecteur pas encore prêt.
+      void next.seekTo(startMs / 1000).catch(() => undefined);
+    }
+    if (!continuous) {
+      // L'aperçu s'arrête tout seul : on ne laisse pas un lecteur tourner.
+      timer = setTimeout(() => stopSoundPreview(), PREVIEW_LENGTH_MS);
+    }
   } catch {
     release();
     setState(IDLE);

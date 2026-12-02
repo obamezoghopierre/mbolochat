@@ -23,14 +23,19 @@ import { useAuth } from '@/lib/auth-context';
 import { setPendingSound } from '@/lib/pending-sound';
 import type { Sound } from '@/lib/types';
 
-type Tab = 'trending' | 'favorites';
+type Tab = 'trending' | 'favorites' | 'mine';
+
+/** Taille de page demandée à l'API : la borne serveur est 50. */
+const PAGE_SIZE = 20;
 
 /**
  * Bibliothèque musicale, façon TikTok : on cherche une piste ou un artiste, on
  * écoute un extrait de quinze secondes, on met de côté, puis on ouvre la piste.
  *
- * Deux listes seulement : « Tendances » (sélection éditoriale puis usages) et
- * « Favoris » du compte. La recherche interroge tout le catalogue publié.
+ * Trois listes : « Tendances » (sélection éditoriale puis usages), « Favoris »
+ * et « Mes sons ». Les deux dernières sont bornées côté serveur (un compte ne
+ * dépose qu'une poignée de pistes) ; « Tendances » et la recherche se paginent
+ * par curseur, sinon le catalogue s'arrêterait à la première vingtaine.
  */
 export default function SoundLibraryScreen() {
   /** `pick=1` : la bibliothèque est ouverte depuis le compositeur. */
@@ -43,20 +48,30 @@ export default function SoundLibraryScreen() {
   const [query, setQuery] = useState('');
   const [trending, setTrending] = useState<Sound[] | null>(null);
   const [favorites, setFavorites] = useState<Sound[] | null>(null);
+  const [mine, setMine] = useState<Sound[] | null>(null);
   const [results, setResults] = useState<Sound[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Pagination : le curseur de la page courante de chaque liste paginée.
+  const [trendingCursor, setTrendingCursor] = useState<string | null>(null);
+  const [resultCursor, setResultCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async () => {
     if (!token) return;
     setLoading(true);
     try {
-      const [top, saved] = await Promise.all([
-        api.trendingSounds(token),
+      // `trendingSounds` ne rend que vingt pistes sans curseur : la liste
+      // paginée passe par `sounds()`, qui porte le tri et la page suivante.
+      const [top, saved, own] = await Promise.all([
+        api.sounds(token, { sort: 'trending', limit: PAGE_SIZE }),
         api.favoriteSounds(token),
+        api.mySounds(token),
       ]);
-      setTrending(top);
+      setTrending(top.items);
+      setTrendingCursor(top.nextCursor);
       setFavorites(saved);
+      setMine(own);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : fr.sound.error);
@@ -75,8 +90,9 @@ export default function SoundLibraryScreen() {
     async (text: string) => {
       if (!token) return;
       try {
-        const page = await api.sounds(token, { q: text });
+        const page = await api.sounds(token, { q: text, limit: PAGE_SIZE });
         setResults(page.items);
+        setResultCursor(page.nextCursor);
         setError(null);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : fr.sound.error);
@@ -97,6 +113,43 @@ export default function SoundLibraryScreen() {
     return () => clearTimeout(timer);
   }, [query, search]);
 
+  const searching = query.trim().length > 0;
+
+  /**
+   * Page suivante de la liste affichée. Les favoris et « Mes sons » n'ont pas
+   * de curseur : le serveur les borne, il n'y a rien à charger de plus.
+   */
+  const loadMore = useCallback(async () => {
+    if (!token || loadingMore) return;
+    const trimmed = query.trim();
+    const cursor = trimmed.length > 0 ? resultCursor : trendingCursor;
+    if (!cursor) return;
+    setLoadingMore(true);
+    try {
+      const page = await api.sounds(token, {
+        ...(trimmed.length > 0 ? { q: trimmed } : { sort: 'trending' as const }),
+        cursor,
+        limit: PAGE_SIZE,
+      });
+      const append = (current: Sound[] | null) => {
+        const known = new Set((current ?? []).map((entry) => entry.id));
+        return [...(current ?? []), ...page.items.filter((entry) => !known.has(entry.id))];
+      };
+      if (trimmed.length > 0) {
+        setResults(append);
+        setResultCursor(page.nextCursor);
+      } else {
+        setTrending(append);
+        setTrendingCursor(page.nextCursor);
+      }
+    } catch {
+      // La page suivante reste accessible en réessayant : pas d'état d'erreur
+      // global qui effacerait la liste déjà chargée.
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [loadingMore, query, resultCursor, token, trendingCursor]);
+
   /** Le favori est appliqué aux deux listes et au résultat courant. */
   const toggleFavorite = useCallback(
     async (sound: Sound) => {
@@ -109,6 +162,7 @@ export default function SoundLibraryScreen() {
           ) ?? null;
         setTrending(patch);
         setFavorites(patch);
+        setMine(patch);
         setResults(patch);
       } catch (err) {
         setError(err instanceof ApiError ? err.message : fr.sound.error);
@@ -117,8 +171,15 @@ export default function SoundLibraryScreen() {
     [token],
   );
 
-  const searching = query.trim().length > 0;
-  const list = searching ? results : tab === 'favorites' ? favorites : trending;
+  const list = searching
+    ? results
+    : tab === 'favorites'
+      ? favorites
+      : tab === 'mine'
+        ? mine
+        : trending;
+  // Seules les listes paginées ont une page suivante à charger.
+  const canLoadMore = searching ? Boolean(resultCursor) : tab === 'trending' && Boolean(trendingCursor);
 
   return (
     <ThemedView style={styles.container}>
@@ -151,6 +212,7 @@ export default function SoundLibraryScreen() {
             [
               { key: 'trending' as const, label: fr.sound.trending },
               { key: 'favorites' as const, label: fr.sound.favorites },
+              { key: 'mine' as const, label: fr.sound.mine },
             ]
           ).map((entry) => {
             const active = tab === entry.key;
@@ -167,8 +229,8 @@ export default function SoundLibraryScreen() {
                   pressed && styles.pressed,
                 ]}>
                 <ThemedText
-                  type="small"
-                  style={{ color: active ? theme.background : theme.text, fontWeight: '600' }}>
+                  type="smallBold"
+                  style={{ color: active ? theme.background : theme.text }}>
                   {entry.label}
                 </ThemedText>
               </Pressable>
@@ -202,6 +264,10 @@ export default function SoundLibraryScreen() {
             { paddingBottom: bottomInset + Spacing.four },
           ]}
           keyboardShouldPersistTaps="handled"
+          onEndReached={() => {
+            if (canLoadMore) void loadMore();
+          }}
+          onEndReachedThreshold={0.5}
           renderItem={({ item }) => (
             <SoundRow
               sound={item}
@@ -225,8 +291,17 @@ export default function SoundLibraryScreen() {
                   ? fr.sound.emptySearch
                   : tab === 'favorites'
                     ? fr.sound.emptyFavorites
-                    : fr.sound.empty}
+                    : tab === 'mine'
+                      ? fr.sound.emptyMine
+                      : fr.sound.empty}
               </ThemedText>
+            </View>
+          }
+          ListFooterComponent={
+            // Pied toujours rendu (convention du dépôt) : `null` n'est pas
+            // accepté par `ListFooterComponent` en RN 0.88.
+            <View style={styles.footer}>
+              {loadingMore ? <ActivityIndicator color={theme.accent} /> : null}
             </View>
           }
         />
@@ -268,5 +343,6 @@ const styles = StyleSheet.create({
     padding: Spacing.four,
   },
   stateText: { textAlign: 'center' },
+  footer: { paddingVertical: Spacing.three },
   pressed: { opacity: 0.7 },
 });

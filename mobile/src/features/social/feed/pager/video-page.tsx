@@ -15,6 +15,7 @@ import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, Radii, Spacing } from '@/constants/theme';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
+import { useFeedSoundTrack } from '@/features/sound/use-feed-sound-track';
 import { fr } from '@/i18n/fr';
 import type { FeedPost } from '@/lib/types';
 import { FeedGestureLayer } from './feed-gestures';
@@ -313,6 +314,20 @@ export function VideoPage({
   }
 
   const failed = status === 'error';
+
+  // Piste musicale reprise par l'auteur : elle remplace le son de la vidéo.
+  // Le son original d'une vidéo est déjà dans son flux et ne monte aucun
+  // lecteur (voir `useFeedSoundTrack`).
+  const videoPlays = chrome.isActive && !chrome.hideOverlays && !userPaused && !failed;
+  const track = useFeedSoundTrack(post, player, videoPlays, muted);
+
+  // `muted` est une propriété impérative de l'API expo-video : la règle
+  // d'immutabilité du React Compiler ne s'applique pas à un objet natif.
+  // Une piste en cours de lecture prend le relais : la vidéo se tait.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
+    player.muted = muted || track !== null;
+  }, [muted, player, track]);
   useEffect(() => {
     // La feuille de commentaires couvre la page : la vidéo se met en pause,
     // comme sur Instagram, au lieu de continuer à jouer derrière elle.

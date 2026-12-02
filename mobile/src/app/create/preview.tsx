@@ -21,6 +21,7 @@ import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, MediaSurface, Radii, Spacing, Type } from '@/constants/theme';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
+import { formatSoundTime, SoundTrimSheet } from '@/features/sound/sound-trim-sheet';
 import { FilterStrip } from '@/features/social/create/filter-strip';
 import { fr } from '@/i18n/fr';
 import { api } from '@/lib/api';
@@ -34,6 +35,8 @@ import {
   invalidateFeedCache,
 } from '@/features/social/feed/use-feed';
 import { markSocialChanged } from '@/lib/social-refresh';
+import { resolveMediaUrl } from '@/lib/media-url';
+import { playSoundContinuously, stopSoundPreview } from '@/lib/sound-preview';
 
 /**
  * Dernière étape du flux « Créer » : aperçu des médias choisis (caméra ou
@@ -73,11 +76,15 @@ export default function CreatePreviewScreen() {
    * une route : elle dépose la piste choisie, on la reprend au retour.
    */
   const [sound, setSound] = useState<Sound | null>(null);
+  /** Point de départ de l'extrait dans la piste, en millisecondes. */
+  const [soundStartMs, setSoundStartMs] = useState(0);
+  const [trimOpen, setTrimOpen] = useState(false);
   useFocusEffect(
     useCallback(() => {
       const picked = takePendingSound();
       if (picked) {
         setSound(picked);
+        setSoundStartMs(0);
       }
     }, []),
   );
@@ -104,6 +111,12 @@ export default function CreatePreviewScreen() {
     [assets],
   );
   const [slideIndex, setSlideIndex] = useState(0);
+  /**
+   * Une piste ne s'attache qu'à une vidéo : une photo n'a pas d'audio, et le
+   * serveur ignore `soundId` sans média vidéo. Proposer la ligne sur un post
+   * photo promettrait un effet que la publication ne produit pas.
+   */
+  const canPickSound = assets.some((asset) => asset.kind === 'video');
   // Zone d'aperçu mesurée : le cadre du fil s'y inscrit sans déborder.
   const [area, setArea] = useState({ width: 0, height: 0 });
   const frame = useMemo(() => {
@@ -165,7 +178,9 @@ export default function CreatePreviewScreen() {
         assetIds,
         visibility,
         mediaFilter: filter ?? undefined,
-        ...(sound ? { soundId: sound.id } : {}),
+        ...(sound
+          ? { soundId: sound.id, soundStartMs }
+          : {}),
         ...(location.trim() ? { location: location.trim() } : {}),
         ...(commentsDisabled ? { commentsDisabled: true } : {}),
         ...(hideLikeCount ? { hideLikeCount: true } : {}),
@@ -183,7 +198,26 @@ export default function CreatePreviewScreen() {
       setProgress(null);
       setError(fr.social.createPublishError);
     }
-  }, [assets, caption, commentsDisabled, filter, hideLikeCount, location, publishing, sound, token, visibility, waitUntilReady]);
+  }, [assets, caption, commentsDisabled, filter, hideLikeCount, location, publishing, sound, soundStartMs, token, visibility, waitUntilReady]);
+
+  // Pré-écoute : la piste choisie joue en boucle depuis le début de l’extrait,
+  // à la place du son de la vidéo. Elle suit `soundStartMs` : valider un
+  // nouveau point de départ fait entendre le résultat. Pendant que la feuille
+  // de découpe est ouverte, c'est elle qui fait écouter l'extrait (un seul
+  // lecteur d'aperçu : la feuille a la priorité).
+  const previewUrl = resolveMediaUrl(sound?.audioUrl ?? null);
+  useEffect(() => {
+    if (!sound || !previewUrl || trimOpen) {
+      return;
+    }
+    void playSoundContinuously(
+      'create-sound-preview',
+      previewUrl,
+      sound.durationMs ?? 0,
+      soundStartMs,
+    );
+    return () => stopSoundPreview();
+  }, [previewUrl, sound, soundStartMs, trimOpen]);
 
   if (!creation) {
     return <View style={styles.screen} />;
@@ -242,7 +276,12 @@ export default function CreatePreviewScreen() {
             })
           }>
           {singleVideo ? (
-            <PreviewVideo uri={singleVideo.uri} filterKey={filter} muted={false} />
+            <PreviewVideo
+              uri={singleVideo.uri}
+              filterKey={filter}
+              // Une piste choisie remplace le son de la vidéo, comme au fil.
+              muted={sound !== null}
+            />
           ) : slides.length > 0 && frame.width > 0 ? (
             // Cadre du fil : ratio du premier média, borné 4:5 – 1.91:1 comme
             // Instagram — ce qui est montré ici est ce qui sera publié.
@@ -316,34 +355,63 @@ export default function CreatePreviewScreen() {
             accessibilityLabel={fr.social.createCaptionLabel}
           />
 
-          {/* Piste musicale, façon TikTok : une ligne discrète sur le média. */}
-          <View style={styles.soundRow}>
-            <Pressable
-              onPress={() => router.push({ pathname: '/sounds', params: { pick: '1' } })}
-              disabled={publishing}
-              accessibilityRole="button"
-              accessibilityLabel={fr.sound.add}
-              style={({ pressed }) => [styles.soundButton, pressed && styles.soundPressed]}>
-              <Icon icon={Music2} size={16} color={FeedSurface.onMedia} />
-              <ThemedText numberOfLines={1} style={[Type.caption, { color: FeedSurface.onMedia, flexShrink: 1 }]}>
-                {sound
-                  ? sound.artist
-                    ? `${sound.title} · ${sound.artist}`
-                    : sound.title
-                  : fr.sound.add}
-              </ThemedText>
-            </Pressable>
-            {sound ? (
+          {/* Piste musicale, façon TikTok : une ligne discrète sur le média,
+              et seulement sur une vidéo — une photo n'a pas d'audio. */}
+          {canPickSound ? (
+            <View style={styles.soundRow}>
               <Pressable
-                onPress={() => setSound(null)}
-                hitSlop={8}
+                onPress={() => router.push({ pathname: '/sounds', params: { pick: '1' } })}
+                disabled={publishing}
                 accessibilityRole="button"
-                accessibilityLabel={fr.sound.remove}
-                style={({ pressed }) => [pressed && styles.soundPressed]}>
-                <Icon icon={X} size={16} color={FeedSurface.onMediaFaint} />
+                accessibilityLabel={fr.sound.add}
+                style={({ pressed }) => [styles.soundButton, pressed && styles.soundPressed]}>
+                <Icon icon={Music2} size={16} color={FeedSurface.onMedia} />
+                <ThemedText numberOfLines={1} style={[Type.caption, { color: FeedSurface.onMedia, flexShrink: 1 }]}>
+                  {sound
+                    ? sound.artist
+                      ? `${sound.title} · ${sound.artist}`
+                      : sound.title
+                    : fr.sound.add}
+                </ThemedText>
               </Pressable>
-            ) : null}
-          </View>
+              {sound ? (
+                <Pressable
+                  onPress={() => setTrimOpen(true)}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={fr.sound.trimTitle}
+                  style={({ pressed }) => [pressed && styles.soundPressed]}>
+                  <ThemedText numberOfLines={1} style={[Type.caption, { color: FeedSurface.onMediaFaint }]}>
+                    {formatSoundTime(soundStartMs)}
+                  </ThemedText>
+                </Pressable>
+              ) : null}
+              {sound ? (
+                <Pressable
+                  onPress={() => {
+                    setSound(null);
+                    setSoundStartMs(0);
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={fr.sound.remove}
+                  style={({ pressed }) => [pressed && styles.soundPressed]}>
+                  <Icon icon={X} size={16} color={FeedSurface.onMediaFaint} />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
+          {/* Point de départ de l'extrait dans la piste choisie. */}
+          <SoundTrimSheet
+            visible={trimOpen}
+            onClose={() => setTrimOpen(false)}
+            startMs={soundStartMs}
+            durationMs={sound?.durationMs ?? null}
+            audioUrl={resolveMediaUrl(sound?.audioUrl ?? null)}
+            onChange={setSoundStartMs}
+            onValidate={() => setTrimOpen(false)}
+          />
 
           {/* Lieu, comme Instagram : saisie, suggestions ou position. */}
           <LocationField
@@ -457,9 +525,14 @@ function PreviewVideo({
 }) {
   const player = useVideoPlayer(uri, (instance) => {
     instance.loop = true;
-    instance.muted = muted;
     instance.play();
   });
+  // `muted` est impératif et suit la prop : choisir ou retirer une piste doit
+  // couper ou rendre le son de la vidéo sans la recharger.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability
+    player.muted = muted;
+  }, [muted, player]);
   return (
     <View style={StyleSheet.absoluteFill}>
       <VideoView

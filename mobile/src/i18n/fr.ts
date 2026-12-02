@@ -821,6 +821,15 @@ export const fr = {
     originalSound: (name: string) => `Son original · ${name}`,
     uses: (count: number) => (count === 1 ? '1 vidéo' : `${count} vidéos`),
     usesTitle: 'Vidéos avec ce son',
+    /** Tri des vidéos d'une piste, comme sur TikTok. */
+    sortTrending: 'Tendances',
+    sortRecent: 'Récents',
+    /** Grille des vidéos : aucune vidéo (encore) pour cette piste. */
+    emptyVideos: 'Aucune vidéo avec ce son pour le moment.',
+    /** Libellé d'une vignette de la grille, lu par le lecteur d'écran. */
+    videoBy: (name: string) => `Vidéo de ${name}`,
+    /** Lien vers le profil du créateur d'une piste, lu par le lecteur d'écran. */
+    creatorProfile: (name: string) => `Voir le profil de ${name}`,
     add: 'Utiliser ce son',
     select: 'Utiliser',
     play: 'Écouter un extrait',
@@ -828,6 +837,23 @@ export const fr = {
     favorite: 'Ajouter à mes favoris',
     unfavorite: 'Retirer des favoris',
     remove: 'Retirer la piste',
+    /** Onglet des pistes déposées par le compte. */
+    mine: 'Mes sons',
+    emptyMine: 'Tu n’as pas encore publié de son.',
+    /** Reprise du son depuis la page d'une piste (bouton principal TikTok). */
+    useThis: 'Utiliser ce son',
+    /** État d'une piste dont le worker n'a pas encore fini l'extraction. */
+    audioPending: 'Le son arrive…',
+    /** Sélecteur du point de départ de l'extrait (feuille en bas). */
+    trimTitle: 'Choisir l’extrait',
+    trimStartsAt: (time: string) => `Début de l’extrait : ${time}`,
+    trimHint: 'Glisse sur la piste pour choisir où commence le son dans ta vidéo.',
+    trimValidate: 'Valider',
+    deleteTitle: 'Retirer ce son ?',
+    deleteBody:
+      'La piste disparaîtra de la bibliothèque. Les vidéos qui l’utilisent déjà gardent leur audio.',
+    deleteConfirm: 'Retirer',
+    deleted: 'Son retiré de la bibliothèque.',
     loading: 'Chargement des sons…',
     empty: 'Aucun son pour le moment.',
     emptySearch: 'Aucun son ne correspond à cette recherche.',
