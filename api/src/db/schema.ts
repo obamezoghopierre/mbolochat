@@ -1433,6 +1433,13 @@ export const publications = pgTable(
      * texte, qui a déjà son fond dédié.
      */
     mediaFilter: text('media_filter'),
+    /**
+     * Intensité du filtre, en pourcentage (0–100). `100` = rendu du catalogue,
+     * ce que portent les publications existantes ; sans effet sans filtre.
+     */
+    mediaFilterIntensity: smallint('media_filter_intensity')
+      .notNull()
+      .default(100),
     visibility: publicationVisibilityEnum('visibility')
       .notNull()
       .default('public'),
@@ -1533,7 +1540,6 @@ export const publications = pgTable(
   ],
 );
 
-/** Médias attachés à une publication, ordonnés (carrousel). */
 /**
  * Cadrage d'un média dans son carrousel, en fractions du média d'origine.
  * `x`/`y` = coin haut-gauche, `w`/`h` = taille de la fenêtre, tous dans 0–1.
@@ -1547,6 +1553,25 @@ export interface MediaCrop {
   h: number;
 }
 
+/**
+ * Réglages photo d'un média, en pourcentage (−100 à +100 ; `vignette` de 0 à
+ * 100). Comme le cadrage, c'est une **composition** : le fichier n'est jamais
+ * retraité, les réglages sont rejoués par calques à l'identique en aperçu et
+ * dans le fil — même contrat que les filtres.
+ *
+ * `structure`, `netteté`, `hautes lumières` et `ombres` d'Instagram ne sont
+ * pas ici : ils demandent un retraitement serveur, hors du modèle déclaratif.
+ */
+export interface MediaAdjustments {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  warmth: number;
+  fade: number;
+  vignette: number;
+}
+
+/** Médias attachés à une publication, ordonnés (carrousel). */
 export const publicationMedia = pgTable(
   'publication_media',
   {
@@ -1571,6 +1596,16 @@ export const publicationMedia = pgTable(
     crop: jsonb('crop').$type<MediaCrop | null>(),
     /** Rotation par quarts de tour appliquée par-dessus le cadrage. */
     rotation: smallint('rotation').notNull().default(0),
+    /**
+     * Réglages photo rejoués par calques dans l'aperçu et le fil (luminosité,
+     * contraste, saturation, chaleur, fondu, vignette). `null` = aucun réglage.
+     */
+    adjustments: jsonb('adjustments').$type<MediaAdjustments | null>(),
+    /**
+     * Miroir horizontal du média, appliqué par-dessus la rotation. Le fichier
+     * n'est pas retourné : seul l'affichage l'est, partout de la même façon.
+     */
+    mirrored: boolean('mirrored').notNull().default(false),
     /**
      * Couverture d'une vidéo : libellé de variante (`poster` ou `poster:<n>`).
      * `null` = poster automatique du worker. Le média n'est jamais retraité.
@@ -1614,6 +1649,32 @@ export const publicationMedia = pgTable(
     check(
       'publication_media_rotation_check',
       sql`${table.rotation} in (0, 90, 180, 270)`,
+    ),
+    // Réglages photo : chaque curseur reste dans son intervalle, et la vignette
+    // ne peut pas être négative (elle n'ajoute pas de lumière).
+    check(
+      'publication_media_adjustments_brightness_check',
+      sql`${table.adjustments} is null or ((${table.adjustments}->>'brightness')::numeric between -100 and 100)`,
+    ),
+    check(
+      'publication_media_adjustments_contrast_check',
+      sql`${table.adjustments} is null or ((${table.adjustments}->>'contrast')::numeric between -100 and 100)`,
+    ),
+    check(
+      'publication_media_adjustments_saturation_check',
+      sql`${table.adjustments} is null or ((${table.adjustments}->>'saturation')::numeric between -100 and 100)`,
+    ),
+    check(
+      'publication_media_adjustments_warmth_check',
+      sql`${table.adjustments} is null or ((${table.adjustments}->>'warmth')::numeric between -100 and 100)`,
+    ),
+    check(
+      'publication_media_adjustments_fade_check',
+      sql`${table.adjustments} is null or ((${table.adjustments}->>'fade')::numeric between -100 and 100)`,
+    ),
+    check(
+      'publication_media_adjustments_vignette_check',
+      sql`${table.adjustments} is null or ((${table.adjustments}->>'vignette')::numeric between 0 and 100)`,
     ),
   ],
 );

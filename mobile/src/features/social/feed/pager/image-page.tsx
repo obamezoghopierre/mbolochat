@@ -20,6 +20,7 @@ import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { StaggerReveal } from '@/components/stagger-reveal';
 import { FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { CroppedImage } from '@/features/social/create/cropped-media';
 import { mediaAspect } from '@/features/social/create/edit-crop';
@@ -543,6 +544,7 @@ export function ImagePage({
                             uri={entry.posterUrl}
                             crop={entry.crop}
                             rotation={entry.rotation}
+                            mirrored={entry.mirrored}
                             naturalWidth={entry.width}
                             naturalHeight={entry.height}
                             width={mediaWidth}
@@ -557,6 +559,7 @@ export function ImagePage({
                             posterUrl={entry.posterUrl}
                             crop={entry.crop}
                             rotation={entry.rotation}
+                            mirrored={entry.mirrored}
                             naturalWidth={entry.width}
                             naturalHeight={entry.height}
                             width={mediaWidth}
@@ -573,6 +576,7 @@ export function ImagePage({
                         uri={entry.url}
                         crop={entry.crop}
                         rotation={entry.rotation}
+                        mirrored={entry.mirrored}
                         naturalWidth={entry.width}
                         naturalHeight={entry.height}
                         width={mediaWidth}
@@ -580,8 +584,13 @@ export function ImagePage({
                         transition={120}
                       />
                     )}
-                    {/* Filtre choisi à la publication : calques par-dessus la photo. */}
-                    <MediaFilterOverlay filterKey={post.mediaFilter} />
+                    {/* Réglages puis filtre choisis à la publication : mêmes
+                        calques que l'éditeur, à la même intensité. */}
+                    <MediaAdjustmentsOverlay adjustments={entry.adjustments} />
+                    <MediaFilterOverlay
+                      filterKey={post.mediaFilter}
+                      intensity={post.mediaFilterIntensity ?? 100}
+                    />
                   </View>
                 ))}
               </Reanimated.View>
@@ -705,6 +714,7 @@ function CarouselVideo({
   posterUrl,
   crop,
   rotation,
+  mirrored = false,
   naturalWidth,
   naturalHeight,
   width,
@@ -716,6 +726,7 @@ function CarouselVideo({
   posterUrl: string | null;
   crop: MediaCrop | null;
   rotation: number;
+  mirrored?: boolean;
   naturalWidth: number | null;
   naturalHeight: number | null;
   width: number;
@@ -776,6 +787,7 @@ function CarouselVideo({
     <MediaFrame
       crop={crop}
       rotation={rotation}
+      mirrored={mirrored}
       naturalWidth={naturalWidth}
       naturalHeight={naturalHeight}
       width={width}

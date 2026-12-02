@@ -46,6 +46,7 @@ import {
   sounds,
   userSocialSettings,
   users,
+  type MediaAdjustments,
   type MediaCrop,
   type TextPageStyle,
 } from '../db/schema.js';
@@ -78,6 +79,7 @@ import {
 import {
   DEFAULT_ROTATION,
   normalizeMediaEdit,
+  pristineMediaEdit,
   type MediaEdit,
   type MediaEditDto,
 } from './dto/media-edit.dto.js';
@@ -156,6 +158,8 @@ export interface PublicationView {
   linkPreview?: LinkPreviewMeta | null;
   /** Filtre visuel choisi pour une publication média, `null` = brut. */
   mediaFilter?: string | null;
+  /** Intensité du filtre en pourcentage (0–100), 100 = rendu du catalogue. */
+  mediaFilterIntensity?: number;
   visibility: 'public' | 'followers' | 'private';
   /** Options de l'auteur : commentaires coupés, nombre de J'aime masqué. */
   commentsDisabled?: boolean;
@@ -661,6 +665,12 @@ export class PublicationsService {
               : null,
           // Idem pour le filtre : il ne s'applique qu'aux publications média.
           mediaFilter: format !== 'text' ? (dto.mediaFilter ?? null) : null,
+          // L'intensité n'a de sens qu'avec un filtre ; sans lui, elle reste au
+          // rendu du catalogue pour ne pas stocker un réglage sans objet.
+          mediaFilterIntensity:
+            format !== 'text' && dto.mediaFilter
+              ? Math.min(100, Math.max(0, dto.mediaFilterIntensity ?? 100))
+              : 100,
           visibility: dto.visibility ?? 'public',
           commentsDisabled: dto.commentsDisabled === true,
           hideLikeCount: dto.hideLikeCount === true,
@@ -695,6 +705,8 @@ export class PublicationsService {
             crop: mediaEdits[position]?.crop ?? null,
             rotation: mediaEdits[position]?.rotation ?? DEFAULT_ROTATION,
             altText: mediaEdits[position]?.altText ?? null,
+            adjustments: mediaEdits[position]?.adjustments ?? null,
+            mirrored: mediaEdits[position]?.mirrored ?? false,
             // La couverture ne concerne que le média unique d'une vidéo.
             posterKey: ordered.length === 1 ? (posterKey ?? null) : null,
           })),
@@ -1074,6 +1086,8 @@ export class PublicationsService {
           altText: string | null;
           crop: MediaCrop | null;
           rotation: number;
+          adjustments: MediaAdjustments | null;
+          mirrored: boolean;
           posterKey: string | null;
         }>
       | null = null;
@@ -1100,6 +1114,8 @@ export class PublicationsService {
           altText: publicationMedia.altText,
           crop: publicationMedia.crop,
           rotation: publicationMedia.rotation,
+          adjustments: publicationMedia.adjustments,
+          mirrored: publicationMedia.mirrored,
           posterKey: publicationMedia.posterKey,
           kind: mediaAssets.kind,
         })
@@ -1124,6 +1140,10 @@ export class PublicationsService {
           altText: byId.get(assetId)?.altText ?? null,
           crop: byId.get(assetId)?.crop ?? null,
           rotation: byId.get(assetId)?.rotation ?? DEFAULT_ROTATION,
+          // Les réglages et le miroir suivent le média quand l'ordre change :
+          // réorganiser un carrousel ne doit rien perdre de sa composition.
+          adjustments: byId.get(assetId)?.adjustments ?? null,
+          mirrored: byId.get(assetId)?.mirrored ?? false,
           // Une couverture n'a de sens que tant que la vidéo est seule dans la
           // publication : un carrousel n'en affiche pas.
           posterKey: requested.length === 1 ? (byId.get(assetId)?.posterKey ?? null) : null,
@@ -1154,6 +1174,8 @@ export class PublicationsService {
             altText: string | null;
             crop: MediaCrop | null;
             rotation: number;
+            adjustments: MediaAdjustments | null;
+            mirrored: boolean;
             posterKey: string | null;
           }
         >
@@ -1173,6 +1195,8 @@ export class PublicationsService {
               altText: publicationMedia.altText,
               crop: publicationMedia.crop,
               rotation: publicationMedia.rotation,
+              adjustments: publicationMedia.adjustments,
+              mirrored: publicationMedia.mirrored,
               posterKey: publicationMedia.posterKey,
             })
             .from(publicationMedia)
@@ -1204,6 +1228,12 @@ export class PublicationsService {
               rotation: normalized?.ok
                 ? normalized.value.rotation
                 : entry.rotation,
+              adjustments: normalized?.ok
+                ? normalized.value.adjustments
+                : entry.adjustments,
+              mirrored: normalized?.ok
+                ? normalized.value.mirrored
+                : entry.mirrored,
               // Couverture : seul le média unique d'une vidéo peut en porter une.
               posterKey:
                 finalCount === 1 && posterKeyProvided
@@ -1335,6 +1365,9 @@ export class PublicationsService {
             crop: mediaComposition?.get(entry.assetId)?.crop ?? entry.crop,
             rotation:
               mediaComposition?.get(entry.assetId)?.rotation ?? entry.rotation,
+            adjustments:
+              mediaComposition?.get(entry.assetId)?.adjustments ?? null,
+            mirrored: mediaComposition?.get(entry.assetId)?.mirrored ?? false,
             posterKey:
               mediaComposition?.get(entry.assetId)?.posterKey ?? entry.posterKey,
             position,
@@ -2822,15 +2855,13 @@ export class PublicationsService {
  * désynchronise `assetIds` et `mediaEdits`, et le taire produirait un cadrage
  * appliqué au mauvais média.
  */
-private normalizeMediaEdits(
+  private normalizeMediaEdits(
     edits: MediaEditDto[] | undefined,
     mediaCount: number,
   ): MediaEdit[] {
-    const result: MediaEdit[] = Array.from({ length: mediaCount }, () => ({
-      crop: null,
-      rotation: DEFAULT_ROTATION,
-      altText: null,
-    }));
+    const result: MediaEdit[] = Array.from({ length: mediaCount }, () =>
+      pristineMediaEdit(),
+    );
     if (!edits || edits.length === 0) {
       return result;
     }
@@ -3093,6 +3124,7 @@ private normalizeMediaEdits(
       location: row.location ?? null,
       linkPreview: row.linkPreview ?? null,
       mediaFilter: row.mediaFilter ?? null,
+      mediaFilterIntensity: row.mediaFilterIntensity ?? 100,
       visibility: row.visibility,
       commentsDisabled: row.commentsDisabled,
       hideLikeCount: row.hideLikeCount,

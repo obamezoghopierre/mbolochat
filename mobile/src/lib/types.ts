@@ -528,6 +528,10 @@ export interface PublicationMedia {
   crop: MediaCrop | null;
   /** Rotation par quarts de tour, appliquée par-dessus le cadrage. */
   rotation: number;
+  /** Réglages photo rejoués par calques, `null` ou absent = aucun réglage. */
+  adjustments?: MediaAdjustments | null;
+  /** Miroir horizontal, appliqué après la rotation. */
+  mirrored?: boolean;
 }
 
 /** Fenêtre de cadrage d'un média, en fractions de ses dimensions d'origine. */
@@ -536,6 +540,20 @@ export interface MediaCrop {
   y: number;
   w: number;
   h: number;
+}
+
+/**
+ * Réglages photo d'un média, en pourcentage : −100 à +100, et `vignette` de 0 à
+ * 100. Comme le cadrage, c'est une **composition** rejouée par calques — le
+ * fichier publié reste l'original, et aucune retouche n'est perdue.
+ */
+export interface MediaAdjustments {
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  warmth: number;
+  fade: number;
+  vignette: number;
 }
 
 /** Résumé de la publication citée par une citation (« Citer »). */
@@ -648,6 +666,8 @@ export interface FeedPost {
   } | null;
   /** Filtre visuel d'une publication média (clé de `MEDIA_FILTERS`), `null` = brut. */
   mediaFilter?: string | null;
+  /** Intensité du filtre en pourcentage (0–100), 100 = rendu du catalogue. */
+  mediaFilterIntensity?: number;
   /** Piste musicale de la publication, `null` ou absente sans son. */
   sound?: Sound | null;
   /** Décalage de départ de la piste (ms), 0 sans piste. */

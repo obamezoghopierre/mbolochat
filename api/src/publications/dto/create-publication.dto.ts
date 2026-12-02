@@ -311,6 +311,16 @@ export class CreatePublicationDto {
   mediaFilter?: (typeof MEDIA_FILTERS)[number];
 
   /**
+   * Intensité du filtre, en pourcentage. `100` (défaut) = rendu du catalogue.
+   * Sans filtre, la valeur est ignorée par le service.
+   */
+  @IsOptional()
+  @IsInt({ message: "L'intensité du filtre doit être un entier." })
+  @Min(0)
+  @Max(100)
+  mediaFilterIntensity?: number;
+
+  /**
    * Piste de la bibliothèque musicale choisie pour la publication. Le serveur
    * vérifie qu'elle existe et qu'elle est publiée ; `null` la retire.
    */

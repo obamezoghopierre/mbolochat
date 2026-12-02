@@ -507,6 +507,14 @@ export const EditorMetrics = {
   /** Taille de l'indicateur « X / N » posé sur le média. */
   counterBadgeMinWidth: 44,
   counterBadgeHeight: 24,
+  /** Curseur de réglage : piste fine, poignée ronde, cible tactile généreuse. */
+  sliderTrackHeight: 3,
+  sliderKnob: 18,
+  sliderTouchHeight: 40,
+  /** Sélecteur de filtres : pastille carrée, anneau de sélection, libellé. */
+  filterChipWidth: 58,
+  filterSwatch: 46,
+  filterLabelSize: 11,
 } as const;
 
 /** Mesures des rails de l'écran Découvrir. */
@@ -979,6 +987,9 @@ export const MediaSurface = {
   glassStrong: "rgba(255,255,255,0.22)",
   border: "rgba(255,255,255,0.22)",
   recording: "#FF453A",
+  /** Deux moitiés de la pastille « Normal » du sélecteur de filtres. */
+  normalSwatchTop: "#5A6472",
+  normalSwatchBottom: "#2A2F3A",
   /** Erreur affichée sur les écrans média (aperçu de publication, caméra). */
   error: "#FF5A5F",
   /**

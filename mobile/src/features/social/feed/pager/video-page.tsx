@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, Radii, Spacing } from '@/constants/theme';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { useFeedSoundTrack } from '@/features/sound/use-feed-sound-track';
 import { fr } from '@/i18n/fr';
@@ -501,8 +502,13 @@ export function VideoPage({
         />
       ) : null}
 
-      {/* Filtre choisi à la publication : calques colorés par-dessus la vidéo. */}
-      <MediaFilterOverlay filterKey={post.mediaFilter} />
+      {/* Réglages puis filtre choisis à la publication : calques par-dessus la
+          vidéo, à la même intensité que dans l'éditeur. */}
+      <MediaAdjustmentsOverlay adjustments={post.media?.[0]?.adjustments} />
+      <MediaFilterOverlay
+        filterKey={post.mediaFilter}
+        intensity={post.mediaFilterIntensity ?? 100}
+      />
 
       {loading ? (
         <View pointerEvents="none" style={styles.loadingHint}>

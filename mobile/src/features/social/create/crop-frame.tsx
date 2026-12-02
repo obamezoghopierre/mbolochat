@@ -10,9 +10,10 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { FeedSurface, MediaSurface } from '@/constants/theme';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import type { PickedAttachment } from '@/features/media/pickMedia';
-import type { MediaCrop } from '@/lib/types';
+import type { MediaAdjustments, MediaCrop } from '@/lib/types';
 
 import {
   clampCrop,
@@ -30,8 +31,14 @@ interface CropFrameProps {
   crop: MediaCrop | null;
   /** Rotation par quarts de tour déjà appliquée au média. */
   rotation: number;
+  /** Miroir horizontal, appliqué après la rotation. */
+  mirrored?: boolean;
   /** Filtre visuel rendu par-dessus, comme dans le fil. */
   filterKey: string | null;
+  /** Intensité du filtre (0–100). */
+  filterIntensity?: number;
+  /** Réglages photo, rendus par calques au-dessus du média. */
+  adjustments?: Partial<MediaAdjustments> | null;
   /** Dimensions de la zone disponible : la fenêtre s'y inscrit. */
   areaWidth: number;
   areaHeight: number;
@@ -57,7 +64,10 @@ export function CropFrame({
   asset,
   crop,
   rotation,
+  mirrored = false,
   filterKey,
+  filterIntensity = 100,
+  adjustments,
   areaWidth,
   areaHeight,
   onCropChange,
@@ -174,26 +184,30 @@ export function CropFrame({
         <MediaFrame
           crop={activeCrop}
           rotation={rotation}
+          mirrored={mirrored}
           naturalWidth={natural.width}
           naturalHeight={natural.height}
           width={window.width}
           height={window.height}
           mediaStyle={mediaStyle}>
           {asset.kind === 'video' ? (
-            <CropVideo uri={asset.uri} filterKey={filterKey} onLoaded={measure} />
+            <CropVideo uri={asset.uri} onLoaded={measure} />
           ) : (
-            <>
-              <Image
-                source={{ uri: asset.uri }}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                onLoad={(event) => measure(event.source)}
-                accessibilityLabel={asset.name}
-              />
-              <MediaFilterOverlay filterKey={filterKey} />
-            </>
+            <Image
+              source={{ uri: asset.uri }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              onLoad={(event) => measure(event.source)}
+              accessibilityLabel={asset.name}
+            />
           )}
         </MediaFrame>
+
+        {/* Grade par-dessus le média, pas dedans : le miroir retourne l'image,
+            pas les calques. Les réglages passent avant le filtre, comme dans
+            Instagram (le filtre se pose sur la photo réglée). */}
+        <MediaAdjustmentsOverlay adjustments={adjustments} />
+        <MediaFilterOverlay filterKey={filterKey} intensity={filterIntensity} />
 
         {/* Grille des tiers : elle n'apparaît que pendant le geste, comme
             sur Instagram, pour ne pas masquer le média au repos. */}
@@ -208,14 +222,13 @@ export function CropFrame({
   );
 }
 
-/** Vidéo du média en cours d'édition : boucle, sans son, filtre par-dessus. */
+/** Vidéo du média en cours d'édition : boucle, sans son. Le grade est posé
+ * par le parent, par-dessus la fenêtre, comme pour une photo. */
 function CropVideo({
   uri,
-  filterKey,
   onLoaded,
 }: {
   uri: string;
-  filterKey: string | null;
   onLoaded: (size: { width: number; height: number }) => void;
 }) {
   const player = useVideoPlayer(uri, (instance) => {
@@ -252,7 +265,6 @@ function CropVideo({
           <ActivityIndicator color={MediaSurface.onSurface} />
         </View>
       ) : null}
-      <MediaFilterOverlay filterKey={filterKey} />
     </>
   );
 }

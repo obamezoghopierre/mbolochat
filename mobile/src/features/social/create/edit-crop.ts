@@ -398,6 +398,14 @@ export function mediaFrame(
   naturalHeight: number,
   windowWidth: number,
   windowHeight: number,
+  /**
+   * Miroir horizontal : la fenêtre montre la copie retournée du **même**
+   * cadrage. La vue est ensuite retournée par `MediaFrame` (`scaleX(-1)` autour
+   * du centre de la fenêtre), donc il faut décaler la boîte de
+   * `1 - x - w` pour que le contenu reste en place : sans ce décalage, le
+   * miroir changerait aussi la zone montrée.
+   */
+  mirrored = false,
 ): { width: number; height: number; left: number; top: number; rotation: number } {
   const turn = normalizeRotation(rotation);
   const size = rotatedSize(naturalWidth, naturalHeight, turn);
@@ -418,7 +426,10 @@ export function mediaFrame(
     windowWidth,
     windowHeight,
   );
-  const box = cropImageFrame(visible, size.width, size.height, windowWidth, windowHeight);
+  const placed = mirrored
+    ? { ...visible, x: 1 - visible.x - visible.w }
+    : visible;
+  const box = cropImageFrame(placed, size.width, size.height, windowWidth, windowHeight);
   // Échelle commune entre l'espace tourné et la fenêtre.
   const scale = box.width / size.width;
   const width = naturalWidth * scale;

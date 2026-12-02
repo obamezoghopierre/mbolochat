@@ -2,7 +2,11 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import type { Database } from '../db/db.module.js';
 import { mediaAssets, publicationMedia } from '../db/schema.js';
-import type { MediaCrop, MediaVariant } from '../db/schema.js';
+import type {
+  MediaAdjustments,
+  MediaCrop,
+  MediaVariant,
+} from '../db/schema.js';
 
 /** Média tel que le client le reçoit : URL prête à lire, jamais la clé S3. */
 export interface PublicationMediaView {
@@ -27,6 +31,10 @@ export interface PublicationMediaView {
   crop: MediaCrop | null;
   /** Rotation par quarts de tour, appliquée par-dessus le cadrage. */
   rotation: number;
+  /** Réglages photo rejoués par calques, `null` = aucun réglage. */
+  adjustments: MediaAdjustments | null;
+  /** Miroir horizontal, appliqué après la rotation. */
+  mirrored: boolean;
 }
 
 /**
@@ -144,6 +152,8 @@ export async function loadPublicationMedia(
       altText: publicationMedia.altText,
       crop: publicationMedia.crop,
       rotation: publicationMedia.rotation,
+      adjustments: publicationMedia.adjustments,
+      mirrored: publicationMedia.mirrored,
       asset: mediaAssets,
     })
     .from(publicationMedia)
@@ -176,6 +186,8 @@ export async function loadPublicationMedia(
       altText: row.altText,
       crop: row.crop ?? null,
       rotation: row.rotation ?? 0,
+      adjustments: row.adjustments ?? null,
+      mirrored: row.mirrored ?? false,
     });
     result.set(row.publicationId, list);
   }

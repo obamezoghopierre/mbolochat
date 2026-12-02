@@ -34,6 +34,7 @@ import type {
   PresenceSnapshot,
   ContentFeedback,
   MediaCrop,
+  MediaAdjustments,
   SocialMediaAsset,
   SocialUploadTicket,
   ReportReason,
@@ -56,13 +57,17 @@ import type {
 
 /**
  * Composition d'un média envoyée avec `assetIds` : cadrage en fractions
- * (0–1), rotation en quarts de tour, texte alternatif. C'est ce que l'éditeur
- * enregistre, et ce que le fil rejoue.
+ * (0–1), rotation en quarts de tour, miroir, réglages photo et texte
+ * alternatif. C'est ce que l'éditeur enregistre, et ce que le fil rejoue.
  */
 export interface PublicationMediaEdit {
   crop?: MediaCrop | null;
   rotation?: 0 | 90 | 180 | 270;
   altText?: string | null;
+  /** Réglages photo ; les champs absents valent 0 (aucun effet). */
+  adjustments?: Partial<MediaAdjustments> | null;
+  /** Miroir horizontal, appliqué après la rotation. */
+  mirrored?: boolean;
 }
 
 export class ApiError extends Error {
@@ -329,6 +334,8 @@ export const api = {
       hideLikeCount?: boolean;
       /** Filtre visuel d'une publication média (clé servi par l'API). */
       mediaFilter?: string;
+      /** Intensité du filtre (0–100), 100 = rendu du catalogue. */
+      mediaFilterIntensity?: number;
       /**
        * Composition de chaque média, alignée sur `assetIds` par index :
        * cadrage, rotation, texte alternatif. Une entrée absente = rendu brut.

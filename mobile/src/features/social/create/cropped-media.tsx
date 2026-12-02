@@ -13,6 +13,8 @@ interface CroppedImageProps {
   crop: MediaCrop | null | undefined;
   /** Rotation par quarts de tour, appliquée avant le cadrage. */
   rotation?: number | null;
+  /** Miroir horizontal, appliqué après la rotation. */
+  mirrored?: boolean | null;
   /** Dimensions natives de l'image, quand le client les connaît. */
   naturalWidth: number | null | undefined;
   naturalHeight: number | null | undefined;
@@ -38,6 +40,7 @@ export function CroppedImage({
   uri,
   crop,
   rotation,
+  mirrored,
   naturalWidth,
   naturalHeight,
   width,
@@ -64,7 +67,7 @@ export function CroppedImage({
       <View style={[styles.fill, { overflow: 'hidden' }, style]}>
         <Image
           source={{ uri: source }}
-          style={StyleSheet.absoluteFill}
+          style={[StyleSheet.absoluteFill, mirrored === true && styles.mirrored]}
           contentFit="cover"
           transition={transition}
           accessibilityLabel={accessibilityLabel}
@@ -76,6 +79,7 @@ export function CroppedImage({
     <MediaFrame
       crop={crop}
       rotation={rotation ?? 0}
+      mirrored={mirrored === true}
       naturalWidth={naturalWidth}
       naturalHeight={naturalHeight}
       width={width}
@@ -94,4 +98,5 @@ export function CroppedImage({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  mirrored: { transform: [{ scaleX: -1 }] },
 });

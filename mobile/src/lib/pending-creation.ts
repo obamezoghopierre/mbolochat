@@ -11,9 +11,12 @@ export interface PendingCreation {
   assets: PickedAttachment[];
   /** Clé de filtre servie par l'API, `null` = rendu brut. */
   filter: string | null;
+  /** Intensité du filtre (0–100), 100 = rendu du catalogue. */
+  filterIntensity?: number;
   /**
    * Composition de chaque média, alignée sur `assets` : cadrage, rotation,
-   * texte alternatif. Absente quand rien n'a été modifié dans l'éditeur.
+   * miroir, réglages photo, texte alternatif. Absente quand rien n'a été
+   * modifié dans l'éditeur.
    */
   mediaEdits?: PublicationMediaEdit[];
 }

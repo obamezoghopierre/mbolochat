@@ -14,6 +14,8 @@ interface MediaFrameProps {
   /** Dimensions natives du média, telles que l'API les renvoie. */
   naturalWidth: number | null | undefined;
   naturalHeight: number | null | undefined;
+  /** Miroir horizontal, appliqué après la rotation. */
+  mirrored?: boolean;
   /** Fenêtre visible (déjà au ratio du cadrage). */
   width: number;
   height: number;
@@ -44,6 +46,7 @@ export function MediaFrame({
   rotation,
   naturalWidth,
   naturalHeight,
+  mirrored = false,
   width,
   height,
   style,
@@ -64,7 +67,7 @@ export function MediaFrame({
   if (!canCompose) {
     return (
       <View
-        style={[styles.window, { width, height }, style]}
+        style={[styles.window, { width, height }, mirrored && styles.mirrored, style]}
         accessible={accessibilityLabel !== undefined}
         accessibilityLabel={accessibilityLabel}>
         {children}
@@ -79,6 +82,7 @@ export function MediaFrame({
     naturalHeight,
     width,
     height,
+    mirrored,
   );
   // Le zoom de l'éditeur doit tourner autour du centre de la fenêtre, pas
   // autour du centre du média : sur un cadrage décentré, les deux diffèrent et
@@ -89,7 +93,7 @@ export function MediaFrame({
 
   return (
     <View
-      style={[styles.window, { width, height }, style]}
+      style={[styles.window, { width, height }, mirrored && styles.mirrored, style]}
       accessible={accessibilityLabel !== undefined}
       accessibilityLabel={accessibilityLabel}>
       <Animated.View
@@ -120,5 +124,10 @@ export function MediaFrame({
 
 const styles = StyleSheet.create({
   window: { overflow: 'hidden' },
+  // Retourne la fenêtre autour de son propre centre : le média est retourné
+  // « sur place », et `mediaFrame` a déjà décalé la boîte pour que la zone
+  // montrée reste la même. Le dégradé et la fenêtre étant de même taille, le
+  // découpage ne bouge pas.
+  mirrored: { transform: [{ scaleX: -1 }] },
   media: { position: 'absolute' },
 });

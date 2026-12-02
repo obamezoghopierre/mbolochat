@@ -198,6 +198,8 @@ type PublicationRow = {
     imageUrl: string | null;
   } | null;
   mediaFilter: string | null;
+  /** Intensité du filtre en pourcentage (0–100), 100 = rendu du catalogue. */
+  mediaFilterIntensity: number;
   visibility: 'public' | 'followers' | 'private';
   commentsDisabled: boolean;
   hideLikeCount: boolean;
@@ -1308,6 +1310,7 @@ export class FeedService {
       location: publications.location,
       linkPreview: publications.linkPreview,
       mediaFilter: publications.mediaFilter,
+      mediaFilterIntensity: publications.mediaFilterIntensity,
       visibility: publications.visibility,
       commentsDisabled: publications.commentsDisabled,
       hideLikeCount: publications.hideLikeCount,
@@ -1545,6 +1548,7 @@ export class FeedService {
       location: row.location,
       linkPreview: row.linkPreview,
       mediaFilter: row.mediaFilter,
+      mediaFilterIntensity: row.mediaFilterIntensity ?? 100,
       sound: soundsByPublication.get(row.id)?.sound ?? null,
       soundStartMs: soundsByPublication.get(row.id)?.startMs ?? 0,
       visibility: row.visibility,

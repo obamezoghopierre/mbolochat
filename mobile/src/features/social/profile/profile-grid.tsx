@@ -44,6 +44,7 @@ import {
   TabBarHeight,
   Type,
 } from "@/constants/theme";
+import { MediaAdjustmentsOverlay } from "@/features/media/media-adjustments";
 import { MediaFilterOverlay } from "@/features/media/media-filter";
 import { CroppedImage } from "@/features/social/create/cropped-media";
 import { useTheme } from "@/hooks/use-theme";
@@ -184,6 +185,7 @@ function GridCell({
             uri={uri}
             crop={media?.crop}
             rotation={media?.rotation}
+            mirrored={media?.mirrored}
             naturalWidth={media?.width}
             naturalHeight={media?.height}
             width={width}
@@ -191,7 +193,11 @@ function GridCell({
             transition={120}
             accessibilityLabel={media?.altText ?? fr.social.postTitle}
           />
-          <MediaFilterOverlay filterKey={post.mediaFilter} />
+          <MediaAdjustmentsOverlay adjustments={media?.adjustments} />
+          <MediaFilterOverlay
+            filterKey={post.mediaFilter}
+            intensity={post.mediaFilterIntensity ?? 100}
+          />
         </>
       ) : (
         <View style={styles.textPost}>

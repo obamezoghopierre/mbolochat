@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, MediaSurface, Radii, Spacing, Type } from '@/constants/theme';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { formatSoundTime, SoundTrimSheet } from '@/features/sound/sound-trim-sheet';
 import { CroppedImage } from '@/features/social/create/cropped-media';
@@ -32,7 +33,7 @@ import { useAuth } from '@/lib/auth-context';
 import { newClientId } from '@/lib/client-id';
 import { consumePendingCreation, type PendingCreation } from '@/lib/pending-creation';
 import { takePendingSound } from '@/lib/pending-sound';
-import type { SocialVisibility, Sound } from '@/lib/types';
+import type { SocialVisibility, Sound, MediaAdjustments } from '@/lib/types';
 import {
   insertOwnPublication,
   invalidateFeedCache,
@@ -74,6 +75,9 @@ export default function CreatePreviewScreen() {
   /** Composition des médias réglée dans l'éditeur (cadrage, rotation, alt). */
   const mediaEdits = useMemo(() => creation?.mediaEdits, [creation]);
   const [filter, setFilter] = useState<string | null>(creation?.filter ?? null);
+  const [filterIntensity, setFilterIntensity] = useState(
+    creation?.filterIntensity ?? 100,
+  );
   const [caption, setCaption] = useState('');
   const [location, setLocation] = useState('');
   /**
@@ -210,6 +214,9 @@ export default function CreatePreviewScreen() {
         assetIds,
         visibility,
         mediaFilter: filter ?? undefined,
+        // Intensité du filtre : sans filtre, elle n'a pas d'objet et le serveur
+        // la remet à 100 de toute façon.
+        ...(filter ? { mediaFilterIntensity: filterIntensity } : {}),
         // Composition réglée dans l'éditeur, alignée sur `assetIds`. Absente
         // quand rien n'a été modifié : le serveur garde alors le rendu brut.
         ...(mediaEdits && mediaEdits.length > 0 ? { mediaEdits } : {}),
@@ -233,7 +240,7 @@ export default function CreatePreviewScreen() {
       setProgress(null);
       setError(fr.social.createPublishError);
     }
-  }, [assets, caption, commentsDisabled, filter, hideLikeCount, location, mediaEdits, publishing, sound, soundStartMs, token, visibility, waitUntilReady]);
+  }, [assets, caption, commentsDisabled, filter, filterIntensity, hideLikeCount, location, mediaEdits, publishing, sound, soundStartMs, token, visibility, waitUntilReady]);
 
   // Pré-écoute : la piste choisie joue en boucle depuis le début de l’extrait,
   // à la place du son de la vidéo. Elle suit `soundStartMs` : valider un
@@ -317,6 +324,7 @@ export default function CreatePreviewScreen() {
               <MediaFrame
                 crop={singleEdit?.crop}
                 rotation={singleEdit?.rotation ?? 0}
+                mirrored={singleEdit?.mirrored ?? false}
                 naturalWidth={singleVideo.width}
                 naturalHeight={singleVideo.height}
                 width={area.width}
@@ -324,6 +332,8 @@ export default function CreatePreviewScreen() {
                 <PreviewVideo
                   uri={singleVideo.uri}
                   filterKey={filter}
+                  filterIntensity={filterIntensity}
+                  adjustments={singleEdit?.adjustments}
                   // Une piste choisie remplace le son de la vidéo, comme au fil.
                   muted={sound !== null}
                 />
@@ -332,6 +342,8 @@ export default function CreatePreviewScreen() {
               <PreviewVideo
                 uri={singleVideo.uri}
                 filterKey={filter}
+                filterIntensity={filterIntensity}
+                adjustments={singleEdit?.adjustments}
                 muted={sound !== null}
               />
             )
@@ -361,11 +373,18 @@ export default function CreatePreviewScreen() {
                         <MediaFrame
                           crop={edit?.crop}
                           rotation={edit?.rotation ?? 0}
+                          mirrored={edit?.mirrored ?? false}
                           naturalWidth={asset.width}
                           naturalHeight={asset.height}
                           width={frame.width}
                           height={frame.height}>
-                          <PreviewVideo uri={asset.uri} filterKey={filter} muted />
+                          <PreviewVideo
+                            uri={asset.uri}
+                            filterKey={filter}
+                            filterIntensity={filterIntensity}
+                            adjustments={edit?.adjustments}
+                            muted
+                          />
                         </MediaFrame>
                       ) : (
                         <>
@@ -373,6 +392,7 @@ export default function CreatePreviewScreen() {
                             <MediaFrame
                               crop={edit?.crop}
                               rotation={edit?.rotation ?? 0}
+                              mirrored={edit?.mirrored ?? false}
                               naturalWidth={asset.width}
                               naturalHeight={asset.height}
                               width={frame.width}
@@ -384,6 +404,7 @@ export default function CreatePreviewScreen() {
                               uri={asset.uri}
                               crop={edit?.crop}
                               rotation={edit?.rotation}
+                              mirrored={edit?.mirrored}
                               naturalWidth={asset.width}
                               naturalHeight={asset.height}
                               width={frame.width}
@@ -391,7 +412,8 @@ export default function CreatePreviewScreen() {
                               accessibilityLabel={asset.name}
                             />
                           )}
-                          <MediaFilterOverlay filterKey={filter} />
+                          <MediaAdjustmentsOverlay adjustments={edit?.adjustments} />
+                          <MediaFilterOverlay filterKey={filter} intensity={filterIntensity} />
                         </>
                       )}
                     </View>
@@ -409,7 +431,18 @@ export default function CreatePreviewScreen() {
           ) : null}
         </View>
 
-        <FilterStrip value={filter} onChange={setFilter} disabled={publishing} />
+        <FilterStrip
+          value={filter}
+          onChange={(key) => {
+            setFilter(key);
+            if (key) {
+              setFilterIntensity(100);
+            }
+          }}
+          disabled={publishing}
+          intensity={filterIntensity}
+          onIntensityChange={setFilterIntensity}
+        />
 
         <View
           style={[
@@ -593,10 +626,14 @@ function VideoSlideThumb({ uri }: { uri: string }) {
 function PreviewVideo({
   uri,
   filterKey,
+  filterIntensity = 100,
+  adjustments,
   muted,
 }: {
   uri: string;
   filterKey: string | null;
+  filterIntensity?: number;
+  adjustments?: Partial<MediaAdjustments> | null;
   muted: boolean;
 }) {
   const player = useVideoPlayer(uri, (instance) => {
@@ -617,7 +654,8 @@ function PreviewVideo({
         contentFit="cover"
         nativeControls={false}
       />
-      <MediaFilterOverlay filterKey={filterKey} />
+      <MediaAdjustmentsOverlay adjustments={adjustments} />
+      <MediaFilterOverlay filterKey={filterKey} intensity={filterIntensity} />
     </View>
   );
 }

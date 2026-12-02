@@ -1298,6 +1298,21 @@ export const fr = {
     editCropHint: 'Pince pour zoomer, glisse pour déplacer l’image.',
     /** Un média non pris en charge par l'éditeur. */
     editUnsupported: 'Ce média ne peut pas être modifié.',
+    /** Miroir horizontal du média affiché. */
+    editMirror: 'Miroir',
+    /** Panneau des réglages photo (luminosité, contraste, chaleur, …). */
+    adjustTitle: 'Réglages',
+    adjustHint: 'Les réglages sont rejoués à l’identique dans le fil.',
+    adjustReset: 'Tout annuler',
+    adjustBrightness: 'Luminosité',
+    adjustContrast: 'Contraste',
+    adjustSaturation: 'Saturation',
+    adjustWarmth: 'Chaleur',
+    adjustFade: 'Fondu',
+    adjustVignette: 'Vignette',
+    adjustCount: (count: number) => `${count} réglage${count > 1 ? 's' : ''}`,
+    /** Curseur d'intensité du filtre choisi. */
+    filterIntensity: 'Intensité',
     createLibraryPermissionTitle: 'Accès à la photothèque',
     createLibraryPermissionBody:
       'Autorise MboloChat à voir tes photos et vidéos pour les publier.',

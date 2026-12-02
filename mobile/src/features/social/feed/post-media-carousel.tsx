@@ -13,6 +13,7 @@ import {
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, Radii, Spacing } from '@/constants/theme';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { CroppedImage } from '@/features/social/create/cropped-media';
 import { mediaAspect } from '@/features/social/create/edit-crop';
@@ -107,6 +108,7 @@ export function PostMediaCarousel({ post }: { post: FeedPost }) {
                     <MediaFrame
                       crop={entry.crop}
                       rotation={entry.rotation}
+                      mirrored={entry.mirrored}
                       naturalWidth={entry.width}
                       naturalHeight={entry.height}
                       width={width}
@@ -118,6 +120,7 @@ export function PostMediaCarousel({ post }: { post: FeedPost }) {
                       uri={entry.posterUrl}
                       crop={entry.crop}
                       rotation={entry.rotation}
+                      mirrored={entry.mirrored}
                       naturalWidth={entry.width}
                       naturalHeight={entry.height}
                       width={width}
@@ -129,6 +132,7 @@ export function PostMediaCarousel({ post }: { post: FeedPost }) {
                     uri={entry.url}
                     crop={entry.crop}
                     rotation={entry.rotation}
+                    mirrored={entry.mirrored}
                     naturalWidth={entry.width}
                     naturalHeight={entry.height}
                     width={width}
@@ -136,7 +140,11 @@ export function PostMediaCarousel({ post }: { post: FeedPost }) {
                     transition={120}
                   />
                 )}
-                <MediaFilterOverlay filterKey={post.mediaFilter} />
+                <MediaAdjustmentsOverlay adjustments={entry.adjustments} />
+                <MediaFilterOverlay
+                  filterKey={post.mediaFilter}
+                  intensity={post.mediaFilterIntensity ?? 100}
+                />
                 {entry.kind === 'video' && slide !== index ? (
                   <View pointerEvents="none" style={styles.playBadge}>
                     <Icon icon={Play} size={18} color={FeedSurface.onMedia} fill={FeedSurface.onMedia} />

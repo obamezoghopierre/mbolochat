@@ -286,16 +286,30 @@ ce qui est publié » et préserve le modèle de filtres existant.
       choix de format, rotation, texte alternatif, bandelette sur un carrousel,
       et surtout **rendu du cadrage dans le fil après publication**.
 
-### Lot 2 — Réglages photo (onglet « Éditer » complet)
+### Lot 2 — Réglages photo (onglet « Éditer » complet) · `[x]` fait, reste à valider sur appareil
 
-- [ ] luminosité, contraste, saturation, vignette, netteté, structure : un
-      modèle `MediaAdjustments` (7 curseurs, JSONB) et un rendu par calques,
-      **même contrat que les filtres** (pas de nouveau chemin de rendu) ;
-- [ ] intensité des filtres (curseur) + compléter la gamme face à Instagram ;
-- [ ] miroir et redressement fin (rotation libre, pas seulement les quarts) ;
+- [x] **six curseurs** (`publication_media.adjustments`, JSONB) : luminosité,
+      contraste, saturation, chaleur, fondu, vignette — −100 à +100, la
+      vignette de 0 à 100 seulement. Rendu **par calques**, même contrat que les
+      filtres (`features/media/media-adjustments.ts` + `.tsx`, calques posés par
+      `FilterLayers`), et vignette en dégradé radial SVG (impossible par fusion).
+- [x] contrats : `MediaAdjustmentsDto` validé par le serveur (entiers bornés),
+      normalisé au service (six curseurs à zéro = aucun réglage stocké),
+      contraintes `CHECK` en base (migration `0071`), et `adjustments` remonté
+      au fil dans chaque média.
+- [x] **intensité des filtres** (`publications.media_filter_intensity`,
+      0–100, défaut 100) : curseur sous la pastille choisie, appliqué en
+      multipliant l'opacité des calques — le filtre garde sa nature.
+- [x] **miroir** (`publication_media.mirrored`) : retournement horizontal après
+      la rotation, même géométrie partout (`mediaFrame(..., mirrored)` décale la
+      boîte de `1 - x - w`, la fenêtre est retournée sur elle-même).
+- [ ] **redressement fin** (rotation libre ±15°, pas seulement les quarts) :
+      demande un cadrage non aligné sur les axes — hors du modèle actuel.
+- [ ] **structure et netteté** : traitements par pixel, donc retraitement
+      serveur. Volontairement absents de l'interface plutôt que factices.
 - [ ] **décision à prendre** : flouter la sortie d'un recadrage très zoomé
-      suppose un retraitement serveur — à trancher avec la limite du modèle
-      déclaratif.
+      suppose aussi un retraitement serveur — à trancher avec la limite du
+      modèle déclaratif.
 
 ### Lot 3 — Vidéo
 
@@ -339,6 +353,27 @@ ce qui est publié » et préserve le modèle de filtres existant.
       écrits en dur au lieu de `fr.ts`) ;
 - [ ] double audio possible : le `muted` de `PreviewVideo` est un effet
       impératif, à confirmer sur un appareil lent.
+
+### Vérification du code de l'éditeur (2 décembre 2026)
+
+Relecture du lot 0 et du lot 1, puis corrections :
+
+- **fenêtre de cadrage trop petite** : `create/edit.tsx` retranchait une seconde
+  fois la hauteur de la bandelette et de la barre d'onglets à une zone qui les
+  excluait déjà — le média s'affichait sur ~70 % de la place disponible ;
+- **« Original » sans effet** : après un passage en carré, le choix « Original »
+  renvoyait le cadrage courant au lieu du média entier ;
+- **état d'édition non typé pour le miroir et les réglages** : `EditedMedia`
+  porte maintenant `adjustments` et `mirrored`, et « Réinitialiser » les remet à
+  zéro (le texte alternatif est conservé, comme avant) ;
+- **commentaires égarés** : `db/schema.ts` (doc de `MediaCrop` collée à la table)
+  et `publications.service.ts` (signature `normalizeMediaEdits` désindentée,
+  deux blocs de doc à la suite) ;
+- **valeurs de design en dur** dans `filter-strip.tsx` (`#5A6472`, `#2A2F3A`,
+  `#333`, largeurs 58/46, `fontSize: 11`) : versées dans `EditorMetrics` et
+  `MediaSurface` ;
+- **snapshot Drizzle** `0071` écrit à la main à partir de `0070` : `drizzle-kit
+  generate` rediffuserait sinon les colonnes déjà créées.
 
 ## 11. Pour reprendre
 

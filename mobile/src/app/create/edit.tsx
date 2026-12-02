@@ -1,6 +1,13 @@
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
-import { Crop, RotateCcw, RotateCw, X } from 'lucide-react-native';
+import {
+  Crop,
+  FlipHorizontal2,
+  RotateCcw,
+  RotateCw,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -23,6 +30,11 @@ import {
   Spacing,
   Type,
 } from '@/constants/theme';
+import {
+  ADJUSTMENT_SPECS,
+  adjustmentCount,
+  type AdjustmentField,
+} from '@/features/media/media-adjustments';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { CropFrame } from '@/features/social/create/crop-frame';
 import {
@@ -35,20 +47,28 @@ import {
 } from '@/features/social/create/edit-crop';
 import {
   hasEdits,
+  mirrorMedia,
   patchMedia,
   pristineMedia,
   resetMedia,
   rotateMedia,
+  setAdjustment,
   toMediaEdits,
   type EditedMedia,
 } from '@/features/social/create/edit-state';
 import { FilterStrip } from '@/features/social/create/filter-strip';
+import { ValueSlider } from '@/features/social/create/value-slider';
 import { fr } from '@/i18n/fr';
 import { consumePendingCreation, setPendingCreation } from '@/lib/pending-creation';
 import type { MediaCrop } from '@/lib/types';
 
 /** Texte alternatif : même borne que le DTO serveur. */
 const MAX_ALT_TEXT = 1000;
+
+/** Libellé FR d'un réglage : `labelKey` pointe une entrée de `fr.social`. */
+function adjustmentLabel(labelKey: string): string {
+  return fr.social[labelKey as keyof typeof fr.social] as string;
+}
 
 /**
  * Éditeur de publication, étape 2 du flux « Créer » façon Instagram.
@@ -69,6 +89,9 @@ export default function CreateEditScreen() {
   const [creation] = useState(() => consumePendingCreation());
   const assets = useMemo(() => creation?.assets ?? [], [creation]);
   const [filter, setFilter] = useState<string | null>(creation?.filter ?? null);
+  const [filterIntensity, setFilterIntensity] = useState(
+    creation?.filterIntensity ?? 100,
+  );
   const [edits, setEdits] = useState<EditedMedia[]>(() =>
     assets.map((asset) => pristineMedia(asset.uri)),
   );
@@ -76,6 +99,7 @@ export default function CreateEditScreen() {
   const [tab, setTab] = useState<'edit' | 'filter'>('edit');
   const [cropOpen, setCropOpen] = useState(false);
   const [altOpen, setAltOpen] = useState(false);
+  const [adjustOpen, setAdjustOpen] = useState(false);
   const [aspect, setAspect] = useState<EditorAspectKey>('original');
   const [area, setArea] = useState({ width: 0, height: 0 });
   /**
@@ -105,12 +129,15 @@ export default function CreateEditScreen() {
     setPendingCreation({
       ...creation,
       filter,
+      // L'intensité ne part qu'avec un filtre : sans lui elle n'a pas d'objet,
+      // et le serveur la remettrait de toute façon à 100.
+      ...(filter ? { filterIntensity } : {}),
       // La composition n'est conservée que si un média a réellement changé :
       // un simple passage par l'éditeur ne doit pas marquer la publication.
       ...(hasEdits(edits) ? { mediaEdits } : {}),
     });
     router.push('/create/preview');
-  }, [assets.length, creation, edits, filter]);
+  }, [assets.length, creation, edits, filter, filterIntensity]);
 
   const updateCrop = useCallback(
     (crop: MediaCrop) => {
@@ -131,6 +158,15 @@ export default function CreateEditScreen() {
     );
   }, [current, currentEdit]);
 
+  const mirror = useCallback(() => {
+    if (!current) {
+      return;
+    }
+    setEdits((previous) =>
+      previous.map((entry) => (entry.assetId === current.uri ? mirrorMedia(entry) : entry)),
+    );
+  }, [current]);
+
   const reset = useCallback(() => {
     if (!current) {
       return;
@@ -141,6 +177,20 @@ export default function CreateEditScreen() {
     setAspect('original');
   }, [current]);
 
+  const adjust = useCallback(
+    (key: AdjustmentField, value: number) => {
+      if (!current) {
+        return;
+      }
+      setEdits((previous) =>
+        previous.map((entry) =>
+          entry.assetId === current.uri ? setAdjustment(entry, key, value) : entry,
+        ),
+      );
+    },
+    [current],
+  );
+
   const applyAspect = useCallback(
     (key: EditorAspectKey) => {
       setAspect(key);
@@ -150,6 +200,12 @@ export default function CreateEditScreen() {
       const spec = EDITOR_ASPECTS.find((entry) => entry.key === key);
       const size = naturalSizes[current.uri];
       if (!spec || !size) {
+        return;
+      }
+      // « Original » = le média entier : sans cela, le bouton ne ferait rien
+      // après un passage en carré, alors que c'est justement le retour attendu.
+      if (spec.ratio === null) {
+        setEdits((previous) => patchMedia(previous, current.uri, { crop: null }));
         return;
       }
       // Vidéo pas encore mesurée ou dimensions inconnues : on ne touche pas au
@@ -186,17 +242,10 @@ export default function CreateEditScreen() {
   );
 
   const window = useMemo(() => {
-    // Le média occupe la place laissée par les barres, la bandelette de
-    // vignettes et la barre d'onglets.
-    const reservedBottom =
-      EditorMetrics.tabBarHeight +
-      EditorMetrics.stripThumbSize +
-      EditorMetrics.stripPadding * 2 +
-      Spacing.three;
-    const availableHeight = Math.max(
-      0,
-      area.height - reservedBottom,
-    );
+    // `mediaArea` est déjà la zone laissée libre par la bandelette, les outils
+    // et la barre d'onglets : rien à retrancher une seconde fois, sinon le média
+    // s'affiche nettement plus petit que la place disponible.
+    const availableHeight = area.height;
     const size = naturalSizes[current?.uri ?? ''];
     if (!size || !currentEdit) {
       return cropWindowSize(1, area.width, availableHeight);
@@ -233,6 +282,7 @@ export default function CreateEditScreen() {
   }
 
   const altText = currentEdit.altText ?? '';
+  const appliedAdjustments = adjustmentCount(currentEdit.adjustments);
 
   return (
     <View style={styles.screen}>
@@ -277,7 +327,10 @@ export default function CreateEditScreen() {
             asset={current}
             crop={currentEdit.crop}
             rotation={currentEdit.rotation}
+            mirrored={currentEdit.mirrored}
             filterKey={filter}
+            filterIntensity={filterIntensity}
+            adjustments={currentEdit.adjustments}
             areaWidth={window.width}
             areaHeight={window.height}
             onCropChange={updateCrop}
@@ -320,7 +373,7 @@ export default function CreateEditScreen() {
                   pressed && styles.pressed,
                 ]}>
                 <Image source={{ uri: asset.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                <MediaFilterOverlay filterKey={filter} />
+                <MediaFilterOverlay filterKey={filter} intensity={filterIntensity} />
               </Pressable>
             );
           })}
@@ -329,53 +382,52 @@ export default function CreateEditScreen() {
 
       {/* Contenu de l'onglet actif. */}
       {tab === 'edit' ? (
-        <View style={styles.tools} accessibilityLabel={fr.social.editTabEdit}>
-          <Pressable
-            onPress={openCrop}
-            accessibilityRole="button"
-            accessibilityLabel={fr.social.editCrop}
-            style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
-            <Icon icon={Crop} size={EditorMetrics.iconSize} color={FeedSurface.onMedia} />
-            <ThemedText type="micro" style={styles.toolLabel}>
-              {fr.social.editCrop}
-            </ThemedText>
-          </Pressable>
-          <Pressable
-            onPress={rotate}
-            accessibilityRole="button"
-            accessibilityLabel={fr.social.editRotate}
-            style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
-            <Icon icon={RotateCw} size={EditorMetrics.iconSize} color={FeedSurface.onMedia} />
-            <ThemedText type="micro" style={styles.toolLabel}>
-              {fr.social.editRotate}
-            </ThemedText>
-          </Pressable>
-          <Pressable
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tools}
+          accessibilityLabel={fr.social.editTabEdit}>
+          <Tool icon={Crop} label={fr.social.editCrop} onPress={openCrop} />
+          <Tool icon={RotateCw} label={fr.social.editRotate} onPress={rotate} />
+          <Tool
+            icon={FlipHorizontal2}
+            label={fr.social.editMirror}
+            onPress={mirror}
+            active={currentEdit.mirrored}
+          />
+          <Tool
+            icon={SlidersHorizontal}
+            label={
+              appliedAdjustments > 0
+                ? fr.social.adjustCount(appliedAdjustments)
+                : fr.social.adjustTitle
+            }
+            onPress={() => setAdjustOpen(true)}
+            active={appliedAdjustments > 0}
+          />
+          <Tool
+            glyph="ALT"
+            label={fr.social.editAltText}
             onPress={() => setAltOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel={fr.social.editAltText}
-            style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
-            <ThemedText type="smallBold" style={styles.altGlyph}>
-              ALT
-            </ThemedText>
-            <ThemedText type="micro" style={styles.toolLabel}>
-              {fr.social.editAltText}
-            </ThemedText>
-          </Pressable>
-          <Pressable
-            onPress={reset}
-            accessibilityRole="button"
-            accessibilityLabel={fr.social.editReset}
-            style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
-            <Icon icon={RotateCcw} size={EditorMetrics.iconSize} color={FeedSurface.onMedia} />
-            <ThemedText type="micro" style={styles.toolLabel}>
-              {fr.social.editReset}
-            </ThemedText>
-          </Pressable>
-        </View>
+            active={altText.trim().length > 0}
+          />
+          <Tool icon={RotateCcw} label={fr.social.editReset} onPress={reset} />
+        </ScrollView>
       ) : (
         <View style={styles.filterArea} accessibilityLabel={fr.social.editTabFilter}>
-          <FilterStrip value={filter} onChange={setFilter} />
+          <FilterStrip
+            value={filter}
+            onChange={(key) => {
+              setFilter(key);
+              // Choisir un filtre le remet à pleine intensité : l'auteur veut
+              // voir le filtre qu'il vient de choisir, puis l'atténuer.
+              if (key) {
+                setFilterIntensity(100);
+              }
+            }}
+            intensity={filterIntensity}
+            onIntensityChange={setFilterIntensity}
+          />
         </View>
       )}
 
@@ -454,6 +506,52 @@ export default function CreateEditScreen() {
         </View>
       </BottomSheet>
 
+      {/* Réglages photo : les six curseurs que le modèle déclaratif sait
+          rejouer dans le fil. « Structure » et « Netteté » d'Instagram
+          demandent un retraitement serveur : absents plutôt que factices. */}
+      <BottomSheet
+        visible={adjustOpen}
+        onClose={() => setAdjustOpen(false)}
+        title={fr.social.adjustTitle}
+        subtitle={fr.social.adjustHint}
+        footer={
+          <Pressable
+            onPress={() => {
+              reset();
+              setAdjustOpen(false);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={fr.social.adjustReset}
+            style={({ pressed }) => [styles.sheetSecondary, pressed && styles.pressed]}>
+            <ThemedText type="smallBold" style={styles.sheetSecondaryLabel}>
+              {fr.social.adjustReset}
+            </ThemedText>
+          </Pressable>
+        }>
+        {ADJUSTMENT_SPECS.map((spec) => {
+          const value = currentEdit.adjustments[spec.key];
+          return (
+            <View key={spec.key} style={styles.adjustRow}>
+              <View style={styles.adjustHeader}>
+                <ThemedText type="caption" style={styles.adjustLabel}>
+                  {adjustmentLabel(spec.labelKey)}
+                </ThemedText>
+                <ThemedText type="caption" style={styles.adjustValue}>
+                  {value > 0 ? `+${value}` : `${value}`}
+                </ThemedText>
+              </View>
+              <ValueSlider
+                value={value}
+                min={spec.min}
+                max={spec.max}
+                onChange={(next) => adjust(spec.key, next)}
+                accessibilityLabel={adjustmentLabel(spec.labelKey)}
+              />
+            </View>
+          );
+        })}
+      </BottomSheet>
+
       {/* Texte alternatif : accessibilité du média, par média. */}
       <BottomSheet
         visible={altOpen}
@@ -477,6 +575,51 @@ export default function CreateEditScreen() {
         </ThemedText>
       </BottomSheet>
     </View>
+  );
+}
+
+/**
+ * Un outil de la barre « Éditer ». `active` marque un réglage en place — miroir
+ * retourné, réglages appliqués, texte alternatif renseigné — pour que l'auteur
+ * voie d'un coup d'œil ce qui n'est plus neutre.
+ */
+function Tool({
+  icon,
+  glyph,
+  label,
+  onPress,
+  active = false,
+}: {
+  icon?: typeof Crop;
+  glyph?: string;
+  label: string;
+  onPress: () => void;
+  active?: boolean;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+      style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>
+      {icon ? (
+        <Icon
+          icon={icon}
+          size={EditorMetrics.iconSize}
+          color={active ? FeedSurface.accent : FeedSurface.onMedia}
+        />
+      ) : (
+        <ThemedText
+          type="smallBold"
+          style={[styles.toolGlyph, active && styles.toolGlyphActive]}>
+          {glyph}
+        </ThemedText>
+      )}
+      <ThemedText type="micro" style={styles.toolLabel} numberOfLines={2}>
+        {label}
+      </ThemedText>
+    </Pressable>
   );
 }
 
@@ -530,20 +673,21 @@ const styles = StyleSheet.create({
   stripThumbIdle: { opacity: EditorMetrics.stripThumbIdleOpacity },
   tools: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
     alignItems: 'center',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.three,
     minHeight: EditorMetrics.touchTarget,
-    paddingHorizontal: Spacing.two,
   },
   tool: {
-    minWidth: EditorMetrics.touchTarget,
+    width: EditorMetrics.stripThumbSize,
     minHeight: EditorMetrics.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.half,
   },
-  toolLabel: { color: FeedSurface.onMediaFaint },
-  altGlyph: { color: FeedSurface.onMedia },
+  toolGlyph: { color: FeedSurface.onMedia },
+  toolGlyphActive: { color: FeedSurface.accent },
+  toolLabel: { color: FeedSurface.onMediaFaint, textAlign: 'center' },
   filterArea: { minHeight: EditorMetrics.touchTarget, justifyContent: 'center' },
   tabBar: {
     backgroundColor: FeedSurface.editorTabBar,
@@ -569,6 +713,23 @@ const styles = StyleSheet.create({
     backgroundColor: FeedSurface.accent,
   },
   sheetPrimaryLabel: { color: FeedSurface.background },
+  sheetSecondary: {
+    minHeight: EditorMetrics.touchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: Radii.button,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: FeedSurface.onMediaFaint,
+  },
+  sheetSecondaryLabel: { color: FeedSurface.onMediaSoft },
+  adjustRow: { paddingBottom: Spacing.two },
+  adjustHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  adjustLabel: { color: FeedSurface.onMedia },
+  adjustValue: { color: FeedSurface.onMediaSoft, fontVariant: ['tabular-nums'] },
   aspectRow: { flexDirection: 'row', gap: Spacing.two, paddingVertical: Spacing.two },
   aspectChip: {
     flex: 1,

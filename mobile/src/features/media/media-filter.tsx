@@ -127,24 +127,28 @@ export function mediaFilterByKey(key: string | null | undefined): MediaFilter | 
 }
 
 /**
- * Calques d'un filtre par-dessus un média ou un aperçu. `pointerEvents="none"`
- * pour ne jamais capter les gestes ; à poser en `absoluteFill` au-dessus du
- * média, sous les éventuels scrims.
+ * Calques d'un filtre, empilés dans une vue absolue. Exporté pour que les
+ * réglages photo (`media-adjustments.tsx`) se rendent **exactement** par le
+ * même chemin — un seul endroit décide de la fusion et du repli sans
+ * `mixBlendMode`, donc pas de deuxième rendu à maintenir.
+ *
+ * `intensity` (0–100) atténue tous les calques : c'est le curseur d'intensité
+ * d'Instagram, appliqué sans changer la nature du filtre.
  */
-export function MediaFilterOverlay({
-  filterKey,
-  style,
+export function FilterLayers({
+  layers,
+  intensity = 100,
 }: {
-  filterKey: string | null | undefined;
-  style?: StyleProp<ViewStyle>;
+  layers: readonly MediaFilterLayer[];
+  intensity?: number;
 }) {
-  const filter = mediaFilterByKey(filterKey);
-  if (!filter) {
+  const scale = Math.min(100, Math.max(0, intensity)) / 100;
+  if (scale <= 0) {
     return null;
   }
   return (
-    <View pointerEvents="none" style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, style]}>
-      {filter.layers.map((layer, index) => (
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+      {layers.map((layer, index) => (
         <View
           key={index}
           style={{
@@ -154,11 +158,41 @@ export function MediaFilterOverlay({
             right: 0,
             bottom: 0,
             backgroundColor: BLEND_SUPPORTED ? layer.color : (layer.fallback?.color ?? layer.color),
-            opacity: BLEND_SUPPORTED ? layer.opacity : (layer.fallback?.opacity ?? layer.opacity * 0.6),
+            opacity:
+              (BLEND_SUPPORTED ? layer.opacity : (layer.fallback?.opacity ?? layer.opacity * 0.6)) *
+              scale,
             mixBlendMode: BLEND_SUPPORTED ? layer.blend : 'normal',
           }}
         />
       ))}
+    </View>
+  );
+}
+
+/**
+ * Calques d'un filtre par-dessus un média ou un aperçu. `pointerEvents="none"`
+ * pour ne jamais capter les gestes ; à poser en `absoluteFill` au-dessus du
+ * média, sous les éventuels scrims.
+ */
+export function MediaFilterOverlay({
+  filterKey,
+  intensity = 100,
+  style,
+}: {
+  filterKey: string | null | undefined;
+  /** Intensité du filtre en pourcentage (0–100), 100 = rendu du catalogue. */
+  intensity?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const filter = mediaFilterByKey(filterKey);
+  if (!filter) {
+    return null;
+  }
+  return (
+    <View
+      pointerEvents="none"
+      style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, style]}>
+      <FilterLayers layers={filter.layers} intensity={intensity} />
     </View>
   );
 }
