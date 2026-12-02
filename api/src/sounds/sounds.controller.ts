@@ -1,9 +1,12 @@
 import {
+  BadRequestException,
   Body,
   Controller,
+  DefaultValuePipe,
   Delete,
   Get,
   Param,
+  ParseIntPipe,
   Patch,
   Post,
   Query,
@@ -12,17 +15,20 @@ import {
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import type { JwtPayload } from '../auth/jwt-payload.js';
+import { AdminGuard } from '../moderation/admin.guard.js';
 import {
   CreateSoundDto,
   UpdateSoundDto,
 } from './dto/sound.dto.js';
 import {
   SOUND_SORTS,
+  SOUND_USE_SORTS,
   SoundsService,
   type SoundDto,
   type SoundPage,
   type SoundSort,
   type SoundUsePage,
+  type SoundUseSort,
 } from './sounds.service.js';
 
 /** Bornes de la bibliothèque, alignées sur le service. */
@@ -97,14 +103,21 @@ export class SoundsController {
     return this.sounds.get(current.sub, id);
   }
 
-  /** Publications publiques qui utilisent la piste (« X vidéos »). */
+  /**
+   * Publications publiques qui utilisent la piste (« X vidéos »). Deux tris :
+   * `trending` (les plus aimées, par défaut) et `recent`.
+   */
   @Get(':id/publications')
   async publications(
     @Param('id') id: string,
     @Query('cursor') cursor?: string,
+    @Query('sort') sort?: string,
     @Query('limit') limit?: string,
   ): Promise<SoundUsePage> {
-    return this.sounds.publicationsUsing(id, { cursor, limit: clampLimit(limit) });
+    const useSort = SOUND_USE_SORTS.includes(sort as SoundUseSort)
+      ? (sort as SoundUseSort)
+      : undefined;
+    return this.sounds.publicationsUsing(id, { cursor, sort: useSort, limit: clampLimit(limit) });
   }
 
   @Post(':id/favorite')
@@ -138,6 +151,51 @@ export class SoundsController {
     @Param('id') id: string,
   ): Promise<{ removed: true }> {
     return this.sounds.remove(current.sub, id);
+  }
+}
+
+/**
+ * Console catalogue : ce que la modération voit et règle, au-delà de ce qu'un
+ * créateur peut faire sur sa propre piste.
+ *
+ * Une piste déposée par un compte reste modérable par son auteur via
+ * `PATCH /sounds/:id` ; ici on liste tout (y compris masqué) et on met en avant
+ * les pistes de la sélection éditoriale.
+ */
+@Controller('admin/sounds')
+@UseGuards(JwtAuthGuard, AdminGuard)
+export class AdminSoundsController {
+  constructor(private readonly sounds: SoundsService) {}
+
+  @Get()
+  async list(
+    @Query('q') q?: string,
+    @Query('status') status?: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit', new DefaultValuePipe(DEFAULT_LIMIT), ParseIntPipe) limit?: number,
+  ) {
+    if (status && status !== 'published' && status !== 'hidden') {
+      throw new BadRequestException('Statut inconnu.');
+    }
+    return this.sounds.adminList({
+      q,
+      status: status as 'published' | 'hidden' | undefined,
+      cursor,
+      limit,
+    });
+  }
+
+  /** Met en avant une piste (`featuredRank` croissant) ou la retire du rang. */
+  @Patch(':id/featured')
+  async setFeatured(
+    @Param('id') id: string,
+    @Body() body: { featuredRank: number | null },
+  ) {
+    const rank = body?.featuredRank;
+    if (rank !== null && (!Number.isInteger(rank) || rank < 0)) {
+      throw new BadRequestException('Le rang doit être un entier positif ou nul.');
+    }
+    return this.sounds.setFeaturedRank(id, rank);
   }
 }
 

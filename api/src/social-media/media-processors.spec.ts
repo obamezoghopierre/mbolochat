@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  buildAudioExtractionArgs,
   buildVideoArgs,
   computePosterSeekSeconds,
   displayedImageSize,
+  SOUND_AUDIO_LABEL,
   VIDEO_PROFILE_LOW,
   VIDEO_PROFILE_MAIN,
   videoRotation,
@@ -133,5 +135,45 @@ describe('buildVideoArgs', () => {
     const args = buildVideoArgs('/tmp/in', '/tmp/out.mp4', VIDEO_PROFILE_MAIN);
     expect(valueOf(args, '-i')).toBe('/tmp/in');
     expect(args.at(-1)).toBe('/tmp/out.mp4');
+  });
+});
+
+/**
+ * Extraction de la piste audio d'une vidéo publiée.
+ *
+ * C'est elle qui rend le « Son original » réellement écoutable : sans fichier
+ * audio, la bibliothèque n'affiche que des titres et la reprise d'un son par un
+ * autre créateur reste une étiquette vide.
+ */
+describe('buildAudioExtractionArgs', () => {
+  const valueOf = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+
+  it('retire la vidéo pour ne produire que de l’audio', () => {
+    const args = buildAudioExtractionArgs('/tmp/in', '/tmp/out.m4a');
+    expect(args).toContain('-vn');
+    expect(valueOf(args, '-c:a')).toBe('aac');
+  });
+
+  it('encode en mono, format universel sur mobile', () => {
+    const args = buildAudioExtractionArgs('/tmp/in', '/tmp/out.m4a');
+    expect(valueOf(args, '-ac')).toBe('1');
+    expect(valueOf(args, '-ar')).toBe('44100');
+  });
+
+  it('borne la durée de l’extrait', () => {
+    const args = buildAudioExtractionArgs('/tmp/in', '/tmp/out.m4a');
+    // Une vidéo longue ne doit pas produire huit minutes d'audio.
+    expect(valueOf(args, '-t')).toBe('300');
+  });
+
+  it('lit l’entrée et écrit la sortie aux bons endroits', () => {
+    const args = buildAudioExtractionArgs('/tmp/in', '/tmp/out.m4a');
+    expect(valueOf(args, '-i')).toBe('/tmp/in');
+    expect(args.at(-1)).toBe('/tmp/out.m4a');
+  });
+
+  it('nomme la variante produite de façon stable', () => {
+    // Le client ne connaît que ce libellé : le renommer casserait la lecture.
+    expect(SOUND_AUDIO_LABEL).toBe('audio');
   });
 });

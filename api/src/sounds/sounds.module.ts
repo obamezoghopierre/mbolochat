@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 
 import { MediaModule } from '../media/media.module.js';
-import { SoundsController } from './sounds.controller.js';
+import { AdminGuard } from '../moderation/admin.guard.js';
+import { SocialMediaModule } from '../social-media/social-media.module.js';
+import { AdminSoundsController, SoundsController } from './sounds.controller.js';
 import { SoundsService } from './sounds.service.js';
 
 /**
@@ -10,10 +12,12 @@ import { SoundsService } from './sounds.service.js';
  * vidéo (voir `PublicationsService`) ; le client ne touche jamais `usageCount`.
  */
 @Module({
-  // Les URLs de piste (pochette, audio) sont signées comme tout média servi.
-  imports: [MediaModule],
-  controllers: [SoundsController],
-  providers: [SoundsService],
+  // `MediaModule` signe les chemins locaux (pochettes, dépôts manuels) ;
+  // `SocialMediaModule` fournit le stockage objet où le worker écrit les
+  // pistes extraites des vidéos.
+  imports: [MediaModule, SocialMediaModule],
+  controllers: [SoundsController, AdminSoundsController],
+  providers: [SoundsService, AdminGuard],
   exports: [SoundsService],
 })
 export class SoundsModule {}

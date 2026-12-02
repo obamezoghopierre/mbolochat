@@ -8,9 +8,16 @@ import {
   mediaJobs,
   publicationMedia,
   publications,
+  sounds,
   type MediaVariant,
 } from '../db/schema.js';
-import { processImageVariants, processVideo, type ProcessedMedia } from './media-processors.js';
+import {
+  processImageVariants,
+  processVideo,
+  processVideoAudio,
+  SOUND_AUDIO_LABEL,
+  type ProcessedMedia,
+} from './media-processors.js';
 import { ObjectStorageService } from './object-storage.service.js';
 
 /** Nombre de tentatives avant d'abandonner un job. */
@@ -30,7 +37,12 @@ export interface WorkerRunResult {
 type ClaimedJob = {
   id: string;
   assetId: string;
-  kind: 'image_variants' | 'video_poster' | 'video_transcode' | 'cleanup';
+  kind:
+    | 'image_variants'
+    | 'video_poster'
+    | 'video_transcode'
+    | 'video_audio'
+    | 'cleanup';
   attempts: number;
   claimToken: string;
 };
@@ -169,6 +181,14 @@ export class MediaWorkerService {
       ffprobePath: this.ffprobePath,
     };
 
+    // La piste audio ne rejoint **pas** les variantes de la vidéo : celles-ci
+    // sont purgées avec le média, alors qu'une piste reprise par d'autres
+    // vidéos doit lui survivre. Elle s'écrit dans la ligne `sounds`.
+    if (job.kind === 'video_audio') {
+      await this.persistSoundAudio(asset.id, await processVideoAudio(options));
+      return;
+    }
+
     let processed: ProcessedMedia;
     // Libellés sans lesquels l'asset n'est pas publiable. Une vidéo est
     // utilisable dès que son MP4 transcode existe : le poster est un confort de
@@ -188,6 +208,33 @@ export class MediaWorkerService {
     }
 
     await this.persist(asset.id, processed, required);
+  }
+
+  /**
+   * Renseigne la piste audio du « Son original » tiré de cette vidéo.
+   *
+   * Une vidéo muette ne produit aucune variante : la piste reste alors sans
+   * audio, ce qui n'est pas un échec — le client désactive l'écoute et la
+   * reprise demeure possible.
+   */
+  private async persistSoundAudio(
+    assetId: string,
+    processed: ProcessedMedia,
+  ): Promise<void> {
+    const audio = processed.variants.find((variant) => variant.label === SOUND_AUDIO_LABEL);
+    if (!audio?.key) {
+      return;
+    }
+    await this.db
+      .update(sounds)
+      .set({
+        audioKey: audio.key,
+        // La durée réelle remplace l'estimation du client, qui pouvait inclure
+        // l'image fixe ou arrondir à la seconde.
+        durationMs: processed.durationMs ?? undefined,
+        updatedAt: new Date(),
+      })
+      .where(eq(sounds.assetId, assetId));
   }
 
   /**
@@ -253,7 +300,18 @@ export class MediaWorkerService {
         ),
       )
       .limit(1);
-    return Boolean(row);
+    if (row) {
+      return true;
+    }
+    // Une piste encore au catalogue garde son audio après la disparition de la
+    // vidéo qui l'a créée : d'autres publications la reprennent, et elles
+    // deviendraient muettes. La purge attend le retrait de la piste.
+    const [sound] = await this.db
+      .select({ id: sounds.id })
+      .from(sounds)
+      .where(and(eq(sounds.assetId, assetId), eq(sounds.status, 'published')))
+      .limit(1);
+    return Boolean(sound);
   }
 
   /**

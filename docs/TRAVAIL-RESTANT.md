@@ -147,7 +147,82 @@ compositeur texte (`app/create/text.tsx`), aperçu + filtres + audience
 - [ ] reste à vérifier : la publication conserve bien police/alignement/fond
       à l'affichage dans le fil (les anciens posts restent centrés/classiques).
 
-## 9. Pour reprendre
+## 9. Bibliothèque musicale — ce qui reste après l'extraction audio
+
+Le circuit découverte → écoute → reprise est complet : publier une vidéo crée un
+« Son original », le worker en extrait l'audio (`video_audio` → `sounds.audio_key`),
+la piste s'écoute dans la bibliothèque et se reprend depuis sa propre page.
+La lecture est en place (piste jouée dans le fil, extrait choisissable,
+pré-écoute dans le compositeur) mais **reste à vérifier sur appareil**. Ce qui
+suit est ce qui manque encore par rapport à TikTok :
+
+- [x] **La piste est jouée dans le fil.** Un second lecteur (`expo-audio`,
+      `features/sound/feed-sound-track.ts`) lit la piste par-dessus une vidéo
+      mise en sourdine, en suivant la vidéo : pause, seek, boucle, son coupé.
+      Le « Son original » d'une vidéo reste lu par son propre flux vidéo
+      (`Sound.isOriginal`, calculé par rapport au média de tête de chaque
+      publication : une vidéo qui reprend le son d'un autre compte est bien
+      traitée comme une reprise).
+- [x] **`soundStartMs` est joué et se choisit.** La feuille « Choisir
+      l'extrait » (`sound-trim-sheet.tsx`, bouton de temps sur la ligne du son
+      dans `create/preview.tsx`) place le point de départ sur la piste ; on
+      entend l'extrait depuis le point choisi pendant le glissement.
+- [x] **Le compositeur pré-écoute la piste.** Avec une piste choisie, l'aperçu
+      coupe le son de la vidéo et joue la piste en boucle depuis le début de
+      l'extrait (`playSoundContinuously`). Décision retenue : la piste
+      **remplace** le son d'origine, elle ne se mixe pas avec lui.
+- [ ] **À vérifier sur appareil** (non testé sur appareil dans ce chantier) :
+      la synchro piste/vidéo après un seek sur la barre de progression, le
+      rattrapage quand la vidéo boucle, la lecture d'une piste pas encore
+      extraite (`audioUrl` nul → son de la vidéo), le glissement de la
+      poignée d'extrait et l'écoute espacée, et le son de l'aperçu sur un
+      carrousel contenant une vidéo.
+- [ ] Détail connu : dans un carrousel, la piste choisie n'est pas jouée dans
+      l'aperçu (seule la vidéo active est pré-écoutée) et le fil ne lit la
+      piste que sur la page vidéo plein écran.
+- [ ] **Aucun test e2e ne couvre `/sounds`** ni `isOriginal` : la logique de
+      position est couverte (`sound-track-position.test.ts`, 8 tests), mais
+      l'hydratation du fil et le calcul de `isOriginal` méritent un e2e.
+- [ ] Le catalogue éditorial reste vide. Les routes serveur existent
+      (`GET /admin/sounds`, `PATCH /admin/sounds/:id/featured`), et
+      `isCatalog`/`featuredRank` sont prêts, mais **l'écran `admin/` n'est pas
+      écrit** : le back-office Vite n'a encore aucune section « Sons ». Aucune
+      piste sous licence n'a non plus été importée.
+
+### Page d'une piste et bibliothèque (refonte visuelle)
+
+Recherche menée sur TikTok avant implémentation : centre d'aide officiel
+(ajout d'un son, découpe, retrait d'un son original) et page de son publique
+mesurée dans un navigateur (390 px).
+
+- [x] **Grille des vidéos** (`sound-video-grid.tsx`) : trois colonnes de
+      vignettes qui se touchent, sans texte ni avatar, comme la page de son
+      de TikTok. L'API renvoie la vignette de chaque vidéo (`thumbnailUrl`).
+- [x] **Tri des vidéos** : « Tendances » (les plus aimées, par défaut) et
+      « Récents », via `GET /sounds/:id/publications?sort=`. Une vidéo dont
+      l'auteur masque son compteur de J'aime est classée comme si elle en
+      avait zéro : l'ordre ne révèle pas un nombre masqué.
+- [x] **En-tête aligné à gauche** : pochette, puis titre, auteur et nombre de
+      vidéos à sa droite. L'auteur mène à son profil (`Sound.creator`,
+      renseigné par `GET /sounds/:id` ; `null` pour un compte privé ou supprimé).
+- [x] **Rangée de la bibliothèque** (`sound-row.tsx`) : marge entre la pochette
+      et le texte, compteur de vidéos sur sa propre ligne, deux barres animées
+      sur la pochette pendant l'écoute.
+- [x] **Tests e2e `/sounds`** (`api/test/sounds.e2e-spec.ts`, 4 tests) : tri,
+      vignette, compteur masqué, créateur.
+- [ ] **À vérifier sur appareil** (non vérifié dans ce chantier) : rendu de la
+      grille et de ses vignettes, passage d'un tri à l'autre, barres animées,
+      en-tête avec un titre long, thèmes clair et sombre.
+- [ ] **Écarts restants avec TikTok** : le sélecteur de création propose
+      « Tendances / Favoris / Mes sons » et non « Pour toi / Favoris /
+      Récents » (pas d'historique des sons écoutés) ; le bouton d'écoute de la
+      page est un bouton et non une pochette qui tourne ; la bibliothèque
+      reste accessible uniquement depuis l'écran de publication.
+- [ ] Dette préexistante signalée, non corrigée : `fontSize: 16` en dur dans
+      le champ de recherche de `app/sounds/index.tsx` (aucun jeton de thème
+      pour la taille de saisie ; même valeur en dur dans `components/ui.tsx`).
+
+## 10. Pour reprendre
 
 ```bash
 # API (actuellement arrêtée)

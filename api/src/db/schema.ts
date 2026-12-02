@@ -940,6 +940,9 @@ export const mediaJobKindEnum = pgEnum('media_job_kind', [
   'image_variants',
   'video_poster',
   'video_transcode',
+  // Extraction de la piste audio d'une vidéo publiée sans piste choisie :
+  // c'est ce qui rend le « Son original » réellement écoutable et reprenable.
+  'video_audio',
   'cleanup',
 ]);
 
@@ -1227,8 +1230,18 @@ export const sounds = pgTable(
     /**
      * Audio de la piste : chemin stocké (`/uploads/…`, signé à la sortie) ou
      * URL CDN. Le client ne lit que ce champ, jamais une clé de stockage.
+     *
+     * `null` tant que le worker n'a pas extrait la piste : un « Son original »
+     * est créé à la publication de la vidéo, mais son audio n'arrive qu'après
+     * le transcodage. L'écoute est alors désactivée, la reprise reste possible.
      */
     audioUrl: text('audio_url'),
+    /**
+     * Piste audio découpée pour l'écoute et la reprise, produite par le worker
+     * (AAC). Stockée dans le stockage objet, donc signée à la sortie comme
+     * `audioUrl` — jamais une clé brute côté client.
+     */
+    audioKey: text('audio_key'),
     /** Famille musicale, pour les filtres de la bibliothèque. */
     genre: text('genre'),
     /**
@@ -1244,6 +1257,12 @@ export const sounds = pgTable(
     status: text('status').notNull().default('published'),
     /** Rang dans « Tendances » ; `null` = tri par usages seulement. */
     featuredRank: integer('featured_rank'),
+    /**
+     * Média dont la piste est tirée : la vidéo d'origine pour un « Son
+     * original », l'audio déposé pour une piste de catalogue. C'est lui qui
+     * relie une piste à la publication qui l'a créée (la publication dont le
+     * premier média est cet asset), sans colonne supplémentaire.
+     */
     assetId: text('asset_id').references(() => mediaAssets.id, {
       onDelete: 'set null',
     }),
@@ -1265,6 +1284,21 @@ export const sounds = pgTable(
     index('sounds_created_by_idx').on(table.createdById),
     index('sounds_status_usage_idx').on(table.status, table.usageCount),
     index('sounds_featured_idx').on(table.featuredRank),
+    // Une vidéo ne donne qu'un « Son original » : rejouer la publication d'un
+    // rejeu idempotent ne doit pas empiler deux pistes sur le même média.
+    uniqueIndex('sounds_asset_idx').on(table.assetId),
+    // Tri « plus récent » de la bibliothèque : la pagination par curseur
+    // compare `(created_at, id)`, d'où l'identifiant en second.
+    index('sounds_status_created_idx').on(table.status, table.createdAt, table.id),
+    // Recherche `ilike '%…%'` : sans trigramme, chaque frappe balaie la table.
+    index('sounds_title_trgm_idx').using(
+      'gin',
+      sql`${table.title} gin_trgm_ops`,
+    ),
+    index('sounds_artist_trgm_idx').using(
+      'gin',
+      sql`${table.artist} gin_trgm_ops`,
+    ),
   ],
 );
 

@@ -17,6 +17,8 @@ export const POSTER_LABEL = 'poster';
 export const TRANSCODED_LABEL = 'mp4';
 /** Variante basse qualité servie sur réseau mobile (flux 3G/4G). */
 export const TRANSCODED_LOW_LABEL = 'mp4-low';
+/** Piste audio extraite d'une vidéo, pour le « Son original » du catalogue. */
+export const SOUND_AUDIO_LABEL = 'audio';
 
 const WEBP_QUALITY = 80;
 const POSTER_MAX_WIDTH = 720;
@@ -381,6 +383,118 @@ export async function processVideo(
 }
 
 /**
+ * Durée maximale de la piste extraite, en secondes.
+ *
+ * Une vidéo de 60 s donne un extrait de 60 s : c'est le format TikTok, où le
+ * son d'un créateur est repris tel quel. Le plafond n'est là que pour une
+ * vidéo longue publiée hors du flux caméra — inutile de servir huit minutes
+ * d'audio pour un extrait de quinze secondes.
+ */
+const SOUND_MAX_DURATION_S = 300;
+/** Débit de la piste extraite : un AAC mono suffit pour juger une intro. */
+const SOUND_AUDIO_KBPS = 96;
+/** Fréquence d'échantillonnage : le mono 44,1 kHz est universel sur mobile. */
+const SOUND_SAMPLE_RATE = 44_100;
+
+/**
+ * Arguments ffmpeg de la piste audio d'une vidéo.
+ *
+ * Fonction pure, testable sans ffmpeg. On extrait **la bande audio du média
+ * publié** : c'est le son que l'auteur a réellement mis en ligne, celui que les
+ * autres créateurs reprennent. Mono et AAC parce que le fichier est réécouté en
+ * boucle dans une liste — le stéréo à plus haut débit n'apporte rien sur un
+ * téléphone. `-vn` retire la vidéo (sans quoi ffmpeg produirait un MP4), et
+ * `-t` borne la durée.
+ */
+export function buildAudioExtractionArgs(inputPath: string, outputPath: string): string[] {
+  return [
+    '-y',
+    '-i',
+    inputPath,
+    '-vn',
+    '-c:a',
+    'aac',
+    '-b:a',
+    `${SOUND_AUDIO_KBPS}k`,
+    '-ac',
+    '1',
+    '-ar',
+    String(SOUND_SAMPLE_RATE),
+    '-t',
+    String(SOUND_MAX_DURATION_S),
+    '-movflags',
+    '+faststart',
+    outputPath,
+  ];
+}
+
+/**
+ * Piste audio d'une vidéo publiée, pour le « Son original » de la bibliothèque.
+ *
+ * Sans elle, la ligne « son » du fil et la page d'une piste annoncent un titre
+ * que personne ne peut écouter : la reprise devient un simple libellé. La piste
+ * est produite à partir de l'original téléversé, jamais du MP4 transcodé, pour
+ * ne pas cumuler deux pertes.
+ */
+export async function processVideoAudio(
+  options: ProcessorOptions,
+): Promise<ProcessedMedia> {
+  const directory = await mkdtemp(join(tmpdir(), 'mbolo-audio-'));
+  const inputPath = join(directory, 'input');
+  try {
+    const downloaded = await options.storage.downloadToFile(options.storageKey, inputPath);
+    if (!downloaded) {
+      throw new Error('Objet source introuvable dans le stockage.');
+    }
+
+    const probe = await probeVideo(inputPath, options.ffprobePath);
+    if (probe.hasAudio === false) {
+      // Vidéo muette : il n'y a pas de son à extraire, et ce n'est pas une
+      // erreur. Le job se clôt ; la piste reste sans audio.
+      return { variants: [], width: probe.width, height: probe.height, durationMs: probe.durationMs };
+    }
+
+    const timeoutMs = Math.min(
+      FFMPEG_MAX_TIMEOUT_MS,
+      Math.max(FFMPEG_MIN_TIMEOUT_MS, (probe.durationMs ?? 60_000) * FFMPEG_TIMEOUT_FACTOR),
+    );
+    const outputPath = join(directory, 'audio.m4a');
+    await runFfmpeg(
+      options.ffmpegPath,
+      buildAudioExtractionArgs(inputPath, outputPath),
+      timeoutMs,
+    );
+    const audio = await readFile(outputPath);
+    if (audio.length === 0) {
+      throw new Error('Piste audio vide après extraction.');
+    }
+    const key = `social/sounds/${options.assetId}.m4a`;
+    await options.storage.put(key, audio, 'audio/mp4');
+    return {
+      variants: [
+        {
+          label: SOUND_AUDIO_LABEL,
+          width: 0,
+          height: 0,
+          url: options.storage.publicUrl(key) ?? key,
+          key,
+          sizeBytes: audio.length,
+        },
+      ],
+      width: probe.width,
+      height: probe.height,
+      // Durée bornée : la piste ne dépasse jamais ce qui a été encodé.
+      durationMs: Math.min(
+        probe.durationMs ?? SOUND_MAX_DURATION_S * 1000,
+        SOUND_MAX_DURATION_S * 1000,
+      ),
+    };
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+/**
  * Largeur et hauteur telles qu'affichées, après l'orientation EXIF : les
  * orientations 5 à 8 font pivoter l'image d'un quart de tour.
  */
@@ -411,7 +525,13 @@ export function videoRotation(stream: {
 async function probeVideo(
   path: string,
   ffprobePath: string,
-): Promise<{ width: number | null; height: number | null; durationMs: number | null }> {
+): Promise<{
+  width: number | null;
+  height: number | null;
+  durationMs: number | null;
+  /** Faux quand la vidéo n'a aucune piste son : rien à extraire pour un son. */
+  hasAudio: boolean;
+}> {
   const { stdout: output } = await run(
     ffprobePath,
     [
@@ -447,6 +567,7 @@ async function probeVideo(
     width: quarterTurn ? height : width,
     height: quarterTurn ? width : height,
     durationMs: Number.isFinite(seconds) ? Math.round(seconds * 1000) : null,
+    hasAudio: parsed.streams?.some((stream) => stream.codec_type === 'audio') ?? false,
   };
 }
 

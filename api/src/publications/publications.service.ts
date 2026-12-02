@@ -36,6 +36,7 @@ import {
   follows,
   hashtags,
   mediaAssets,
+  mediaJobs,
   publicationMedia,
   publicationReactions,
   publicationReposts,
@@ -578,26 +579,6 @@ export class PublicationsService {
         MAX_SOUND_START_MS,
       );
       let soundId = reusedSoundId;
-      if (!soundId && format === 'video') {
-        const [authorRow] = await tx
-          .select({ displayName: users.displayName })
-          .from(users)
-          .where(eq(users.id, authorId))
-          .limit(1);
-        const [createdSound] = await tx
-          .insert(sounds)
-          .values({
-            title: `Son original · ${authorRow?.displayName ?? ''}`.trim(),
-            assetId: ordered[0].id,
-            createdById: authorId,
-            durationMs: ordered[0].durationMs ?? null,
-            // L'auteur compte comme premier usage : le son est déjà dans une
-            // vidéo publiée.
-            usageCount: 1,
-          })
-          .returning({ id: sounds.id });
-        soundId = createdSound.id;
-      }
       const [row] = await tx
         .insert(publications)
         .values({
@@ -664,6 +645,54 @@ export class PublicationsService {
             position,
           })),
         );
+      }
+      // « Son original » d'une vidéo : la piste naît avec la publication. Elle
+      // est créée **après** l'insertion réussie — la placer avant ferait naître
+      // une piste orpheline à chaque rejeu idempotent, puisque la publication
+      // renvoie `null` sans être créée.
+      //
+      // L'audio n'existe pas encore : le worker l'extrait du média publié
+      // (`video_audio`). La piste est donc reprenable et listée immédiatement,
+      // et devient écoutable dès que l'extraction a abouti.
+      if (!soundId && format === 'video' && ordered[0]) {
+        const [authorRow] = await tx
+          .select({ displayName: users.displayName })
+          .from(users)
+          .where(eq(users.id, authorId))
+          .limit(1);
+        const [createdSound] = await tx
+          .insert(sounds)
+          .values({
+            title: `Son original · ${authorRow?.displayName ?? ''}`.trim(),
+            assetId: ordered[0].id,
+            createdById: authorId,
+            durationMs: ordered[0].durationMs ?? null,
+            // L'auteur compte comme premier usage : le son est déjà dans une
+            // vidéo publiée.
+            usageCount: 1,
+            // Une vidéo signalée n'alimente pas encore le catalogue : sa piste
+            // attend la décision de modération, comme le reste du contenu.
+            status: flagged ? 'hidden' : 'published',
+          })
+          // Deux publications simultanées de la même vidéo ne créent qu'une
+          // piste (`sounds_asset_idx`).
+          .onConflictDoNothing()
+          .returning({ id: sounds.id });
+        if (createdSound) {
+          soundId = createdSound.id;
+          // La publication a été insérée avant la piste (l'ordre inverse
+          // laissait une piste orpheline à chaque rejeu idempotent) : il faut
+          // donc la rattacher maintenant, sinon la vidéo d'origine n'apparaît
+          // jamais dans « Vidéos avec ce son ».
+          await tx
+            .update(publications)
+            .set({ soundId: createdSound.id })
+            .where(eq(publications.id, row.id));
+          await tx
+            .insert(mediaJobs)
+            .values({ assetId: ordered[0].id, kind: 'video_audio' })
+            .onConflictDoNothing();
+        }
       }
       await tx
         .update(users)
