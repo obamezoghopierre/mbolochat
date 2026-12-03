@@ -135,6 +135,165 @@ describe('Composition des médias (e2e)', () => {
     expect(media.altText).toBe('Un chat roux sur un canapé bleu');
   });
 
+  it('persiste le texte incrusté, le nettoie et le rend au fil', async () => {
+    const alice = await register('Texte');
+    const image = await asset(alice.id);
+
+    const created = await publish(alice.token, {
+      caption: 'Texte sur l’image',
+      assetIds: [image.id],
+      mediaEdits: [{ text: '  Le cinéma gabonais\r\n\nSuite  ' }],
+    }).expect(201);
+
+    const [row] = await mediaRows(created.body.id);
+    // Fins de ligne unifiées, lignes vides de bord retirées : le serveur stocke
+    // ce que le client affichera.
+    expect(row.text).toBe('Le cinéma gabonais\n\nSuite');
+    expect(created.body.media[0].text).toBe('Le cinéma gabonais\n\nSuite');
+    // Sans barre de redimensionnement touchée, aucune échelle n'est stockée.
+    expect(row.textScale).toBeNull();
+  });
+
+  it('persiste la taille du texte réglée à la barre et la rend au fil', async () => {
+    const alice = await register('TexteTaille');
+    const image = await asset(alice.id);
+
+    const created = await publish(alice.token, {
+      caption: 'Taille du texte',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'Titre', textScale: 0.1834 }],
+    }).expect(201);
+
+    const [row] = await mediaRows(created.body.id);
+    // Trois décimales : le serveur ne garde pas plus de précision que la barre.
+    expect(row.textScale).toBeCloseTo(0.183, 3);
+    expect(created.body.media[0].textScale).toBeCloseTo(0.183, 3);
+  });
+
+  it('persiste la police du texte et la rend au fil', async () => {
+    const alice = await register('TextePolice');
+    const image = await asset(alice.id);
+
+    const created = await publish(alice.token, {
+      caption: 'Police du texte',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'Signature', textFont: 'signature' }],
+    }).expect(201);
+
+    const [row] = await mediaRows(created.body.id);
+    expect(row.textFont).toBe('signature');
+    expect(created.body.media[0].textFont).toBe('signature');
+  });
+
+  it('persiste la couleur du texte et la rend au fil', async () => {
+    const alice = await register('TexteCouleur');
+    const image = await asset(alice.id);
+
+    const created = await publish(alice.token, {
+      caption: 'Couleur du texte',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'Rouge', textColor: '#FF3B5C' }],
+    }).expect(201);
+
+    const [row] = await mediaRows(created.body.id);
+    // Le serveur stocke la couleur normalisée en minuscules.
+    expect(row.textColor).toBe('#ff3b5c');
+    expect(created.body.media[0].textColor).toBe('#ff3b5c');
+  });
+
+  it('refuse une couleur qui n’est pas un hexadécimal complet', async () => {
+    const alice = await register('TexteCouleurKO');
+    const image = await asset(alice.id);
+
+    await publish(alice.token, {
+      caption: 'Couleur invalide',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'Titre', textColor: 'red' }],
+    }).expect(400);
+  });
+
+  it('persiste le style du texte et le rend au fil', async () => {
+    const alice = await register('TexteStyle');
+    const image = await asset(alice.id);
+
+    const created = await publish(alice.token, {
+      caption: 'Style du texte',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'Outline', textStyle: 'outline' }],
+    }).expect(201);
+
+    const [row] = await mediaRows(created.body.id);
+    expect(row.textStyle).toBe('outline');
+    expect(created.body.media[0].textStyle).toBe('outline');
+  });
+
+  it('refuse un style de texte qui n’est pas dans le cycle', async () => {
+    const alice = await register('TexteStyleKO');
+    const image = await asset(alice.id);
+
+    await publish(alice.token, {
+      caption: 'Style invalide',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'Titre', textStyle: 'neon' }],
+    }).expect(400);
+  });
+
+  it('ignore un style sans texte', async () => {
+    const alice = await register('TexteStyleNu');
+    const image = await asset(alice.id);
+
+    const created = await publish(alice.token, {
+      caption: 'Style sans texte',
+      assetIds: [image.id],
+      mediaEdits: [{ textStyle: 'shadow' }],
+    }).expect(201);
+
+    const [row] = await mediaRows(created.body.id);
+    expect(row.textStyle).toBeNull();
+  });
+
+  it('refuse une police qui n’a pas la forme d’un identifiant', async () => {
+    const alice = await register('TextePoliceKO');
+    const image = await asset(alice.id);
+
+    await publish(alice.token, {
+      caption: 'Police invalide',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'Titre', textFont: 'Comic Sans MS' }],
+    }).expect(400);
+  });
+
+  it('refuse une taille de texte hors bornes', async () => {
+    const alice = await register('TexteTailleLong');
+    const image = await asset(alice.id);
+
+    await publish(alice.token, {
+      caption: 'Trop grand',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'Titre', textScale: 0.9 }],
+    }).expect(400);
+  });
+
+  it('refuse un texte incrusté hors bornes ou fait de blancs', async () => {
+    const alice = await register('TexteLong');
+    const image = await asset(alice.id);
+
+    await publish(alice.token, {
+      caption: 'Trop long',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'a'.repeat(301) }],
+    }).expect(400);
+
+    // Un texte blanc n’est pas une erreur : il vaut « aucun texte ».
+    const created = await publish(alice.token, {
+      caption: 'Blanc',
+      assetIds: [image.id],
+      mediaEdits: [{ text: '   ' }],
+    }).expect(201);
+    const [row] = await mediaRows(created.body.id);
+    expect(row.text).toBeNull();
+  });
+
   it('laisse un média sans entrée en rendu brut', async () => {
     const alice = await register('Brut');
     const image = await asset(alice.id);
@@ -256,6 +415,26 @@ describe('Composition des médias (e2e)', () => {
     expect(rows[0].altText).toBe('Premier');
     expect(rows[1].crop).toBeNull();
     expect(rows[1].altText).toBeNull();
+  });
+
+  it('efface le texte incrusté quand la retouche vaut null', async () => {
+    const alice = await register('TexteEfface');
+    const image = await asset(alice.id);
+
+    const created = await publish(alice.token, {
+      caption: 'Avec texte',
+      assetIds: [image.id],
+      mediaEdits: [{ text: 'Bonjour' }],
+    }).expect(201);
+
+    await request(app.getHttpServer())
+      .patch(`/publications/${created.body.id}`)
+      .set('Authorization', `Bearer ${alice.token}`)
+      .send({ mediaEdits: [{ text: null }] })
+      .expect(200);
+
+    const [row] = await mediaRows(created.body.id);
+    expect(row.text).toBeNull();
   });
 
   it('conserve le cadrage quand l’ordre du carrousel change', async () => {

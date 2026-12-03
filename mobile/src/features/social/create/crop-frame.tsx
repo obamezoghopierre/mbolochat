@@ -10,7 +10,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { FeedSurface, MediaSurface } from '@/constants/theme';
-import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments-overlay';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import type { PickedAttachment } from '@/features/media/pickMedia';
 import type { MediaAdjustments, MediaCrop } from '@/lib/types';
@@ -46,6 +46,11 @@ interface CropFrameProps {
   onCropChange: (crop: MediaCrop) => void;
   /** Le média a livré ses dimensions natives (vidéo, image lente). */
   onNaturalSize?: (width: number, height: number) => void;
+  /**
+   * Gestes de recadrage actifs. L'éditeur les coupe pendant l'outil Texte : le
+   * doigt sert alors à la barre de taille, pas à déplacer le cadrage.
+   */
+  interactive?: boolean;
 }
 
 /**
@@ -72,6 +77,7 @@ export function CropFrame({
   areaHeight,
   onCropChange,
   onNaturalSize,
+  interactive = true,
 }: CropFrameProps) {
   // Dimensions natives : celles de l'asset, affinées par la vidéo une fois
   // chargée (le client peut se tromper sur un fichier exotique). Toujours
@@ -109,6 +115,7 @@ export function CropFrame({
 
   // Déplacement : le doigt pousse le média, le cadrage recule.
   const pan = Gesture.Pan()
+    .enabled(interactive)
     .onBegin(() => {
       startCrop.value = activeCrop;
       dx.value = 0;
@@ -135,6 +142,7 @@ export function CropFrame({
   // Pincement : zoom autour du centre de la fenêtre. Le zoom est appliqué au
   // moment du relâchement, un facteur à la fois, pour rester exact.
   const pinch = Gesture.Pinch()
+    .enabled(interactive)
     .onBegin(() => {
       startCrop.value = activeCrop;
       scale.value = 1;

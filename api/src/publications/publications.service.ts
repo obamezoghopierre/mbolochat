@@ -705,6 +705,14 @@ export class PublicationsService {
             crop: mediaEdits[position]?.crop ?? null,
             rotation: mediaEdits[position]?.rotation ?? DEFAULT_ROTATION,
             altText: mediaEdits[position]?.altText ?? null,
+            text: mediaEdits[position]?.text ?? null,
+            textScale: mediaEdits[position]?.textScale ?? null,
+            textFont: mediaEdits[position]?.textFont ?? null,
+            textColor: mediaEdits[position]?.textColor ?? null,
+            textStyle: mediaEdits[position]?.textStyle ?? null,
+            textX: mediaEdits[position]?.textX ?? null,
+            textY: mediaEdits[position]?.textY ?? null,
+            textRotation: mediaEdits[position]?.textRotation ?? null,
             adjustments: mediaEdits[position]?.adjustments ?? null,
             mirrored: mediaEdits[position]?.mirrored ?? false,
             // La couverture ne concerne que le média unique d'une vidéo.
@@ -1084,6 +1092,14 @@ export class PublicationsService {
       | Array<{
           assetId: string;
           altText: string | null;
+          text: string | null;
+          textScale: number | null;
+          textFont: string | null;
+          textColor: string | null;
+          textStyle: string | null;
+          textX: number | null;
+          textY: number | null;
+          textRotation: number | null;
           crop: MediaCrop | null;
           rotation: number;
           adjustments: MediaAdjustments | null;
@@ -1112,6 +1128,14 @@ export class PublicationsService {
         .select({
           assetId: publicationMedia.assetId,
           altText: publicationMedia.altText,
+          text: publicationMedia.text,
+          textScale: publicationMedia.textScale,
+          textFont: publicationMedia.textFont,
+          textColor: publicationMedia.textColor,
+          textStyle: publicationMedia.textStyle,
+          textX: publicationMedia.textX,
+          textY: publicationMedia.textY,
+          textRotation: publicationMedia.textRotation,
           crop: publicationMedia.crop,
           rotation: publicationMedia.rotation,
           adjustments: publicationMedia.adjustments,
@@ -1138,6 +1162,14 @@ export class PublicationsService {
         nextMedia = requested.map((assetId) => ({
           assetId,
           altText: byId.get(assetId)?.altText ?? null,
+          text: byId.get(assetId)?.text ?? null,
+          textScale: byId.get(assetId)?.textScale ?? null,
+          textFont: byId.get(assetId)?.textFont ?? null,
+          textColor: byId.get(assetId)?.textColor ?? null,
+          textStyle: byId.get(assetId)?.textStyle ?? null,
+          textX: byId.get(assetId)?.textX ?? null,
+          textY: byId.get(assetId)?.textY ?? null,
+          textRotation: byId.get(assetId)?.textRotation ?? null,
           crop: byId.get(assetId)?.crop ?? null,
           rotation: byId.get(assetId)?.rotation ?? DEFAULT_ROTATION,
           // Les réglages et le miroir suivent le média quand l'ordre change :
@@ -1172,6 +1204,14 @@ export class PublicationsService {
           string,
           {
             altText: string | null;
+            text: string | null;
+            textScale: number | null;
+            textFont: string | null;
+            textColor: string | null;
+            textStyle: string | null;
+            textX: number | null;
+            textY: number | null;
+            textRotation: number | null;
             crop: MediaCrop | null;
             rotation: number;
             adjustments: MediaAdjustments | null;
@@ -1193,6 +1233,14 @@ export class PublicationsService {
             .select({
               assetId: publicationMedia.assetId,
               altText: publicationMedia.altText,
+              text: publicationMedia.text,
+              textScale: publicationMedia.textScale,
+              textFont: publicationMedia.textFont,
+              textColor: publicationMedia.textColor,
+              textStyle: publicationMedia.textStyle,
+              textX: publicationMedia.textX,
+              textY: publicationMedia.textY,
+              textRotation: publicationMedia.textRotation,
               crop: publicationMedia.crop,
               rotation: publicationMedia.rotation,
               adjustments: publicationMedia.adjustments,
@@ -1224,6 +1272,18 @@ export class PublicationsService {
             {
               // Une entrée absente garde la composition actuelle.
               altText: normalized?.ok ? normalized.value.altText : entry.altText,
+              text: normalized?.ok ? normalized.value.text : entry.text,
+              textScale: normalized?.ok
+                ? normalized.value.textScale
+                : entry.textScale,
+              textFont: normalized?.ok ? normalized.value.textFont : entry.textFont,
+              textColor: normalized?.ok ? normalized.value.textColor : entry.textColor,
+              textStyle: normalized?.ok ? normalized.value.textStyle : entry.textStyle,
+              textX: normalized?.ok ? normalized.value.textX : entry.textX,
+              textY: normalized?.ok ? normalized.value.textY : entry.textY,
+              textRotation: normalized?.ok
+                ? normalized.value.textRotation
+                : entry.textRotation,
               crop: normalized?.ok ? normalized.value.crop : entry.crop,
               rotation: normalized?.ok
                 ? normalized.value.rotation
@@ -1362,6 +1422,20 @@ export class PublicationsService {
             assetId: entry.assetId,
             altText:
               mediaComposition?.get(entry.assetId)?.altText ?? entry.altText,
+            text: mediaComposition?.get(entry.assetId)?.text ?? entry.text,
+            textScale:
+              mediaComposition?.get(entry.assetId)?.textScale ?? entry.textScale,
+            textFont:
+              mediaComposition?.get(entry.assetId)?.textFont ?? entry.textFont,
+            textColor:
+              mediaComposition?.get(entry.assetId)?.textColor ?? entry.textColor,
+            textStyle:
+              mediaComposition?.get(entry.assetId)?.textStyle ?? entry.textStyle,
+            textX: mediaComposition?.get(entry.assetId)?.textX ?? entry.textX,
+            textY: mediaComposition?.get(entry.assetId)?.textY ?? entry.textY,
+            textRotation:
+              mediaComposition?.get(entry.assetId)?.textRotation ??
+              entry.textRotation,
             crop: mediaComposition?.get(entry.assetId)?.crop ?? entry.crop,
             rotation:
               mediaComposition?.get(entry.assetId)?.rotation ?? entry.rotation,

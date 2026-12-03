@@ -505,6 +505,48 @@
       "when": 1796260000000,
       "tag": "0071_media_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796290000000,
+      "tag": "0072_media_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796300000000,
+      "tag": "0073_media_text_scale",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796310000000,
+      "tag": "0074_media_text_font",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796320000000,
+      "tag": "0075_media_text_color",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796330000000,
+      "tag": "0076_media_text_style",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796330010000,
+      "tag": "0077_media_text_transform",
+      "breakpoints": true
     }
   ]
 }

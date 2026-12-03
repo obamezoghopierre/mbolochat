@@ -61,6 +61,9 @@ export function ValueSlider({
       ratio.value = clamp((value - min) / span, 0, 1);
       reported.current = value;
     }
+    // `dragging` est une valeur partagée Reanimated : on ne veut surtout pas que
+    // l'effet se rejoue quand elle change, seulement quand la valeur React change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- voir ci-dessus
   }, [min, ratio, span, value]);
 
   const report = useCallback(
@@ -90,17 +93,23 @@ export function ValueSlider({
     .enabled(!disabled)
     .minDistance(0)
     .onBegin((event) => {
+      // Les callbacks du geste tournent sur le thread UI : ils écrivent les valeurs
+      // partagées par nature, jamais l'état React.
+      // eslint-disable-next-line react-hooks/immutability
       dragging.value = 1;
       if (travel.value > 0) {
+        // eslint-disable-next-line react-hooks/immutability
         ratio.value = clamp((event.x - EditorMetrics.sliderKnob / 2) / travel.value, 0, 1);
       }
     })
     .onUpdate((event) => {
       if (travel.value > 0) {
+        // eslint-disable-next-line react-hooks/immutability
         ratio.value = clamp((event.x - EditorMetrics.sliderKnob / 2) / travel.value, 0, 1);
       }
     })
     .onFinalize(() => {
+      // eslint-disable-next-line react-hooks/immutability
       dragging.value = 0;
     });
 

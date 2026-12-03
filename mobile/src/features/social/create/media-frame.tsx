@@ -104,7 +104,8 @@ export function MediaFrame({
             height: frame.height,
             left: frame.left,
             top: frame.top,
-            transformOrigin: [originX, originY],
+            // React Native exige trois valeurs (x, y, z) : la profondeur reste à 0.
+            transformOrigin: [originX, originY, 0],
           },
           mediaStyle,
         ]}>

@@ -521,6 +521,39 @@ export interface PublicationMedia {
   posterUrl: string | null;
   altText: string | null;
   /**
+   * Texte incrusté sur le média (outil « Texte » de l'éditeur), dessiné
+   * par-dessus à l'aperçu, dans le fil et sur les vignettes. `null` = aucun.
+   */
+  text?: string | null;
+  /**
+   * Taille du texte incrusté, en fraction de la largeur du média. `null` ou
+   * absent = taille par défaut de l'éditeur.
+   */
+  textScale?: number | null;
+  /**
+   * Police du texte incrusté, identifiant du catalogue de l'éditeur. `null` ou
+   * absent = police par défaut.
+   */
+  textFont?: string | null;
+  /**
+   * Couleur du texte incrusté, en `#rrggbb`. `null` ou absent = blanc, le rendu
+   * d'avant le sélecteur de couleur.
+   */
+  textColor?: string | null;
+  /**
+   * Style du texte incrusté (bouton « A ») : `background`, `background-soft`,
+   * `outline` ou `shadow`. `null` ou absent = texte nu.
+   */
+  textStyle?: string | null;
+  /**
+   * Centre du texte sur le média, en fractions du cadre (0–1 sur chaque axe).
+   * `null` ou absent = texte centré.
+   */
+  textX?: number | null;
+  textY?: number | null;
+  /** Rotation du texte en degrés (−180 à 180). `null` ou absent = droit. */
+  textRotation?: number | null;
+  /**
    * Cadrage choisi dans l'éditeur, en fractions du média d'origine (0–1).
    * `null` = média entier. Le fil et l'aperçu de création rejouent la même
    * valeur : c'est ce qui garantit qu'ils montrent le même cadrage.

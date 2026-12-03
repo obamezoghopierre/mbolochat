@@ -32,6 +32,14 @@ describe('normalizeMediaEdit', () => {
         crop: { x: 0.1, y: 0.2, w: 0.8, h: 0.7 },
         rotation: 90,
         altText: 'Un chat sur un canapé',
+        text: null,
+        textScale: null,
+        textFont: null,
+        textColor: null,
+        textStyle: null,
+        textX: null,
+        textY: null,
+        textRotation: null,
         adjustments: null,
         mirrored: false,
       },
@@ -71,6 +79,95 @@ describe('normalizeMediaEdit', () => {
   it('nettoie les espaces autour du texte alternatif', () => {
     const result = normalizeMediaEdit({ altText: '  Plage au coucher  ' });
     expect(result.ok && result.value.altText).toBe('Plage au coucher');
+  });
+
+  it('garde le texte incrusté tel quel, fins de ligne comprises', () => {
+    const result = normalizeMediaEdit({ text: 'Le cinéma gabonais\nest là' });
+    expect(result.ok && result.value.text).toBe('Le cinéma gabonais\nest là');
+  });
+
+  it('traite un texte incrusté vide ou fait de blancs comme absent', () => {
+    expect(normalizeMediaEdit({ text: '' })).toEqual({
+      ok: true,
+      value: pristineMediaEdit(),
+    });
+    expect(normalizeMediaEdit({ text: '   \n  ' })).toEqual({
+      ok: true,
+      value: pristineMediaEdit(),
+    });
+  });
+
+  it('unifie les fins de ligne et retire les lignes vides de bord', () => {
+    const result = normalizeMediaEdit({ text: '\n\nBonjour\r\nMbolo\n\n' });
+    expect(result.ok && result.value.text).toBe('Bonjour\nMbolo');
+  });
+
+  it('retire les espaces de fin de ligne mais garde les lignes du milieu', () => {
+    const result = normalizeMediaEdit({ text: 'Titre   \n\nSuite  ' });
+    expect(result.ok && result.value.text).toBe('Titre\n\nSuite');
+  });
+
+  it('garde la taille du texte incrusté, bornée et arrondie', () => {
+    const result = normalizeMediaEdit({ text: 'Titre', textScale: 0.1456 });
+    expect(result.ok && result.value.textScale).toBe(0.146);
+  });
+
+  it('borne une taille hors intervalle au lieu de refuser', () => {
+    expect(normalizeMediaEdit({ text: 'Titre', textScale: 9 }).ok).toBe(true);
+    const high = normalizeMediaEdit({ text: 'Titre', textScale: 9 });
+    expect(high.ok && high.value.textScale).toBe(0.3);
+    const low = normalizeMediaEdit({ text: 'Titre', textScale: 0.001 });
+    expect(low.ok && low.value.textScale).toBe(0.02);
+  });
+
+  it('ignore une taille sans texte', () => {
+    const result = normalizeMediaEdit({ textScale: 0.2 });
+    expect(result.ok && result.value.textScale).toBeNull();
+  });
+
+  it('garde la police du texte, en minuscules', () => {
+    const result = normalizeMediaEdit({ text: 'Titre', textFont: 'Signature' });
+    expect(result.ok && result.value.textFont).toBe('signature');
+  });
+
+  it('traite « default » comme aucune police', () => {
+    const result = normalizeMediaEdit({ text: 'Titre', textFont: 'default' });
+    expect(result.ok && result.value.textFont).toBeNull();
+  });
+
+  it('ignore une police mal formée', () => {
+    const result = normalizeMediaEdit({ text: 'Titre', textFont: 'Comic Sans!' });
+    expect(result.ok && result.value.textFont).toBeNull();
+  });
+
+  it('garde la couleur du texte, en minuscules', () => {
+    const result = normalizeMediaEdit({ text: 'Titre', textColor: '#FF3B5C' });
+    expect(result.ok && result.value.textColor).toBe('#ff3b5c');
+  });
+
+  it('traite le blanc comme aucune couleur choisie', () => {
+    const result = normalizeMediaEdit({ text: 'Titre', textColor: '#ffffff' });
+    expect(result.ok && result.value.textColor).toBeNull();
+  });
+
+  it('ignore une couleur sans texte', () => {
+    const result = normalizeMediaEdit({ textColor: '#ff3b5c' });
+    expect(result.ok && result.value.textColor).toBeNull();
+  });
+
+  it('ignore une police sans texte', () => {
+    const result = normalizeMediaEdit({ textFont: 'classic' });
+    expect(result.ok && result.value.textFont).toBeNull();
+  });
+
+  it('ignore une taille non finie', () => {
+    const result = normalizeMediaEdit({ text: 'Titre', textScale: Number.NaN });
+    expect(result.ok && result.value.textScale).toBeNull();
+  });
+
+  it('borne le texte incrusté à six lignes', () => {
+    const result = normalizeMediaEdit({ text: 'a\nb\nc\nd\ne\nf\ng' });
+    expect(result.ok && result.value.text).toBe('a\nb\nc\nd\ne\nf');
   });
 
   it('applique la rotation par défaut', () => {

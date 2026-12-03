@@ -44,7 +44,8 @@ import {
   TabBarHeight,
   Type,
 } from "@/constants/theme";
-import { MediaAdjustmentsOverlay } from "@/features/media/media-adjustments";
+import { MediaAdjustmentsOverlay } from "@/features/media/media-adjustments-overlay";
+import { MediaTextOverlay } from "@/features/media/media-text-overlay";
 import { MediaFilterOverlay } from "@/features/media/media-filter";
 import { CroppedImage } from "@/features/social/create/cropped-media";
 import { useTheme } from "@/hooks/use-theme";
@@ -197,6 +198,18 @@ function GridCell({
           <MediaFilterOverlay
             filterKey={post.mediaFilter}
             intensity={post.mediaFilterIntensity ?? 100}
+          />
+          {/* Texte incrusté : la vignette montre la composition publiée. */}
+          <MediaTextOverlay
+            text={media?.text}
+            width={width}
+            scale={media?.textScale}
+            font={media?.textFont}
+            color={media?.textColor}
+            textStyle={media?.textStyle}
+            x={media?.textX}
+            y={media?.textY}
+            rotation={media?.textRotation}
           />
         </>
       ) : (

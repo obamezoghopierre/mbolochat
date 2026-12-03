@@ -1346,7 +1346,6 @@ export default function CreateTextScreen() {
                   isActive: true,
                   burstKey: 0,
                   burstPoint: null,
-                  likeScale: previewLikeScale,
                   hideOverlays: false,
                 }}
               />

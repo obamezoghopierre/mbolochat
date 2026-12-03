@@ -7,6 +7,10 @@ export default defineConfig({
   test: {
     globals: true,
     root: './',
+    // Les DTO portent les décorateurs class-validator : `Reflect.getMetadata` doit
+    // exister avant le chargement du premier DTO importé directement par une spec
+    // (`src/publications/dto/media-edit.dto.spec.ts`), sans passer par Nest.
+    setupFiles: ['reflect-metadata'],
     include: ['**/*.spec.ts'],
     passWithNoTests: true,
   },

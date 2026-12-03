@@ -20,7 +20,8 @@ import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { StaggerReveal } from '@/components/stagger-reveal';
 import { FeedSurface, Radii, Spacing, Type } from '@/constants/theme';
-import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments-overlay';
+import { MediaTextOverlay } from '@/features/media/media-text-overlay';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { CroppedImage } from '@/features/social/create/cropped-media';
 import { mediaAspect } from '@/features/social/create/edit-crop';
@@ -590,6 +591,19 @@ export function ImagePage({
                     <MediaFilterOverlay
                       filterKey={post.mediaFilter}
                       intensity={post.mediaFilterIntensity ?? 100}
+                    />
+                    {/* Texte incrusté choisi à la publication : au-dessus du
+                        filtre, pour qu'il garde son blanc. */}
+                    <MediaTextOverlay
+                      text={entry.text}
+                      width={mediaWidth}
+                      scale={entry.textScale}
+                      font={entry.textFont}
+                      color={entry.textColor}
+                      textStyle={entry.textStyle}
+                      x={entry.textX}
+                      y={entry.textY}
+                      rotation={entry.textRotation}
                     />
                   </View>
                 ))}

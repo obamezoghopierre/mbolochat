@@ -24,6 +24,30 @@ export interface PublicationMediaView {
   posterUrl: string | null;
   altText: string | null;
   /**
+   * Texte incrusté sur le média, dessiné par-dessus à l'aperçu, dans le fil et
+   * sur les vignettes. `null` = aucun texte.
+   */
+  text: string | null;
+  /**
+   * Taille du texte incrusté, en fraction de la largeur du média. `null` = la
+   * taille par défaut de l'éditeur, comme pour les publications d'avant.
+   */
+  textScale: number | null;
+  /** Police du texte incrusté : identifiant du catalogue. `null` = défaut. */
+  textFont: string | null;
+  /** Couleur du texte incrusté, en `#rrggbb`. `null` = blanc. */
+  textColor: string | null;
+  /** Style du texte incrusté (bouton « A »). `null` = texte nu. */
+  textStyle: string | null;
+  /**
+   * Centre du texte, en fractions du cadre (0–1 sur chaque axe). `null` sur les
+   * deux = centré : les deux vont ensemble, l'un sans l'autre retombe au centre.
+   */
+  textX: number | null;
+  textY: number | null;
+  /** Rotation du texte en degrés (−180 à 180). `null` = droit. */
+  textRotation: number | null;
+  /**
    * Composition choisie dans l'éditeur. `null` = média entier, rendu
    * historique. Le client la rejoue telle quelle : c'est elle qui garantit
    * que l'aperçu de création et le fil montrent le même cadrage.
@@ -150,6 +174,14 @@ export async function loadPublicationMedia(
       publicationId: publicationMedia.publicationId,
       position: publicationMedia.position,
       altText: publicationMedia.altText,
+      text: publicationMedia.text,
+      textScale: publicationMedia.textScale,
+      textFont: publicationMedia.textFont,
+      textColor: publicationMedia.textColor,
+      textStyle: publicationMedia.textStyle,
+      textX: publicationMedia.textX,
+      textY: publicationMedia.textY,
+      textRotation: publicationMedia.textRotation,
       crop: publicationMedia.crop,
       rotation: publicationMedia.rotation,
       adjustments: publicationMedia.adjustments,
@@ -184,6 +216,14 @@ export async function loadPublicationMedia(
       lowUrl: urls.lowUrl,
       posterUrl: urls.posterUrl,
       altText: row.altText,
+      text: row.text ?? null,
+      textScale: row.textScale ?? null,
+      textFont: row.textFont ?? null,
+      textColor: row.textColor ?? null,
+      textStyle: row.textStyle ?? null,
+      textX: row.textX ?? null,
+      textY: row.textY ?? null,
+      textRotation: row.textRotation ?? null,
       crop: row.crop ?? null,
       rotation: row.rotation ?? 0,
       adjustments: row.adjustments ?? null,

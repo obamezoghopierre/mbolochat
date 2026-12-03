@@ -5,6 +5,7 @@ import {
   IsInt,
   IsObject,
   IsOptional,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -30,6 +31,64 @@ import type { MediaAdjustments } from '../../db/schema.js';
 export const MIN_MEDIA_CROP = 0.0001;
 /** Texte alternatif par média : borne courante (Instagram : 100 caractères). */
 export const MAX_ALT_TEXT_LENGTH = 1000;
+/**
+ * Texte incrusté par média (outil « Texte » de l'éditeur). La borne est celle de
+ * la migration `0072` : six lignes de 300 caractères n'ont plus de sens sur une
+ * image, et la base refuserait de toute façon.
+ */
+export const MAX_MEDIA_TEXT_LENGTH = 300;
+/** Six lignes au maximum : au-delà, le texte dépasse la hauteur du média. */
+export const MAX_MEDIA_TEXT_LINES = 6;
+/**
+ * Taille du texte incrusté, en fraction de la largeur du média. Bornes alignées
+ * sur la contrainte `CHECK` de la migration `0073` : plus petit, le texte n'est
+ * plus lisible ; plus grand, il déborde du média.
+ */
+export const MIN_MEDIA_TEXT_SCALE = 0.02;
+export const MAX_MEDIA_TEXT_SCALE = 0.3;
+/**
+ * Police du texte incrusté : identifiant court du catalogue de l'éditeur. Même
+ * forme que la contrainte `CHECK` de la migration `0074`.
+ */
+export const MAX_MEDIA_TEXT_FONT_LENGTH = 24;
+export const MEDIA_TEXT_FONT_PATTERN = /^[a-z0-9-]{1,24}$/;
+/**
+ * Couleur du texte incrusté : `#rrggbb`, comme la contrainte `CHECK` de la
+ * migration `0075`. Le blanc est la couleur par défaut (rien à stocker).
+ *
+ * La saisie accepte les majuscules (`#FF3B5C`) : la normalisation les passe en
+ * minuscules avant l'enregistrement, et refuser une casse différente serait
+ * hostile pour un client qui n'a rien fait de faux.
+ */
+export const MEDIA_TEXT_COLOR_PATTERN = /^#[0-9a-f]{6}$/;
+export const MEDIA_TEXT_COLOR_INPUT_PATTERN = /^#[0-9a-fA-F]{6}$/;
+export const DEFAULT_MEDIA_TEXT_COLOR = '#ffffff';
+
+/**
+ * Styles du texte incrusté, ceux du cycle du bouton « A » (migration `0076`).
+ * L'ordre n'a pas d'importance ici : c'est le client qui décide du cran
+ * suivant ; le serveur vérifie seulement que le style existe.
+ */
+export const MEDIA_TEXT_STYLE_VALUES = [
+  'background',
+  'background-soft',
+  'outline',
+  'shadow',
+] as const;
+/**
+ * Centre du texte sur le média, en fractions du cadre : 0–1 sur chaque axe,
+ * 0,5 = centré. Mêmes bornes que la contrainte `CHECK` de la migration `0077`.
+ * Le centre d'origine (0,5 / 0,5) vaut absence : rien à stocker.
+ */
+export const MIN_MEDIA_TEXT_CENTER = 0;
+export const MAX_MEDIA_TEXT_CENTER = 1;
+export const DEFAULT_MEDIA_TEXT_CENTER = 0.5;
+/**
+ * Rotation du texte, en degrés. Un tour complet ne dit rien : on borne à
+ * −180–180, arrondi au dixième — un doigt ne fait pas mieux.
+ */
+export const MIN_MEDIA_TEXT_ROTATION = -180;
+export const MAX_MEDIA_TEXT_ROTATION = 180;
 /** Bornes d'un curseur de réglage photo, en pourcentage. */
 export const ADJUSTMENT_MIN = -100;
 export const ADJUSTMENT_MAX = 100;
@@ -134,6 +193,95 @@ export class MediaEditDto {
   altText?: string | null;
 
   /**
+   * Texte incrusté sur le média, dessiné par-dessus à l'aperçu comme dans le
+   * fil. Facultatif et nullable : `null` ou vide vaut « aucun texte ».
+   */
+  @IsOptional()
+  @MaxLength(MAX_MEDIA_TEXT_LENGTH, {
+    message: `Le texte du média ne peut pas dépasser ${MAX_MEDIA_TEXT_LENGTH} caractères.`,
+  })
+  text?: string | null;
+
+  /**
+   * Taille du texte incrusté, en fraction de la largeur du média (barre de
+   * redimensionnement de l'éditeur). Absente ou `null` = taille par défaut.
+   */
+  @IsOptional()
+  @Min(MIN_MEDIA_TEXT_SCALE, {
+    message: `Le texte du média ne peut pas être plus petit que ${MIN_MEDIA_TEXT_SCALE}.`,
+  })
+  @Max(MAX_MEDIA_TEXT_SCALE, {
+    message: `Le texte du média ne peut pas être plus grand que ${MAX_MEDIA_TEXT_SCALE}.`,
+  })
+  textScale?: number | null;
+
+  /**
+   * Police du texte incrusté : identifiant du catalogue de l'éditeur
+   * (`classic`, `signature`…). Absent ou `null` = police par défaut.
+   */
+  @IsOptional()
+  @MaxLength(MAX_MEDIA_TEXT_FONT_LENGTH, {
+    message: 'La police du texte n’est pas une police connue.',
+  })
+  @Matches(MEDIA_TEXT_FONT_PATTERN, {
+    message: 'La police du texte n’est pas une police connue.',
+  })
+  textFont?: string | null;
+
+  /**
+   * Couleur du texte incrusté, en `#rrggbb`. Absente ou `null` = blanc.
+   */
+  @IsOptional()
+  @Matches(MEDIA_TEXT_COLOR_INPUT_PATTERN, {
+    message: 'La couleur du texte n’est pas une couleur hexadécimale.',
+  })
+  textColor?: string | null;
+  /**
+   * Style du texte incrusté (bouton « A ») : `background`, `background-soft`,
+   * `outline` ou `shadow`. Absent = texte nu.
+   */
+  @IsOptional()
+  @IsIn(MEDIA_TEXT_STYLE_VALUES, {
+    message: 'Le style du texte n’est pas un style connu.',
+  })
+  textStyle?: string | null;
+
+  /**
+   * Centre du texte sur le média, en fractions du cadre : `textX` sur la largeur,
+   * `textY` sur la hauteur, 0,5 au centre. Ils vont ensemble : l'un sans l'autre
+   * retombe au centre.
+   */
+  @IsOptional()
+  @Min(MIN_MEDIA_TEXT_CENTER, {
+    message: 'La position du texte sort du média.',
+  })
+  @Max(MAX_MEDIA_TEXT_CENTER, {
+    message: 'La position du texte sort du média.',
+  })
+  textX?: number | null;
+
+  @IsOptional()
+  @Min(MIN_MEDIA_TEXT_CENTER, {
+    message: 'La position du texte sort du média.',
+  })
+  @Max(MAX_MEDIA_TEXT_CENTER, {
+    message: 'La position du texte sort du média.',
+  })
+  textY?: number | null;
+
+  /**
+   * Rotation du texte incrusté, en degrés (−180 à 180). Absente = droit.
+   */
+  @IsOptional()
+  @Min(MIN_MEDIA_TEXT_ROTATION, {
+    message: 'La rotation du texte sort des bornes.',
+  })
+  @Max(MAX_MEDIA_TEXT_ROTATION, {
+    message: 'La rotation du texte sort des bornes.',
+  })
+  textRotation?: number | null;
+
+  /**
    * Réglages photo. `Type` + `ValidateNested` sont nécessaires : sans eux, le
    * `whitelist` du pipe global supprimerait l'objet imbriqué et les réglages
    * seraient silencieusement perdus.
@@ -158,6 +306,16 @@ export interface MediaEdit {
   crop: { x: number; y: number; w: number; h: number } | null;
   rotation: 0 | 90 | 180 | 270;
   altText: string | null;
+  text: string | null;
+  textScale: number | null;
+  textFont: string | null;
+  textColor: string | null;
+  textStyle: string | null;
+  /** Centre du texte en fractions du cadre ; `null` = centré. */
+  textX: number | null;
+  textY: number | null;
+  /** Rotation du texte en degrés ; `null` = droit. */
+  textRotation: number | null;
   adjustments: MediaAdjustments | null;
   mirrored: boolean;
 }
@@ -168,6 +326,14 @@ export function pristineMediaEdit(): MediaEdit {
     crop: null,
     rotation: DEFAULT_ROTATION,
     altText: null,
+    text: null,
+    textScale: null,
+    textFont: null,
+    textColor: null,
+    textStyle: null,
+    textX: null,
+    textY: null,
+    textRotation: null,
     adjustments: null,
     mirrored: false,
   };
@@ -233,14 +399,182 @@ export function normalizeMediaEdit(
   }
   // Le texte alternatif vide vaut absence : le client ne doit pas stocker ''.
   const altText = edit.altText?.trim() ? edit.altText.trim() : null;
+  const text = normalizeMediaText(edit.text);
   return {
     ok: true,
     value: {
       crop,
       rotation: edit.rotation ?? DEFAULT_ROTATION,
       altText,
+      text,
+      textScale: normalizeMediaTextScale(edit.textScale, text),
+      textFont: normalizeMediaTextFont(edit.textFont, text),
+      textColor: normalizeMediaTextColor(edit.textColor, text),
+      textStyle: normalizeMediaTextStyle(edit.textStyle, text),
+      textX: normalizeMediaTextCenter(edit.textX, text),
+      textY: normalizeMediaTextCenter(edit.textY, text),
+      textRotation: normalizeMediaTextRotation(edit.textRotation, text),
       adjustments: normalizeAdjustments(edit.adjustments),
       mirrored: edit.mirrored === true,
     },
   };
+}
+
+/**
+ * Normalise la couleur du texte incrusté : `#rrggbb` minuscules. Blanc vaut
+ * `null` — c'est la couleur par défaut, donc l'absence de choix.
+ *
+ * `null` aussi quand il n'y a pas de texte, ou quand la valeur n'est pas une
+ * couleur : un texte lisible en blanc vaut mieux qu'un rendu cassé.
+ */
+export function normalizeMediaTextColor(
+  input: string | null | undefined,
+  text: string | null,
+): string | null {
+  if (text === null || typeof input !== 'string') {
+    return null;
+  }
+  const value = input.trim().toLowerCase();
+  if (!MEDIA_TEXT_COLOR_PATTERN.test(value)) {
+    return null;
+  }
+  return value === DEFAULT_MEDIA_TEXT_COLOR ? null : value;
+}
+
+/**
+ * Normalise le style du texte incrusté : un des styles du cycle. `null` (ou un
+ * style inconnu) = texte nu, le rendu d'origine.
+ *
+ * `null` aussi quand il n'y a pas de texte : un style sans texte n'a pas de
+ * sens et ferait croire à une modification du média.
+ */
+export function normalizeMediaTextStyle(
+  input: string | null | undefined,
+  text: string | null,
+): string | null {
+  if (text === null || typeof input !== 'string') {
+    return null;
+  }
+  const value = input.trim().toLowerCase();
+  return (MEDIA_TEXT_STYLE_VALUES as readonly string[]).includes(value)
+    ? value
+    : null;
+}
+
+/**
+ * Normalise la police du texte incrusté : un identifiant du catalogue, en
+ * minuscules et tirets. Une valeur d'une autre forme est ignorée plutôt que
+ * refusée — la validation du DTO la rejette déjà pour un client fautif, et un
+ * texte sans police reste parfaitement lisible.
+ *
+ * `null` quand il n'y a pas de texte : une police sans texte n'a pas de sens.
+ */
+export function normalizeMediaTextFont(
+  input: string | null | undefined,
+  text: string | null,
+): string | null {
+  if (text === null || typeof input !== 'string') {
+    return null;
+  }
+  const value = input.trim().toLowerCase();
+  // La police par défaut est l'absence de choix : rien à stocker.
+  if (value.length === 0 || value === 'default') {
+    return null;
+  }
+  return MEDIA_TEXT_FONT_PATTERN.test(value) ? value : null;
+}
+
+/**
+ * Normalise la taille du texte incrusté : bornée, arrondie au millième.
+ *
+ * `null` quand il n'y a pas de texte : une échelle sans texte n'a pas de sens
+ * et ferait croire à un réglage qui n'existe pas.
+ */
+export function normalizeMediaTextScale(
+  input: number | null | undefined,
+  text: string | null,
+): number | null {
+  if (text === null || input === null || input === undefined) {
+    return null;
+  }
+  if (!Number.isFinite(input)) {
+    return null;
+  }
+  const bounded = Math.min(MAX_MEDIA_TEXT_SCALE, Math.max(MIN_MEDIA_TEXT_SCALE, input));
+  return Math.round(bounded * 1000) / 1000;
+}
+
+/**
+ * Normalise le texte incrusté : fins de ligne unifiées, lignes vides de bord
+ * retirées, espaces de fin de ligne supprimés. Un texte vide (ou fait de blancs)
+ * vaut `null` — la base refuse la chaîne vide, et l'absence est un état réel.
+ *
+ * Au-delà de {@link MAX_MEDIA_TEXT_LINES} lignes, le texte est tronqué : mieux
+ * vaut un texte coupé proprement qu'un 400 sur un collage un peu long.
+ */
+export function normalizeMediaText(
+  input: string | null | undefined,
+): string | null {
+  if (typeof input !== 'string') {
+    return null;
+  }
+  const lines = input
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .filter((line, index, all) => {
+      // Les lignes vides de bord disparaissent, celles du milieu restent :
+      // c'est un saut de ligne voulu par l'auteur.
+      const edge = index === 0 || index === all.length - 1;
+      return !(edge && line.trim().length === 0);
+    });
+  const text = lines.slice(0, MAX_MEDIA_TEXT_LINES).join('\n').trim();
+  return text.length > 0 ? text.slice(0, MAX_MEDIA_TEXT_LENGTH) : null;
+}
+
+/**
+ * Normalise un axe du centre du texte : borné à 0–1, arrondi au millième (ce que
+ * la base stocke). Le centre d'origine vaut `null` — c'est l'absence de choix.
+ *
+ * La valeur est toujours `null` quand il n'y a pas de texte : une position sans
+ * texte n'a pas de sens et ferait croire à une modification du média.
+ */
+export function normalizeMediaTextCenter(
+  input: number | null | undefined,
+  text: string | null,
+): number | null {
+  if (text === null || input === null || input === undefined) {
+    return null;
+  }
+  if (!Number.isFinite(input)) {
+    return null;
+  }
+  const bounded = Math.min(
+    MAX_MEDIA_TEXT_CENTER,
+    Math.max(MIN_MEDIA_TEXT_CENTER, input),
+  );
+  const value = Math.round(bounded * 1000) / 1000;
+  return value === DEFAULT_MEDIA_TEXT_CENTER ? null : value;
+}
+
+/**
+ * Normalise la rotation du texte : bornée à −180–180, arrondie au dixième.
+ * Droit (0°) vaut `null` — le rendu d'origine, pas un choix.
+ */
+export function normalizeMediaTextRotation(
+  input: number | null | undefined,
+  text: string | null,
+): number | null {
+  if (text === null || input === null || input === undefined) {
+    return null;
+  }
+  if (!Number.isFinite(input)) {
+    return null;
+  }
+  const bounded = Math.min(
+    MAX_MEDIA_TEXT_ROTATION,
+    Math.max(MIN_MEDIA_TEXT_ROTATION, input),
+  );
+  const value = Math.round(bounded * 10) / 10;
+  return value === 0 ? null : value;
 }

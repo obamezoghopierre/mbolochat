@@ -797,7 +797,6 @@ export function FeedPager({
             // 0 sur les autres pages : seule celle du post touché rejoue.
             burstKey: burst.id === item.id ? burst.key : 0,
             burstPoint: burst.id === item.id ? burst.point : null,
-            likeScale,
             hideOverlays,
             // Visionneuse photo : surcouches masquables au tap.
             // Vidéo et texte : toujours visibles, les deux visionneuses

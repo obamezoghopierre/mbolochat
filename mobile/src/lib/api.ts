@@ -64,6 +64,36 @@ export interface PublicationMediaEdit {
   crop?: MediaCrop | null;
   rotation?: 0 | 90 | 180 | 270;
   altText?: string | null;
+  /** Texte incrusté sur le média (outil « Texte »), `null` = aucun texte. */
+  text?: string | null;
+  /**
+   * Taille du texte incrusté, en fraction de la largeur du média (0,02–0,28).
+   * Absente = taille par défaut de l'éditeur.
+   */
+  textScale?: number | null;
+  /**
+   * Police du texte incrusté : identifiant du catalogue de l'éditeur
+   * (`classic`, `signature`…). Absente = police par défaut.
+   */
+  textFont?: string | null;
+  /**
+   * Couleur du texte incrusté, en `#rrggbb`. Absente = blanc (rendu d'origine).
+   */
+  textColor?: string | null;
+  /**
+   * Style du texte incrusté (bouton « A ») : `background`, `background-soft`,
+   * `outline` ou `shadow`. Absent = texte nu.
+   */
+  textStyle?: string | null;
+  /**
+   * Centre du texte sur le média, en fractions du cadre (0–1 sur chaque axe).
+   * Absent = texte centré : c'est le geste de l'éditeur qui l'écrit, pas le
+   * formulaire.
+   */
+  textX?: number | null;
+  textY?: number | null;
+  /** Rotation du texte en degrés (−180 à 180). Absente = droit. */
+  textRotation?: number | null;
   /** Réglages photo ; les champs absents valent 0 (aucun effet). */
   adjustments?: Partial<MediaAdjustments> | null;
   /** Miroir horizontal, appliqué après la rotation. */

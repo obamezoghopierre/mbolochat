@@ -24,6 +24,41 @@ export interface EditedMedia {
   crop: MediaCrop | null;
   rotation: 0 | 90 | 180 | 270;
   altText: string | null;
+  /**
+   * Texte incrusté sur le média, centré (outil « Texte »). `null` = aucun texte.
+   * Il vit sur l'image, pas dans la légende : c'est ce que l'auteur a composé.
+   */
+  text: string | null;
+  /**
+   * Taille du texte, en fraction de la largeur du média (barre de
+   * redimensionnement). `null` = taille par défaut de l'éditeur, rien à envoyer.
+   */
+  textScale: number | null;
+  /**
+   * Police du texte incrusté (identifiant du catalogue `text-fonts.ts`).
+   * `null` = police par défaut de l'éditeur.
+   */
+  textFont: string | null;
+  /**
+   * Couleur du texte incrusté, en `#rrggbb`. `null` = blanc, le rendu d'origine.
+   */
+  textColor: string | null;
+  /**
+   * Style du texte incrusté (bouton « A ») : `background`, `background-soft`,
+   * `outline`, `shadow`. `null` = texte nu.
+   */
+  textStyle: string | null;
+  /**
+   * Centre du texte sur le média, en fractions du cadre (0–1 sur chaque axe).
+   * `null` sur les deux = texte centré, la composition d'origine : un texte que
+   * l'auteur n'a pas déplacé n'a rien à envoyer.
+   */
+  textX: number | null;
+  textY: number | null;
+  /**
+   * Rotation du texte, en degrés (−180 à 180). `null` = droit.
+   */
+  textRotation: number | null;
   /** Réglages photo ; neutres tant que l'auteur n'a rien touché. */
   adjustments: MediaAdjustments;
   /** Miroir horizontal, appliqué après la rotation. */
@@ -37,6 +72,14 @@ export function pristineMedia(assetId: string): EditedMedia {
     crop: null,
     rotation: 0,
     altText: null,
+    text: null,
+    textScale: null,
+    textFont: null,
+    textColor: null,
+    textStyle: null,
+    textX: null,
+    textY: null,
+    textRotation: null,
     adjustments: { ...NEUTRAL_ADJUSTMENTS },
     mirrored: false,
   };
@@ -49,7 +92,8 @@ export function isMediaEdited(media: EditedMedia): boolean {
     media.rotation !== 0 ||
     media.mirrored ||
     hasAdjustments(media.adjustments) ||
-    (media.altText !== null && media.altText.trim().length > 0)
+    (media.altText !== null && media.altText.trim().length > 0) ||
+    (media.text !== null && media.text.trim().length > 0)
   );
 }
 
@@ -80,6 +124,34 @@ export function toMediaEdits(media: readonly EditedMedia[]): PublicationMediaEdi
     }
     if (entry.altText && entry.altText.trim().length > 0) {
       edit.altText = entry.altText.trim();
+    }
+    if (entry.text && entry.text.trim().length > 0) {
+      edit.text = entry.text.trim();
+      // Une échelle sans texte ne veut rien dire : elle ne part qu'avec lui.
+      if (entry.textScale !== null) {
+        edit.textScale = entry.textScale;
+      }
+      // Comme l'échelle, la police ne part qu'avec un texte à habiller.
+      if (entry.textFont !== null) {
+        edit.textFont = entry.textFont;
+      }
+      // La couleur suit la même règle : elle n'a de sens qu'avec un texte.
+      if (entry.textColor !== null) {
+        edit.textColor = entry.textColor;
+      }
+      // Le style suit la même règle : il n'a de sens qu'avec un texte.
+      if (entry.textStyle !== null) {
+        edit.textStyle = entry.textStyle;
+      }
+      // La position et la rotation suivent la même règle : elles n'habitent que
+      // le texte, et le centre d'origine ne s'écrit jamais.
+      if (entry.textX !== null && entry.textY !== null) {
+        edit.textX = entry.textX;
+        edit.textY = entry.textY;
+      }
+      if (entry.textRotation !== null) {
+        edit.textRotation = entry.textRotation;
+      }
     }
     return edit;
   });

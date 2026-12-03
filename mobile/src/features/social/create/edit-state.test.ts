@@ -44,6 +44,14 @@ describe('isMediaEdited', () => {
   it('ignore un texte alternatif fait d’espaces', () => {
     expect(isMediaEdited({ ...pristineMedia('a1'), altText: '   ' })).toBe(false);
   });
+
+  it('détecte un texte incrusté non vide', () => {
+    expect(isMediaEdited({ ...pristineMedia('a1'), text: 'Bonjour' })).toBe(true);
+  });
+
+  it('ignore un texte incrusté fait d’espaces', () => {
+    expect(isMediaEdited({ ...pristineMedia('a1'), text: '  \n ' })).toBe(false);
+  });
 });
 
 describe('toMediaEdits', () => {
@@ -66,6 +74,41 @@ describe('toMediaEdits', () => {
       { ...pristineMedia('a1'), altText: '  Plage  ' },
     ]);
     expect(edits[0].altText).toBe('Plage');
+  });
+
+  it('envoie le texte incrusté avec son média, jamais sur celui d’à côté', () => {
+    const edits = toMediaEdits([
+      pristineMedia('a1'),
+      { ...pristineMedia('a2'), text: '  Le cinéma gabonais  ' },
+    ]);
+    expect(edits[0].text).toBeUndefined();
+    expect(edits[1]).toEqual({ text: 'Le cinéma gabonais' });
+  });
+
+  it('envoie la taille du texte avec lui', () => {
+    const edits = toMediaEdits([
+      { ...pristineMedia('a1'), text: 'Titre', textScale: 0.14 },
+    ]);
+    expect(edits[0]).toEqual({ text: 'Titre', textScale: 0.14 });
+  });
+
+  it('n’envoie pas d’échelle sans texte : elle ne veut rien dire seule', () => {
+    const edits = toMediaEdits([{ ...pristineMedia('a1'), textScale: 0.14 }]);
+    expect(edits[0]).toEqual({});
+  });
+
+  it('envoie la police du texte avec lui', () => {
+    const edits = toMediaEdits([
+      { ...pristineMedia('a1'), text: 'Titre', textFont: 'signature' },
+    ]);
+    expect(edits[0]).toEqual({ text: 'Titre', textFont: 'signature' });
+  });
+
+  it('n’envoie pas de police sans texte', () => {
+    const edits = toMediaEdits([
+      { ...pristineMedia('a1'), textFont: 'signature' },
+    ]);
+    expect(edits[0]).toEqual({});
   });
 
   it('garde chaque modification sur son média', () => {

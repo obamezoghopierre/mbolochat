@@ -20,8 +20,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, MediaSurface, Radii, Spacing, Type } from '@/constants/theme';
-import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments-overlay';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
+import { MediaTextOverlay } from '@/features/media/media-text-overlay';
 import { formatSoundTime, SoundTrimSheet } from '@/features/sound/sound-trim-sheet';
 import { CroppedImage } from '@/features/social/create/cropped-media';
 import { mediaAspect } from '@/features/social/create/edit-crop';
@@ -414,6 +415,19 @@ export default function CreatePreviewScreen() {
                           )}
                           <MediaAdjustmentsOverlay adjustments={edit?.adjustments} />
                           <MediaFilterOverlay filterKey={filter} intensity={filterIntensity} />
+                          {/* Texte incrusté : ce que verra le fil, au même
+                              endroit et à la même échelle. */}
+                          <MediaTextOverlay
+                            text={edit?.text}
+                            width={frame.width}
+                            scale={edit?.textScale}
+                            font={edit?.textFont}
+                            color={edit?.textColor}
+                            textStyle={edit?.textStyle}
+                            x={edit?.textX}
+                            y={edit?.textY}
+                            rotation={edit?.textRotation}
+                          />
                         </>
                       )}
                     </View>
@@ -421,6 +435,19 @@ export default function CreatePreviewScreen() {
                 })}
               </ScrollView>
             </View>
+          ) : null}
+          {singleVideo ? (
+            <MediaTextOverlay
+              text={singleEdit?.text}
+              width={area.width}
+              scale={singleEdit?.textScale}
+              font={singleEdit?.textFont}
+              color={singleEdit?.textColor}
+              textStyle={singleEdit?.textStyle}
+              x={singleEdit?.textX}
+              y={singleEdit?.textY}
+              rotation={singleEdit?.textRotation}
+            />
           ) : null}
           {slides.length > 1 ? (
             <View style={styles.counterPill} pointerEvents="none">

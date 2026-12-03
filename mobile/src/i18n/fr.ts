@@ -1265,9 +1265,89 @@ export const fr = {
     createNext: 'Suivant',
     /** Éditeur de publication (étape 2, façon Instagram). */
     editTitle: 'Nouvelle publication',
-    /** Onglets de l'éditeur : recadrage/réglages, puis filtres. */
-    editTabEdit: 'Éditer',
-    editTabFilter: 'Filtrer',
+    /** Barre d'outils du bas de l'éditeur : nom lu par le lecteur d'écran. */
+    editToolsLabel: 'Outils d’édition',
+    /** Outil « Filtres » de la barre du bas, qui déplie la bandelette. */
+    editToolFilter: 'Filtres',
+    /**
+     * Barre d'outils du bas, dans l'ordre d'Instagram : Audio, Texte,
+     * Superposition, Filtres, Modifier, Proportions.
+     */
+    editToolAudio: 'Audio',
+    editToolText: 'Texte',
+    editToolLayer: 'Superposition',
+    editToolAdjust: 'Modifier',
+    /** Le cadrage et ses ratios : l'outil « Recadrer » d'IG, nommé par son effet. */
+    editToolAspect: 'Proportions',
+    /** Action de l'en-tête pendant l'édition du texte incrusté. */
+    editTextDone: 'Terminé',
+    /** Texte incrusté : libellés du panneau et de la saisie. */
+    editTextPlaceholder: 'Ajouter du texte',
+    editTextKeyboard: 'Clavier',
+    editTextFonts: 'Polices',
+    editTextColor: 'Couleur du texte',
+    /** Couleurs prêtes à l'emploi du sélecteur, plus la pipette. */
+    editColorPipette: 'Prendre une couleur sur la photo',
+    editColorWhite: 'Blanc',
+    editColorBlack: 'Noir',
+    editColorSky: 'Bleu clair',
+    editColorGreen: 'Vert',
+    editColorYellow: 'Jaune',
+    editColorOrange: 'Orange',
+    editColorRed: 'Rouge',
+    editColorPink: 'Rose',
+    editColorPurple: 'Violet',
+    /** Réglages fins de la couleur, en HSL. */
+    editColorHue: 'Teinte',
+    editColorSaturation: 'Saturation',
+    editColorLightness: 'Luminosité',
+    /** Cycle des styles du texte (bouton « A »), dans l'ordre du cycle. */
+    editTextStyle: 'Style du texte',
+    editStyleNone: 'Par défaut',
+    editStyleBackground: 'Fond',
+    editStyleBackgroundSoft: 'Fond translucide',
+    editStyleOutline: 'Contour',
+    editStyleShadow: 'Ombre',
+    editTextAlign: 'Alignement du texte',
+    editTextOptions: 'Options de texte',
+    editTextSize: 'Taille du texte',
+    editTextSizeHint: 'Glisser vers le haut pour agrandir, vers le bas pour réduire',
+    /** Corbeille de l'outil Texte : on jette le texte en le glissant dessus. */
+    editTextTrashHint: 'Faites glisser pour supprimer',
+    /** Toucher le média hors du texte : le cadre de sélection s'en va. */
+    editTextDeselect: 'Désélectionner le texte',
+    /**
+     * Catalogue de polices de l'outil Texte. Chaque identifiant est aussi celui
+     * stocké en base (`publication_media.text_font`) : le renommer casserait
+     * les publications existantes.
+     */
+    editFonts: {
+      default: 'Par défaut',
+      classic: 'Classique',
+      classicLight: 'Classique fin',
+      modern: 'Moderne',
+      modernBold: 'Moderne gras',
+      signature: 'Signature',
+      editor: 'Éditeur',
+      poster: 'Affiche',
+      bubble: 'Bulle',
+      neon: 'Néon',
+      typewriter: 'Machine à écrire',
+      serif: 'Serif',
+      strong: 'Fort',
+      meme: 'Mème',
+      condensed: 'Condensé',
+      script: 'Script',
+      marker: 'Feutre',
+      pixel: 'Pixel',
+      terminal: 'Terminal',
+      deco: 'Déco',
+      retro: 'Rétro',
+      hand: 'Manuscrite',
+      display: 'Titre',
+    },
+    /** Referme le panneau de l'outil ouvert (chevron vers le bas). */
+    editPanelClose: 'Fermer le panneau',
     /** Retour à l'étape précédente, avec perte des modifications en cours. */
     editBack: 'Retour',
     /** Valider l'édition et passer au partage. */
@@ -1293,6 +1373,8 @@ export const fr = {
     editAltTextCount: (length: number, max: number) => `${length}/${max}`,
     /** Bandelette du carrousel : choisir le média à éditer. */
     editStripLabel: 'Médias de la publication',
+    /** Tuile « + » : ajouter d'autres photos ou vidéos au carrousel. */
+    editAddMedia: 'Ajouter un média',
     editMediaLabel: (index: number) => `Média ${index}`,
     /** Gestes de recadrage, lus par le lecteur d'écran. */
     editCropHint: 'Pince pour zoomer, glisse pour déplacer l’image.',
