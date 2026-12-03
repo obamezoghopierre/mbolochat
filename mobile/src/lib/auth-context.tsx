@@ -178,7 +178,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setUser(null);
               }
             }
-          })();
+          })().catch(() => {
+            // La session affichée depuis le cache reste valide. Une erreur de
+            // stockage ou d'initialisation en arrière-plan ne doit ni produire
+            // un rejet non géré, ni déconnecter silencieusement l'utilisateur.
+          });
           return;
         }
 
@@ -197,14 +201,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               setUser(me);
             }
           } catch (error) {
-            if (isTransientSessionError(error) && (await restoreOffline(stored, cachedUser))) {
+            // Sans profil local, on ne peut pas ouvrir l'interface hors ligne.
+            // On conserve néanmoins les jetons : une panne ne prouve pas que
+            // la session est invalide. Une prochaine tentative pourra restaurer
+            // le profil sans demander à l'utilisateur de se reconnecter.
+            if (isTransientSessionError(error)) {
               return;
             }
+
             const rt = await getStoredRefreshToken();
             if (!rt) {
-              if (isTransientSessionError(error) && (await restoreOffline(stored, cachedUser))) {
-                return;
-              }
               await clearStoredTokens();
               return;
             }
@@ -223,10 +229,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setUser(me);
               }
             } catch (refreshError) {
-              if (
-                isTransientSessionError(refreshError) &&
-                (await restoreOffline(stored, cachedUser))
-              ) {
+              if (isTransientSessionError(refreshError)) {
                 return;
               }
               await clearStoredTokens();
