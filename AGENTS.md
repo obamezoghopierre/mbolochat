@@ -222,6 +222,7 @@ Ces règles complètent la règle **UI** ci-dessus et s'appliquent à toute modi
 - Le lint mobile peut déjà échouer sur des fichiers non liés (`chats.tsx`, `swipeable-row.tsx`, compositeur…). Comparer au bruit existant et ne pas corriger hors sujet.
 - Les tests mobiles Vitest ne montent pas de composants React Native ; l'UI se valide par `tsc`, `expo lint` et un test sur appareil.
 - **Waydroid/appareil** : ne jamais piloter l'appareil (adb, taps, captures, uiautomator) sans l'accord explicite de l'utilisateur pour cette action. Préférer `tsc` + `expo lint` et signaler ce qui reste à vérifier manuellement.
+- **Captures d'écran** : une capture servie à `look_at_image` est supprimée dans la même foulée. Ne jamais accumuler de PNG dans `tmp-shots/` : la mémoire de la machine est limitée et un dossier de captures oublié suffit à la saturer.
 
 ## Références
 
