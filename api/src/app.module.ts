@@ -61,8 +61,6 @@ import { UsersModule } from './users/users.module.js';
     SocialMediaModule,
     SocialNotificationsModule,
     SearchModule,
-    // Bibliothèque musicale : catalogue de pistes et pistes des publications.
-    SoundsModule,
     ChatModule,
     CallsModule,
   ],

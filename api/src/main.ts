@@ -11,7 +11,6 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import helmet from 'helmet';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
-import { isE2eeEnabled } from './e2ee/enabled.js';
 import { allowedOriginsFromEnv, isAllowedOrigin } from './common/cors.js';
 import { DRIZZLE, type Database } from './db/db.module.js';
 
@@ -44,6 +43,14 @@ async function bootstrap() {
   app.enableShutdownHooks();
   const config = app.get(ConfigService);
 
+  // Derrière un reverse proxy, sans ceci, req.ip vaut l'adresse du proxy pour
+  // tout le monde et le throttler compte tous les utilisateurs ensemble.
+  // TRUST_PROXY = nombre de sauts (ex. 1) ou liste d'adresses ; absent en local.
+  const trustProxy = config.get<string>('TRUST_PROXY');
+  if (trustProxy) {
+    app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+  }
+
   // En-têtes de sécurité. La CSP reste fermée : le client web servi par la même
   // API charge son bundle et ses images depuis cette origine.
   app.use(
@@ -70,7 +77,9 @@ async function bootstrap() {
   const logger = new Logger('HTTP');
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.on('finish', () => {
-      const path = isE2eeEnabled() ? req.originalUrl.split('?')[0] : req.originalUrl;
+      // Jamais de query string dans les logs : les URL de /media portent leur
+      // signature, et une URL signée journalisée est une URL partagée.
+      const path = req.originalUrl.split('?')[0];
       logger.log(`${req.method} ${path} -> ${res.statusCode}`);
     });
     next();
