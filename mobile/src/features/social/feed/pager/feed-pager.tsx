@@ -739,16 +739,17 @@ export function FeedPager({
         }
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
-        // 3 = la page active et ses deux voisines. Seule la page active monte
-        // une `VideoView` ; les voisines se contentent d'un poster ou d'un
-        // lecteur détaché (cache disque).
-        windowSize={flow ? 7 : 3}
-        initialNumToRender={flow ? 3 : 2}
-        maxToRenderPerBatch={3}
-        // Désactivé explicitement : sur Android c'est **actif par défaut**, et
-        // le détachement d'une `TextureVideoView` encore rattachée à un lecteur
-        // est précisément ce qui déclenche l'IllegalStateException au scroll.
-        removeClippedSubviews={false}
+        // Plein écran : page active + voisines immédiates. Fil libre : fenêtre
+        // plus courte qu'avant pour éviter de garder trop de cartes lourdes
+        // montées quand l'utilisateur scrolle vite.
+        windowSize={flow ? 5 : 3}
+        initialNumToRender={2}
+        maxToRenderPerBatch={flow ? 2 : 3}
+        updateCellsBatchingPeriod={flow ? 32 : 50}
+        // Android + expo-video : le détachement d'une TextureVideoView encore
+        // rattachée peut provoquer une IllegalStateException. On ne clippe donc
+        // qu'en fil libre iOS, où cela libère les cartes hors écran sans ce risque.
+        removeClippedSubviews={flow ? Platform.OS === 'ios' : false}
         onEndReached={onLoadMore}
         // Anticipe une page à l'avance : la requête part avant le dernier item.
         onEndReachedThreshold={1.5}
