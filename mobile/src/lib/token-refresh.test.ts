@@ -79,13 +79,43 @@ describe('rafraîchissement de l’access token', () => {
     expect(storageMock.storeTokens).toHaveBeenCalledTimes(1);
   });
 
-  it('échoue explicitement sans boucler quand le rafraîchissement est refusé', async () => {
+  it('partage le rafraîchissement entre la restauration et une requête concurrente', async () => {
+    const gate = deferred<Response>();
+    const fetchMock = vi.fn(() => gate.promise);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const restorationRefresh = refreshAccessToken();
+    const requestRetryRefresh = refreshAccessToken();
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    gate.resolve({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        accessToken: 'access-partage',
+        refreshToken: 'refresh-partage',
+      }),
+    } as Response);
+
+    await expect(
+      Promise.all([restorationRefresh, requestRetryRefresh]),
+    ).resolves.toEqual(['access-partage', 'access-partage']);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(storageMock.storeTokens).toHaveBeenCalledWith(
+      'access-partage',
+      'refresh-partage',
+    );
+    expect(storageMock.storeTokens).toHaveBeenCalledTimes(1);
+  });
+
+  it('propage le statut HTTP sans boucler quand le rafraîchissement est refusé', async () => {
     const fetchMock = vi.fn(async () => ({ ok: false, status: 401 }) as Response);
     vi.stubGlobal('fetch', fetchMock);
 
     const error = await refreshAccessToken().catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(TokenRefreshError);
-    expect((error as Error).message).toBe('Refresh failed (401)');
+    expect((error as TokenRefreshError).message).toBe('Refresh failed (401)');
+    expect((error as TokenRefreshError).status).toBe(401);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(storageMock.storeTokens).not.toHaveBeenCalled();
   });

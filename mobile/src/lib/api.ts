@@ -1067,16 +1067,6 @@ export const api = {
     return request<FeedPage>(`/feed/reposts/${userId}${query}`, { token });
   },
 
-  refresh(refreshToken: string) {
-    return request<{ accessToken: string; refreshToken?: string }>(
-      "/auth/refresh",
-      {
-        method: "POST",
-        body: { refreshToken },
-      },
-    );
-  },
-
   logout(refreshToken: string | undefined, token?: string) {
     return request<void>("/auth/logout", {
       method: "POST",
