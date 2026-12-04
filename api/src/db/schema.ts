@@ -144,6 +144,8 @@ export const users = pgTable(
       .default(0),
     /** Suppression demandée : anonymisation après 30 jours, annulable avant. */
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    /** Anonymisation définitive effectuée après le délai de suppression. */
+    anonymizedAt: timestamp('anonymized_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
