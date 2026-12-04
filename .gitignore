@@ -34,3 +34,6 @@ apk/
 
 # Pages locales générées (audits visuels, captures de travail)
 artifacts/
+
+# Bundles de relecture générés par bundle.mjs (artefacts locaux)
+bundle-*.txt
