@@ -59,6 +59,19 @@ jobs:
         run: npm test
       - name: Tests e2e API
         run: npm run test:e2e
+        env:
+          # Stockage objet factice : la présignature est purement locale, aucun
+          # appel réseau n'est fait, mais `ObjectStorageService.isConfigured()`
+          # doit être vrai pour que les URLs signées soient produites. Sans ces
+          # variables, `loadPublicationMedia` renvoie `null` pour toutes les
+          # URLs et les tests qui lisent une vignette ou une couverture
+          # échouent (sounds, uploads).
+          SOCIAL_S3_BUCKET: ci-bucket
+          SOCIAL_S3_REGION: us-east-1
+          SOCIAL_S3_ACCESS_KEY_ID: ci-access-key
+          SOCIAL_S3_SECRET_ACCESS_KEY: ci-secret-key
+          SOCIAL_S3_PUBLIC_BASE_URL: https://cdn.ci.test
+          SOCIAL_S3_FORCE_PATH_STYLE: 'true'
 
   mobile:
     runs-on: ubuntu-latest
