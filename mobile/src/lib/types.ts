@@ -508,9 +508,11 @@ export type ReportReason =
 export type SocialVisibility = 'public' | 'followers' | 'private';
 
 export interface PublicationMedia {
-  assetId: string;
-  kind: 'image' | 'video' | 'audio';
-  mime: string;
+  /** Identifiant de la ligne `publication_media` (stable, média ou texte). */
+  id: string;
+  assetId: string | null;
+  kind: 'image' | 'video' | 'audio' | 'text';
+  mime: string | null;
   position: number;
   width: number | null;
   height: number | null;
@@ -519,6 +521,8 @@ export interface PublicationMedia {
   /** Variante basse qualité d'une vidéo (flux mobile). `null` si absente. */
   lowUrl?: string | null;
   posterUrl: string | null;
+  /** Vignette légère (320 px) pour les grilles — images uniquement. */
+  thumbUrl?: string | null;
   altText: string | null;
   /**
    * Texte incrusté sur le média (outil « Texte » de l'éditeur), dessiné
@@ -546,6 +550,11 @@ export interface PublicationMedia {
    */
   textStyle?: string | null;
   /**
+   * Alignement du texte incrusté : `left`, `center` ou `right`.
+   * `null` ou absent = centré, le rendu d'avant ce champ.
+   */
+  textAlign?: string | null;
+  /**
    * Centre du texte sur le média, en fractions du cadre (0–1 sur chaque axe).
    * `null` ou absent = texte centré.
    */
@@ -565,6 +574,23 @@ export interface PublicationMedia {
   adjustments?: MediaAdjustments | null;
   /** Miroir horizontal, appliqué après la rotation. */
   mirrored?: boolean;
+  /** Nature de la diapositive : `media` (asset) ou `text` (carte sans objet). */
+  slideKind: 'media' | 'text';
+  /** Contenu d'une diapositive `slideKind = 'text'`, `null` sinon. */
+  textSlide: TextSlideContent | null;
+}
+
+/**
+ * Contenu d'une diapositive texte d'un carrousel mixte : texte et style de la
+ * carte, sur le modèle des styles par page des posts texte (`TextPageStyle`).
+ */
+export interface TextSlideContent {
+  content: string;
+  background?: string | null;
+  font?: string | null;
+  align?: string | null;
+  color?: string | null;
+  size?: number | null;
 }
 
 /** Fenêtre de cadrage d'un média, en fractions de ses dimensions d'origine. */

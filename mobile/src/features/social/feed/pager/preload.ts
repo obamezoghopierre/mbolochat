@@ -49,8 +49,10 @@ export const PREFETCH_VIDEO_AHEAD_UNMETERED = 2;
 export const PREFETCH_VIDEO_AHEAD_CELLULAR = 1;
 /** Page précédente : utile seulement pour un retour en arrière immédiat. */
 export const PREFETCH_VIDEO_BEHIND = 1;
-/** Posters (images légères) préchargés en avance, quel que soit le réseau. */
+/** Posters (images légères) préchargés en avance sur réseau non facturé (Wi-Fi). */
 export const PREFETCH_POSTER_AHEAD = 4;
+/** Sur réseau mobile : préchargement de posters réduit pour économiser les données. */
+export const PREFETCH_POSTER_AHEAD_CELLULAR = 2;
 
 /** Une cible de préchargement : l'index dans la liste et la qualité voulue. */
 export interface PrefetchTarget {
@@ -94,6 +96,7 @@ export function planPrefetch(
   const cellular = network === 'cellular';
   const ahead = cellular ? PREFETCH_VIDEO_AHEAD_CELLULAR : PREFETCH_VIDEO_AHEAD_UNMETERED;
   const behind = cellular ? 0 : PREFETCH_VIDEO_BEHIND;
+  const posterAhead = cellular ? PREFETCH_POSTER_AHEAD_CELLULAR : PREFETCH_POSTER_AHEAD;
   const playable = (index: number) => index >= 0 && index < count && isVideo(index);
 
   const videos: PrefetchTarget[] = [];
@@ -109,7 +112,7 @@ export function planPrefetch(
   }
 
   const posters: number[] = [];
-  for (let step = 1; step <= PREFETCH_POSTER_AHEAD; step += 1) {
+  for (let step = 1; step <= posterAhead; step += 1) {
     if (playable(activeIndex + step)) {
       posters.push(activeIndex + step);
     }

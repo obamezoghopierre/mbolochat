@@ -528,6 +528,7 @@ export function VideoPage({
         font={media?.textFont}
         color={media?.textColor}
         textStyle={media?.textStyle}
+        textAlign={media?.textAlign}
         x={media?.textX}
         y={media?.textY}
         rotation={media?.textRotation}

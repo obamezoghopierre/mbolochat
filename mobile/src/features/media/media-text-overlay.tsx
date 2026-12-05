@@ -1,6 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Animated, StyleSheet, Text, View } from 'react-native';
-import type { GestureResponderHandlers, LayoutChangeEvent } from 'react-native';
+import type {
+  GestureResponderHandlers,
+  LayoutChangeEvent,
+  TextLayoutEvent,
+} from 'react-native';
 
 import { EditorMetrics, FeedSurface, Radii, Spacing } from '@/constants/theme';
 import {
@@ -13,7 +17,7 @@ import {
   isKnownTextStyle,
   softBackgroundColor,
 } from '@/features/social/create/edit-text-style';
-import { textCenter, textOffset, textRotation, textTrashDragScale } from '@/features/social/create/edit-text-transform';
+import { textCenter, textOffset, textRotation } from '@/features/social/create/edit-text-transform';
 import { textFontById } from '@/features/social/create/text-fonts';
 
 /**
@@ -36,6 +40,55 @@ const OUTLINE_OFFSETS: readonly (readonly [number, number])[] = [
   [-1, 1],
   [1, 1],
 ];
+
+/** Ce que le style « A » change dans le rendu du texte incrusté. */
+export interface ResolvedTextStyle {
+  /** Couleur du fond à poser derrière le texte ; `null` = texte nu. */
+  background: string | null;
+  /** Épaisseur du contour en points ; `0` = pas de contour. */
+  outlineWidth: number;
+  /** Couleur des glyphes : contrastée dès qu'il y a fond ou contour. */
+  textColor: string;
+  /** `true` pour le style « ombre » (couche d'ombre marquée). */
+  shadowed: boolean;
+}
+
+/**
+ * Résout tout ce que `textStyle` change visuellement, à partir de la couleur
+ * du texte (`fill`, `#rrggbb`) et de sa taille en points. Partagé entre cet
+ * aperçu et le champ de saisie de l'éditeur, qui doit rendre exactement les
+ * mêmes couleurs pendant la frappe. Vit ici et non dans
+ * `edit-text-style.ts` : ce module-ci importe le thème, contrairement au
+ * fichier de règles pures testées sous Node.
+ */
+export function resolveTextStyle(
+  style: string | null | undefined,
+  fill: string,
+  size: number,
+): ResolvedTextStyle {
+  const styleKey = isKnownTextStyle(style) ? style : null;
+  const background =
+    styleKey === 'background'
+      ? fill
+      : styleKey === 'background-soft'
+        ? softBackgroundColor(fill, EditorMetrics.textStyleSoftAlpha)
+        : null;
+  // Le contour prend la couleur choisie ; l'épaisseur suit la taille du texte.
+  const outlineWidth =
+    styleKey === 'outline'
+      ? Math.max(1, Math.round(size * EditorMetrics.textStyleOutlineRatio))
+      : 0;
+  // Sur un fond ou un contour uni, les lettres prennent la couleur qui s'en
+  // détache : un bloc rouge porte du blanc, un bloc jaune du noir.
+  const textColor =
+    background !== null || outlineWidth > 0 ? contrastingTextColor(fill) : fill;
+  return {
+    background,
+    outlineWidth,
+    textColor,
+    shadowed: styleKey === 'shadow',
+  };
+}
 
 /**
  * Texte incrusté sur un média, partagé par tous les endroits qui l'affichent :
@@ -62,14 +115,13 @@ export function MediaTextOverlay({
   font,
   color,
   textStyle,
+  textAlign,
   x,
   y,
   rotation,
   selected = false,
   gestureHandlers,
-  overTrash = false,
   animatedOffset = null,
-  animatedScale = null,
   onTextLayout,
   onPress,
 }: {
@@ -96,6 +148,11 @@ export function MediaTextOverlay({
    */
   textStyle?: string | null;
   /**
+   * Alignement du texte : `left`, `center` ou `right`. Absent ou `null` =
+   * centré, le rendu d'avant ce champ.
+   */
+  textAlign?: string | null;
+  /**
    * Centre du texte sur le média, en fractions (0–1, `0.5` = centré). Absent =
    * texte posé au centre par l'éditeur.
    */
@@ -118,14 +175,9 @@ export function MediaTextOverlay({
    */
   gestureHandlers?: GestureResponderHandlers;
   /**
-   * L'élément chevauche la corbeille : il rétrécit sous le doigt, signe qu'il
-   * est prêt à être supprimé si l'auteur relâche ici.
-   */
-  overTrash?: boolean;
-  /**
-   * Dimensions mesurées du bloc de texte, en points. L'éditeur s'en sert pour la
-   * détection de collision : c'est la **vue** du texte qui entre dans la
-   * corbeille, pas son seul centre. Absent = surface purement décorative.
+   * Dimensions mesurées du bloc de texte, en points. L'éditeur s'en sert pour
+   * borner le déplacement : le bloc entier reste dans le cadre du média.
+   * Absent = surface purement décorative.
    */
   onTextLayout?: (size: { width: number; height: number }) => void;
   /**
@@ -139,41 +191,42 @@ export function MediaTextOverlay({
    */
   animatedOffset?: { x: Animated.Value; y: Animated.Value } | null;
   /**
-   * Échelle animée du bloc pendant le geste (1 = taille posée) : il rétrécit sur
-   * la corbeille et finit avalé au relâchement. L'opacité en découle, donc
-   * l'effacement et l'amaigrissement ne peuvent pas diverger.
-   */
-  animatedScale?: Animated.Value | null;
-  /**
    * Ouvre l'édition du texte quand on le touche. Absent = texte purement
    * décoratif (fil, aperçu) ; l'éditeur s'en sert pour rappeler la barre de
    * taille sans rouvrir le clavier.
    */
   onPress?: () => void;
 }) {
-  /**
-   * Opacité déduite de l'échelle animée : le bloc s'efface à mesure qu'il entre
-   * dans la corbeille et disparaît quand il est avalé. Une seule valeur pilote
-   * les deux, donc l'effet se lit d'un seul geste. Sans geste animé (fil,
-   * aperçu), on retombe sur l'opacité fixe du thème.
-   */
-  const animatedOpacity = useMemo(() => {
-    if (!animatedScale) {
-      return null;
-    }
-    const shrink = textTrashDragScale(EditorMetrics);
-    return animatedScale.interpolate({
-      inputRange: [0, shrink, 1],
-      outputRange: [0, EditorMetrics.textTrashDragOpacity, 1],
-      extrapolate: 'clamp',
-    });
-  }, [animatedScale]);
-
   // Dimensions de la zone média : la position du texte est une fraction de ce
   // cadre, donc le rendu doit le mesurer pour la traduire en points. Mesuré ici
   // plutôt que reçu en props : chaque surface (aperçu, fil, vignette) obtient
   // ainsi le même cadrage sans rien passer de plus.
   const [box, setBox] = useState({ width: 0, height: 0 });
+  /**
+   * Lignes réellement rendues, mesurées par le `Text` principal : le fond d'un
+   * style « fond » se dessine alors en une pastille **par ligne**, ajustée à sa
+   * largeur — comme Instagram — au lieu d'un seul rectangle englobant.
+   */
+  const [lines, setLines] = useState<TextLayoutEvent['nativeEvent']['lines']>([]);
+  const handleTextLayout = useCallback((event: TextLayoutEvent) => {
+    const nextLines = event.nativeEvent.lines;
+    // Le texte peut être remesuré sans que la géométrie change (couleur,
+    // style, rendu parent) : un `setLines` qui recrée un tableau identique
+    // ferait payer un rendu de plus par frappe, pour rien. On ne remonte un
+    // nouveau tableau que si une métrique a réellement bougé.
+    setLines((previous) => {
+      const unchanged =
+        previous.length === nextLines.length &&
+        previous.every(
+          (line, index) =>
+            line.x === nextLines[index]?.x &&
+            line.y === nextLines[index]?.y &&
+            line.width === nextLines[index]?.width &&
+            line.height === nextLines[index]?.height,
+        );
+      return unchanged ? previous : nextLines;
+    });
+  }, []);
   const measure = (event: LayoutChangeEvent) => {
     const { width: nextWidth, height: nextHeight } = event.nativeEvent.layout;
     setBox((previous) =>
@@ -189,23 +242,21 @@ export function MediaTextOverlay({
   const size = overlayTextSize(width, EditorMetrics, scale);
   const typeface = textFontById(font);
   const fill = textColorHex(color);
-  const styleKey = isKnownTextStyle(textStyle) ? textStyle : null;
-
-  const background =
-    styleKey === "background"
-      ? fill
-      : styleKey === "background-soft"
-        ? softBackgroundColor(fill, EditorMetrics.textStyleSoftAlpha)
-        : null;
-  // Le contour prend la couleur choisie ; l'épaisseur suit la taille du texte.
-  const outlineWidth =
-    styleKey === "outline"
-      ? Math.max(1, Math.round(size * EditorMetrics.textStyleOutlineRatio))
-      : 0;
-  // Sur un fond ou un contour uni, les lettres prennent la couleur qui s'en
-  // détache : un bloc rouge porte du blanc, un bloc jaune du noir.
-  const textColor =
-    background !== null || outlineWidth > 0 ? contrastingTextColor(fill) : fill;
+  // Seuls `left`/`right` s'écrivent : tout le reste — `null`, absent, valeur
+  // inconnue — vaut `center`, le rendu d'origine.
+  const align = textAlign === 'left' || textAlign === 'right' ? textAlign : 'center';
+  // Le bloc s'ancre horizontalement selon l'alignement : collé à gauche, au
+  // centre ou à droite de la zone. Le `translate` du geste s'ajoute par-dessus
+  // — à texte non déplacé il vaut 0, donc l'ancre fait foi.
+  const boxAlign =
+    align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center';
+  // Style « A » résolu par la règle partagée : le champ de saisie de
+  // l'éditeur appelle la même fonction pour peindre les mêmes couleurs.
+  const { background, outlineWidth, textColor, shadowed } = resolveTextStyle(
+    textStyle,
+    fill,
+    size,
+  );
 
   const typeStyle = {
     fontSize: size,
@@ -223,7 +274,6 @@ export function MediaTextOverlay({
   // Fabric d'Android : elle est donc dessinée de la même façon, par des copies
   // de plus en plus basses et de plus en plus pâles, qui se lisent comme une
   // ombre portée sur toutes les plateformes.
-  const shadowed = styleKey === "shadow";
 
   // Le texte bouge et tourne autour du centre de son cadre : `textOffset`
   // traduit la position en fraction en points du média mesuré.
@@ -233,18 +283,13 @@ export function MediaTextOverlay({
   // Sans geste ni `onPress`, le texte est purement décoratif : il ne doit pas
   // intercepter le doigt du fil ou de l'aperçu.
   const interactive = gestureHandlers !== undefined || onPress !== undefined;
-  // Sur la corbeille, le bloc rétrécit : le geste se lit avant le relâchement.
-  const dragScale = overTrash ? textTrashDragScale(EditorMetrics) : 1;
-  // L'échelle animée du geste prime sur le saut d'état : celui-ci ne sert plus
-  // qu'aux surfaces sans doigt.
-  const blockScale = animatedScale ?? dragScale;
   const translate = animatedOffset
     ? [{ translateX: animatedOffset.x }, { translateY: animatedOffset.y }]
     : [{ translateX: offset.x }, { translateY: offset.y }];
 
   /**
    * Dimensions du bloc de texte : mesurées au rendu, remontées au parent. C'est
-   * cette boîte réelle qui sert à la détection de collision avec la corbeille.
+   * cette boîte réelle qui borne le déplacement dans le cadre du média.
    */
   const measureText = (event: LayoutChangeEvent) => {
     const { width: nextWidth, height: nextHeight } = event.nativeEvent.layout;
@@ -253,7 +298,7 @@ export function MediaTextOverlay({
 
   return (
     <View
-      style={styles.root}
+      style={[styles.root, { alignItems: boxAlign }]}
       pointerEvents={interactive ? 'box-none' : 'none'}
       onLayout={measure}
     >
@@ -261,22 +306,44 @@ export function MediaTextOverlay({
         {...(gestureHandlers ?? {})}
         onLayout={measureText}
         style={[
-          background !== null
-            ? [styles.block, { backgroundColor: background }]
-            : styles.blockPlain,
+          // Le padding du bloc fait partie de la géométrie (liseré, taille
+          // mesurée) : il reste, seul le fond migre en pastilles par ligne.
+          background !== null ? styles.block : styles.blockPlain,
+          // Repli le temps que les lignes soient mesurées : le fond englobe
+          // encore tout le bloc, puis chaque ligne prend son propre fond.
+          background !== null && lines.length === 0
+            ? { backgroundColor: background }
+            : null,
           // Le liseré de sélection entoure le bloc, pas chaque glyphe : le texte
           // reste lisible pendant qu'on le déplace.
           selected && styles.selection,
           {
-            opacity:
-              animatedOpacity ?? (overTrash ? EditorMetrics.textTrashDragOpacity : 1),
-            transform: [...translate, { rotate: `${angle}deg` }, { scale: blockScale }],
+            transform: [...translate, { rotate: `${angle}deg` }],
           },
         ]}
       >
         {/* Le contour vit dans le même cadre que le texte : même largeur, donc
             même retour à la ligne, et les copies se posent sur les mêmes glyphes. */}
         <View style={styles.stack}>
+          {/* Fond par ligne : une pastille par ligne mesurée, ajustée à sa
+              largeur — le rendu d'Instagram. Dessinée avant les glyphes pour
+              rester derrière eux. */}
+          {background !== null && lines.length > 0
+            ? lines.map((line, index) => (
+                <View
+                  key={index}
+                  style={{
+                    position: 'absolute',
+                    left: line.x - EditorMetrics.textStyleBlockPaddingH,
+                    top: line.y,
+                    width: line.width + EditorMetrics.textStyleBlockPaddingH * 2,
+                    height: line.height,
+                    backgroundColor: background,
+                    borderRadius: Radii.sm,
+                  }}
+                />
+              ))
+            : null}
           {outlineWidth > 0
             ? OUTLINE_OFFSETS.map(([dx, dy]) => (
                 <Text
@@ -288,6 +355,7 @@ export function MediaTextOverlay({
                     typeStyle,
                     {
                       color: fill,
+                      textAlign: align,
                       transform: [
                         { translateX: dx * outlineWidth },
                         { translateY: dy * outlineWidth },
@@ -311,6 +379,7 @@ export function MediaTextOverlay({
                     typeStyle,
                     {
                       color: `rgba(0,0,0,${alpha})`,
+                      textAlign: align,
                       transform: [{ translateY: offset }],
                     },
                   ]}
@@ -322,6 +391,7 @@ export function MediaTextOverlay({
 
           <Text
             onPress={onPress}
+            onTextLayout={handleTextLayout}
             suppressHighlighting
             numberOfLines={EditorMetrics.textOverlayMaxLines}
             style={[
@@ -329,6 +399,7 @@ export function MediaTextOverlay({
               typeStyle,
               {
                 color: textColor,
+                textAlign: align,
                 // Le style « ombre » marque davantage : ombre plus large et plus
                 // sombre ; les autres gardent la petite ombre de lisibilité.
                 textShadowOffset: {

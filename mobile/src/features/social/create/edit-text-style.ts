@@ -23,6 +23,32 @@ export const TEXT_STYLE_CYCLE: readonly TextStyleKey[] = [
   'shadow',
 ];
 
+/**
+ * Alignements du texte incrusté, dans l'ordre du cycle du bouton dédié :
+ * gauche → centre → droite → gauche.
+ */
+const TEXT_ALIGN_CYCLE = ['left', 'center', 'right'] as const;
+
+export type TextAlignKey = (typeof TEXT_ALIGN_CYCLE)[number];
+
+/** Alignement effectif d'un texte : toute valeur inconnue vaut `center`. */
+export function effectiveTextAlign(
+  current: string | null | undefined,
+): TextAlignKey {
+  return current === 'left' || current === 'right' ? current : 'center';
+}
+
+/**
+ * Alignement suivant dans le cycle. `center` vaut `null` : c'est le rendu
+ * d'origine, que l'API et le modèle `EditedMedia` traitent comme l'absence
+ * de choix — le cycle ne stocke jamais `'center'` explicitement.
+ */
+export function nextTextAlign(current: string | null | undefined): string | null {
+  const index = TEXT_ALIGN_CYCLE.indexOf(effectiveTextAlign(current));
+  const next = TEXT_ALIGN_CYCLE[(index + 1) % TEXT_ALIGN_CYCLE.length];
+  return next === 'center' ? null : next;
+}
+
 
 /** Le style reçu est-il un style connu ? */
 export function isKnownTextStyle(value: string | null | undefined): value is TextStyleKey {
@@ -102,3 +128,4 @@ function hexToRgb(hex: string): [number, number, number] {
     parseInt(clean.slice(4, 6), 16),
   ];
 }
+

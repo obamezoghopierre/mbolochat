@@ -155,6 +155,7 @@ export function PostMediaCarousel({ post }: { post: FeedPost }) {
                   font={entry.textFont}
                   color={entry.textColor}
                   textStyle={entry.textStyle}
+                  textAlign={entry.textAlign}
                   x={entry.textX}
                   y={entry.textY}
                   rotation={entry.textRotation}

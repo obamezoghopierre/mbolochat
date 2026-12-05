@@ -356,7 +356,7 @@ export const PublicationTile = memo(function PublicationTile({
 }) {
   const theme = useTheme();
   const cover = publication.media?.[0];
-  const imageUrl = cover?.posterUrl ?? cover?.lowUrl ?? cover?.url ?? null;
+  const imageUrl = cover?.thumbUrl ?? cover?.posterUrl ?? cover?.lowUrl ?? cover?.url ?? null;
   const imageUri = imageUrl ? resolveMediaUrl(imageUrl) : null;
   const isVideo = publication.kind === 'reel' || cover?.kind === 'video';
   const durationMs = cover?.kind === 'video' ? cover.durationMs : null;

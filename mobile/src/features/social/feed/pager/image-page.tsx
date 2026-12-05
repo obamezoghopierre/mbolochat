@@ -36,6 +36,7 @@ import { feedText, useTextPostTones } from './feed-tokens';
 import { HeartBurstOverlay } from './heart-burst';
 import { PostActionBar } from './post-action-bar';
 import { renderTokens } from './rich-text';
+import { TextCarouselSlide } from './text-carousel-slide';
 import type { FeedPageChrome } from './video-page';
 
 /**
@@ -132,7 +133,15 @@ export function ImagePage({
         .map((entry, sourceIndex) => ({ entry, sourceIndex }))
         .filter(
           ({ entry }) =>
-            (entry.kind === 'image' || entry.kind === 'video') && Boolean(entry.url),
+            // Une carte texte n'entre dans le carrousel que si son contenu est
+            // là : une ligne `slide_kind = 'text'` sans `text_slide` (donnée
+            // ancienne, dérive de schéma) serait sinon une page vide, et un
+            // rendu inconditionnel ferait jeter tout le post.
+            (entry.kind === 'text' &&
+              entry.slideKind === 'text' &&
+              entry.textSlide != null) ||
+            ((entry.kind === 'image' || entry.kind === 'video') &&
+              Boolean(entry.url)),
         )
         .map(({ entry, sourceIndex }) => ({
           ...entry,
@@ -140,7 +149,7 @@ export function ImagePage({
           url: resolveMediaUrl(entry.url),
           posterUrl: resolveMediaUrl(entry.posterUrl),
         }))
-        .filter((entry) => Boolean(entry.url)),
+        .filter((entry) => entry.kind === 'text' || Boolean(entry.url)),
     [post.media],
   );
   const total = media.length;
@@ -531,8 +540,21 @@ export function ImagePage({
             <Reanimated.View style={[StyleSheet.absoluteFill, zoomStyle]}>
               <Reanimated.View style={[styles.row, { width: mediaWidth * Math.max(1, total) }, rowStyle]}>
                 {media.map((entry, slide) => (
-                  <View key={entry.assetId} style={{ width: mediaWidth, height: mediaHeight }}>
-                    {entry.kind === 'video' ? (
+                  <View
+                    key={entry.id ?? entry.assetId ?? `slide-${slide}`}
+                    style={{ width: mediaWidth, height: mediaHeight }}>
+                    {entry.kind === 'text' ? (
+                      // Le filtre ci-dessus écarte les cartes sans contenu ; ce
+                      // garde reste pour le typage et pour qu'aucune dérive de
+                      // données ne puisse faire tomber la page.
+                      entry.textSlide != null ? (
+                        <TextCarouselSlide
+                          textSlide={entry.textSlide}
+                          width={mediaWidth}
+                          height={mediaHeight}
+                        />
+                      ) : null
+                    ) : entry.kind === 'video' ? (
                       <>
                         {/* Le poster statique reste monté **sous** le lecteur :
                             à l'activation de la page, le lecteur et son propre
@@ -573,8 +595,11 @@ export function ImagePage({
                     ) : (
                       // Cadrage enregistré à la publication, rejoué à
                       // l'identique : même calcul que l'aperçu de création.
+                      // Pleine résolution uniquement près de la diapo active
+                      // (±1) ; vignette légère ailleurs pour éviter de décoder
+                      // tout le carrousel en mémoire d'un coup.
                       <CroppedImage
-                        uri={entry.url}
+                        uri={Math.abs(slide - index) <= 1 ? entry.url : (entry.thumbUrl ?? entry.url)}
                         crop={entry.crop}
                         rotation={entry.rotation}
                         mirrored={entry.mirrored}
@@ -601,6 +626,7 @@ export function ImagePage({
                       font={entry.textFont}
                       color={entry.textColor}
                       textStyle={entry.textStyle}
+                      textAlign={entry.textAlign}
                       x={entry.textX}
                       y={entry.textY}
                       rotation={entry.textRotation}
@@ -662,7 +688,7 @@ export function ImagePage({
                 }>
                 {media.map((entry, dotIndex) => (
                   <View
-                    key={entry.assetId}
+                    key={entry.id ?? entry.assetId ?? `dot-${dotIndex}`}
                     style={[
                       styles.dot,
                       { backgroundColor: dotIndex === index ? tones.accent : tones.textFaint },

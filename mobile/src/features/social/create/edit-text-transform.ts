@@ -1,6 +1,6 @@
 /**
  * Transformations tactiles du texte incrusté : position sur l'image, échelle au
- * pincement, rotation à deux doigts, et la zone de la corbeille.
+ * pincement, et rotation à deux doigts.
  *
  * Règles pures, sans React ni React Native, testées sous Node — comme
  * `edit-text.ts`, dont ce module suit le contrat : le client nettoie ce qu'il
@@ -43,33 +43,18 @@ export interface TextCenter {
   y: number;
 }
 
-/** Cadre de la corbeille, en points d'écran, dans la zone média. */
-export interface TrashBox {
-  /** Centre du cadre. */
-  x: number;
-  y: number;
-  /** Côté du cadre : la cible tactile, plus large que l'icône. */
-  size: number;
-}
-
-/** Bornes et géométrie de la couche tactile, telles que le thème les définit. */
-export interface TextTransformTheme extends OverlayTextTheme {
-  textTrashSize: number;
-  textTrashBottomInset: number;
-  /** Rayon d'aimantation : au-delà, la corbeille reste allumée. */
-  textTrashSnapRatio: number;
-  /** Échelle du texte pendant qu'il survole la corbeille. */
-  textTrashDragScale: number;
-  /** Échelle du texte au relâchement sur la corbeille : il finit avalé. */
-  textTrashDropScale: number;
-}
-
-/** Ramène un axe dans 0–1, arrondi à la précision stockée. */
-export function clampTextAxis(value: number): number {
+/**
+ * Ramène un axe dans `margin`–`1 − margin`, arrondi à la précision stockée.
+ *
+ * `margin` est la part du média que le **demi-bloc** occupe (en fraction) : sans
+ * elle, le centre pouvait se poser au bord et la moitié du texte sortait du
+ * cadre. Sans marge (défaut), le comportement reste le clamp [0, 1] historique.
+ */
+export function clampTextAxis(value: number, margin = 0): number {
   if (!Number.isFinite(value)) {
     return TEXT_CENTER_DEFAULT;
   }
-  const bounded = Math.min(1, Math.max(0, value));
+  const bounded = Math.min(1 - margin, Math.max(margin, value));
   return Math.round(bounded * CENTER_PRECISION) / CENTER_PRECISION;
 }
 
@@ -101,10 +86,22 @@ export function textCenterFromDrag(
   dy: number,
   width: number,
   height: number,
+  blockSize?: { width: number; height: number },
 ): TextCenter {
   const nextX = width > 0 ? start.x + dx / width : start.x;
   const nextY = height > 0 ? start.y + dy / height : start.y;
-  return { x: clampTextAxis(nextX), y: clampTextAxis(nextY) };
+  // Le centre ne peut approcher d'un bord que de la moitié du bloc : le texte
+  // reste alors entièrement dans le cadre. `Math.min(0.5, …)` borne la marge
+  // quand le bloc dépasse le média — l'intervalle `margin`–`1 − margin` reste
+  // alors valide (centre forcé au milieu, texte déjà plus large que le cadre).
+  const marginX =
+    blockSize && width > 0 ? Math.min(0.5, blockSize.width / 2 / width) : 0;
+  const marginY =
+    blockSize && height > 0 ? Math.min(0.5, blockSize.height / 2 / height) : 0;
+  return {
+    x: clampTextAxis(nextX, marginX),
+    y: clampTextAxis(nextY, marginY),
+  };
 }
 
 /** Échelle après un pincement : le facteur du geste multiplie l'échelle de départ. */
@@ -162,147 +159,8 @@ export function normalizeTextRotation(rotation: number): number | null {
 }
 
 /**
- * Cadre de la corbeille : au bas de la zone média, centré horizontalement,
- * posé à `textTrashBottomInset` du bord bas.
- *
- * La cible tactile est un carré (`textTrashSize`) plus large que l'icône, pour
- * qu'un pouce n'ait pas à viser au pixel près — et elle reste **dans** la zone
- * média, jamais sous la barre d'outils.
- */
-export function trashBox(
-  areaWidth: number,
-  areaHeight: number,
-  theme: Pick<TextTransformTheme, 'textTrashSize' | 'textTrashBottomInset'>,
-): TrashBox {
-  const size = theme.textTrashSize;
-  return {
-    x: Math.round(areaWidth / 2),
-    y: Math.round(areaHeight - theme.textTrashBottomInset - size / 2),
-    size,
-  };
-}
-
-/** Un rectangle en points d'écran : la zone de contact d'un élément. */
-export interface Rect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/**
- * Deux rectangles se touchent-ils ?
- *
- * Comparaison **inclusive** : un texte posé pile sur le bord de la corbeille
- * compte comme dedans. Un doigt qui s'arrête sur la limite est déjà dans la
- * cible — refuser ce cas ferait rater la suppression d'un pixel, ce qui se lit
- * comme un bug d'application sur un écran tactile.
- */
-export function rectsIntersect(a: Rect, b: Rect): boolean {
-  return (
-    a.x <= b.x + b.width &&
-    b.x <= a.x + a.width &&
-    a.y <= b.y + b.height &&
-    b.y <= a.y + a.height
-  );
-}
-
-/**
- * Zone de contact d'un texte : son bloc mesuré, centré sur le point où l'auteur
- * l'a posé. C'est cette boîte — pas le doigt, pas le centre seul — qui entre en
- * collision avec la corbeille.
- */
-export function textBlockRect(
-  block: { width: number; height: number },
-  center: TextCenter,
-  width: number,
-  height: number,
-): Rect {
-  const point = textCenterPoint(center, width, height);
-  return {
-    x: point.x - block.width / 2,
-    y: point.y - block.height / 2,
-    width: block.width,
-    height: block.height,
-  };
-}
-
-/** Cadre de la corbeille en rectangle, élargi du facteur d'aimantation. */
-export function trashRect(box: TrashBox, snapRatio = 1): Rect {
-  const size = box.size * snapRatio;
-  return { x: box.x - size / 2, y: box.y - size / 2, width: size, height: size };
-}
-
-/**
- * Le bloc de texte entre-t-il dans la corbeille ?
- *
- * Détection géométrique en temps réel : on intersecte la boîte mesurée du texte
- * avec le cadre de la corbeille, à chaque mouvement du doigt. Un texte plus
- * large que la corbeille la touche par son bord — il suffit qu'un coin ou qu'un
- * flanc y entre pour que la cible s'allume.
- */
-export function isTextBlockOverTrash(
-  block: { width: number; height: number },
-  center: TextCenter,
-  width: number,
-  height: number,
-  box: TrashBox,
-  snapRatio = 1,
-): boolean {
-  // Rien de mesuré (ou de dessiné) : aucune collision possible plutôt qu'une
-  // suppression au hasard sur une géométrie de zéro.
-  if (!(block.width > 0) || !(block.height > 0)) {
-    return false;
-  }
-  return rectsIntersect(
-    textBlockRect(block, center, width, height),
-    trashRect(box, snapRatio),
-  );
-}
-
-/**
- * Échelle appliquée pendant que l'élément est sur la corbeille : il rétrécit
- * pour dire « lâche ici et je disparais ». Pure, donc testable et identique
- * partout — l'éditeur ne fait que passer la valeur au rendu.
- */
-export function textTrashDragScale(
-  theme: Pick<TextTransformTheme, 'textTrashDragScale'>,
-): number {
-  const value = theme.textTrashDragScale;
-  return Number.isFinite(value) && value > 0 && value < 1 ? value : 1;
-}
-
-/**
- * Échelle au moment où l'auteur relâche sur la corbeille : le bloc finit de se
- * ranger dedans avant de disparaître. Presque zéro, mais jamais zéro — un bloc
- * de taille nulle ne se dessine plus, et l'engloutissement ne se lirait pas.
- */
-export function textTrashDropScale(
-  theme: Pick<TextTransformTheme, 'textTrashDropScale'>,
-): number {
-  const value = theme.textTrashDropScale;
-  return Number.isFinite(value) && value > 0 && value < 1 ? value : 0.06;
-}
-
-/**
- * Le doigt est-il sur la corbeille ? On compare au **centre du cadre de texte**
- * (et non au doigt) : c'est le texte qu'on jette, pas le point touché.
- *
- * `snapRatio` élargit la cible d'un facteur donné : approcher suffit à
- * allumer la corbeille, sinon il faudrait poser le texte exactement dessus.
- */
-export function isOverTrash(
-  center: Point,
-  box: TrashBox,
-  snapRatio = 1,
-): boolean {
-  const half = (box.size * snapRatio) / 2;
-  return Math.abs(center.x - box.x) <= half && Math.abs(center.y - box.y) <= half;
-}
-
-/**
  * Position en points du centre du texte dans la zone média : sert à dessiner
- * la bordure de sélection et à savoir si le texte est au-dessus de la corbeille.
+ * la bordure de sélection.
  */
 export function textCenterPoint(
   center: TextCenter,

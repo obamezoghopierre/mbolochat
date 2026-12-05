@@ -1312,8 +1312,6 @@ export const fr = {
     editTextOptions: 'Options de texte',
     editTextSize: 'Taille du texte',
     editTextSizeHint: 'Glisser vers le haut pour agrandir, vers le bas pour réduire',
-    /** Corbeille de l'outil Texte : on jette le texte en le glissant dessus. */
-    editTextTrashHint: 'Faites glisser pour supprimer',
     /** Toucher le média hors du texte : le cadre de sélection s'en va. */
     editTextDeselect: 'Désélectionner le texte',
     /**
@@ -1375,6 +1373,14 @@ export const fr = {
     editStripLabel: 'Médias de la publication',
     /** Tuile « + » : ajouter d'autres photos ou vidéos au carrousel. */
     editAddMedia: 'Ajouter un média',
+    editAddTextSlide: 'Ajouter une page de texte',
+    /** Mini-éditeur d'une carte texte dans un carrousel photo/vidéo. */
+    textSlideTitle: 'Page texte',
+    textSlidePlaceholder: 'Écris quelque chose…',
+    /** Vignette d'une carte texte dans la bandelette de l'éditeur. */
+    editTextSlideLabel: 'Page de texte',
+    /** Outil « Supprimer » : retire la diapositive affichée. */
+    editToolDelete: 'Supprimer',
     editMediaLabel: (index: number) => `Média ${index}`,
     /** Gestes de recadrage, lus par le lecteur d'écran. */
     editCropHint: 'Pince pour zoomer, glisse pour déplacer l’image.',

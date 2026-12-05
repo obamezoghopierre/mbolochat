@@ -115,7 +115,7 @@ function thumbnail(post: FeedPost): {
   // L'API sert des chemins relatifs signés (`/social-cdn/…`) : résolus vers
   // l'origine API de l'appareil (voir `resolveMediaUrl`), sinon l'image ne
   // charge jamais hors du réseau du serveur.
-  const raw = media.kind === "video" ? media.posterUrl : media.url;
+  const raw = media.kind === "video" ? media.posterUrl : (media.thumbUrl ?? media.url);
   return { uri: resolveMediaUrl(raw), media };
 }
 
@@ -207,6 +207,7 @@ function GridCell({
             font={media?.textFont}
             color={media?.textColor}
             textStyle={media?.textStyle}
+            textAlign={media?.textAlign}
             x={media?.textX}
             y={media?.textY}
             rotation={media?.textRotation}

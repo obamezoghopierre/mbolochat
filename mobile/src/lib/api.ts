@@ -53,6 +53,7 @@ import type {
   SoundPage,
   SoundUsePage,
   SoundUseSort,
+  TextSlideContent,
 } from "./types";
 
 /**
@@ -86,6 +87,11 @@ export interface PublicationMediaEdit {
    */
   textStyle?: string | null;
   /**
+   * Alignement du texte incrusté : `left`, `center` ou `right`.
+   * Absent = centré.
+   */
+  textAlign?: string | null;
+  /**
    * Centre du texte sur le média, en fractions du cadre (0–1 sur chaque axe).
    * Absent = texte centré : c'est le geste de l'éditeur qui l'écrit, pas le
    * formulaire.
@@ -99,6 +105,14 @@ export interface PublicationMediaEdit {
   /** Miroir horizontal, appliqué après la rotation. */
   mirrored?: boolean;
 }
+
+/**
+ * Une diapositive d'un carrousel mixte envoyée en `mediaSlides` : soit un
+ * média (`assetId` + composition), soit une carte texte (`textSlide`).
+ */
+export type PublicationMediaSlide =
+  | ({ slideKind: "media"; assetId: string } & PublicationMediaEdit)
+  | { slideKind: "text"; textSlide: TextSlideContent };
 
 export class ApiError extends Error {
   constructor(
@@ -371,6 +385,12 @@ export const api = {
        * cadrage, rotation, texte alternatif. Une entrée absente = rendu brut.
        */
       mediaEdits?: PublicationMediaEdit[];
+      /**
+       * Carrousel mixte photo/vidéo + cartes texte, dans l'ordre d'affichage.
+       * Présent seulement s'il y a au moins une diapositive texte ; sinon le
+       * client envoie `assetIds`/`mediaEdits` comme avant.
+       */
+      mediaSlides?: PublicationMediaSlide[];
       /** Couverture choisie d'une vidéo seule (`poster` ou `poster:<n>`). */
       posterKey?: string | null;
       /** Piste reprise dans une vidéo (uniquement sur une vidéo seule). */

@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   TEXT_STYLE_CYCLE,
   contrastingTextColor,
+  effectiveTextAlign,
   hasTextBackground,
   isKnownTextStyle,
+  nextTextAlign,
   nextTextStyle,
   softBackgroundColor,
 } from '@/features/social/create/edit-text-style';
@@ -84,5 +86,48 @@ describe('softBackgroundColor', () => {
   it('borne l’opacité dans [0, 1]', () => {
     expect(softBackgroundColor('#00ff00', 2)).toBe('rgba(0, 255, 0, 1)');
     expect(softBackgroundColor('#00ff00', -1)).toBe('rgba(0, 255, 0, 0)');
+  });
+});
+
+/**
+ * Alignement du texte incrusté. Convention du champ : `center` n'est jamais
+ * stocké — l'absence de choix (`null`) vaut centré, ce que le serveur et le
+ * modèle traitent comme le rendu d'origine. Ces tests la verrouillent : un
+ * `'center'` écrit en base ferait diverger le cycle du bouton d'alignement.
+ */
+describe('nextTextAlign', () => {
+  it('fait le tour gauche → centre → droite → gauche sans stocker « center »', () => {
+    let align: string | null = 'left';
+    const seen: (string | null)[] = [];
+    for (let press = 0; press < 3; press += 1) {
+      align = nextTextAlign(align);
+      seen.push(align);
+    }
+    // Le centre s'écrit `null`, jamais la chaîne `'center'`.
+    expect(seen).toEqual([null, 'right', 'left']);
+    expect(seen).not.toContain('center');
+  });
+
+  it('repart du centre quand rien n’est encore posé', () => {
+    // Sans choix explicite, le premier appui donne le voisin du centre.
+    expect(nextTextAlign(null)).toBe('right');
+    expect(nextTextAlign(undefined)).toBe('right');
+    expect(nextTextAlign('center')).toBe('right');
+  });
+});
+
+describe('effectiveTextAlign', () => {
+  it('laisse passer les alignements connus', () => {
+    expect(effectiveTextAlign('left')).toBe('left');
+    expect(effectiveTextAlign('right')).toBe('right');
+    expect(effectiveTextAlign('center')).toBe('center');
+  });
+
+  it('retombe sur le centre pour toute valeur absente ou inconnue', () => {
+    expect(effectiveTextAlign(null)).toBe('center');
+    expect(effectiveTextAlign(undefined)).toBe('center');
+    expect(effectiveTextAlign('')).toBe('center');
+    expect(effectiveTextAlign('justify')).toBe('center');
+    expect(effectiveTextAlign('LEFT')).toBe('center');
   });
 });

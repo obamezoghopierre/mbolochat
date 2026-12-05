@@ -52,6 +52,29 @@ export function applyReaction(
 }
 
 /**
+ * Applique un delta optimiste sur le compteur de commentaires d'une
+ * publication déjà chargée, sans attendre le serveur.
+ */
+export function applyCommentCountDelta(
+  items: FeedPost[],
+  publicationId: string,
+  delta: number,
+): FeedPost[] {
+  return items.map((post) => {
+    if (post.id !== publicationId) {
+      return post;
+    }
+    return {
+      ...post,
+      counters: {
+        ...post.counters,
+        comments: Math.max(0, post.counters.comments + delta),
+      },
+    };
+  });
+}
+
+/**
  * Bascule un signet (enregistrement) de façon optimiste, sans serveur : le
  * compteur suit la bascule, sans jamais passer sous zéro.
  */

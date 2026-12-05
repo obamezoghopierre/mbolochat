@@ -49,6 +49,11 @@ export interface EditedMedia {
    */
   textStyle: string | null;
   /**
+   * Alignement du texte incrusté : `left`, `center` ou `right`.
+   * `null` = centré, le rendu d'origine.
+   */
+  textAlign: string | null;
+  /**
    * Centre du texte sur le média, en fractions du cadre (0–1 sur chaque axe).
    * `null` sur les deux = texte centré, la composition d'origine : un texte que
    * l'auteur n'a pas déplacé n'a rien à envoyer.
@@ -77,6 +82,7 @@ export function pristineMedia(assetId: string): EditedMedia {
     textFont: null,
     textColor: null,
     textStyle: null,
+    textAlign: null,
     textX: null,
     textY: null,
     textRotation: null,
@@ -142,6 +148,10 @@ export function toMediaEdits(media: readonly EditedMedia[]): PublicationMediaEdi
       // Le style suit la même règle : il n'a de sens qu'avec un texte.
       if (entry.textStyle !== null) {
         edit.textStyle = entry.textStyle;
+      }
+      // L'alignement suit la même règle : il n'a de sens qu'avec un texte.
+      if (entry.textAlign !== null) {
+        edit.textAlign = entry.textAlign;
       }
       // La position et la rotation suivent la même règle : elles n'habitent que
       // le texte, et le centre d'origine ne s'écrit jamais.

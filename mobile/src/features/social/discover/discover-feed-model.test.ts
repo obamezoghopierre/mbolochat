@@ -15,9 +15,12 @@ import type { FeedPost, PublicationMedia, SearchPublication } from '@/lib/types'
 
 function media(overrides: Partial<PublicationMedia> = {}): PublicationMedia {
   return {
+    id: 'm1',
     assetId: 'a1',
     kind: 'image',
     mime: 'image/png',
+    slideKind: 'media',
+    textSlide: null,
     position: 0,
     width: 100,
     height: 100,

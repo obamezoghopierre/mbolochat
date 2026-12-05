@@ -64,7 +64,11 @@ export default function EditPublicationCaptionScreen() {
         }
         setPost(loaded);
         setCaption(loaded.caption ?? '');
-        setOrder((loaded.media ?? []).map((media) => media.assetId));
+        setOrder(
+          (loaded.media ?? [])
+            .map((media) => media.assetId)
+            .filter((assetId): assetId is string => assetId !== null),
+        );
         setStatus('ready');
       })
       .catch((cause) => {
