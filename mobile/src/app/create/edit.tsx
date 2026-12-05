@@ -379,6 +379,11 @@ export default function CreateEditScreen() {
   const focusText = useCallback(() => {
     setEditingText(true);
     setTool('text');
+    // Focus redemandé à chaque appui : si le champ est déjà monté et focalisé,
+    // c'est un no-op sans risque, et l'effet ci-dessous garde le premier
+    // montage. Mesuré sur l'appareil : ce no-op ne rouvre pas le clavier quand
+    // Android garde le focus sans avoir l'IME affiché (voir le suivi).
+    textInputRef.current?.focus();
   }, []);
   useEffect(() => {
     if (editingText) {
