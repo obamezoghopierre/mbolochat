@@ -1,5 +1,6 @@
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useFocusEffect } from 'expo-router';
 import {
   ChevronDown,
   Contrast,
@@ -13,6 +14,11 @@ import {
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
+  TextAlignCenter,
+  TextAlignEnd,
+  TextAlignStart,
+  Trash2,
+  Type as TypeIcon,
   X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,8 +31,10 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   TextInput,
   View,
+  type TextLayoutEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -35,7 +43,6 @@ import { ThemedText } from '@/components/themed-text';
 import {
   EditorMetrics,
   FeedSurface,
-  Motion,
   PressOpacity,
   Radii,
   Spacing,
@@ -48,25 +55,34 @@ import {
   type AdjustmentField,
 } from '@/features/media/media-adjustments';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
-import { MediaTextOverlay } from '@/features/media/media-text-overlay';
+import {
+  MediaTextOverlay,
+  resolveTextStyle,
+} from '@/features/media/media-text-overlay';
+import { TextCarouselSlide } from '@/features/social/feed/pager/text-carousel-slide';
 import { TextColorPanel } from '@/features/social/create/text-color-panel';
 import { TextFontGrid } from '@/features/social/create/text-font-grid';
 import { TextSizeBar } from '@/features/social/create/text-size-bar';
 import { MAX_OVERLAY_TEXT, clampTextScale, normalizeOverlayText, overlayTextSize } from '@/features/social/create/edit-text';
-import { isDefaultTextColor, normalizeTextColor, textColorHex } from '@/features/social/create/edit-text-color';
-import { nextTextStyle, textStyleLabel } from '@/features/social/create/edit-text-style';
+import {
+  isDefaultTextColor,
+  normalizeTextColor,
+  textColorHex,
+} from '@/features/social/create/edit-text-color';
+import {
+  effectiveTextAlign,
+  nextTextAlign,
+  nextTextStyle,
+  textStyleLabel,
+} from '@/features/social/create/edit-text-style';
 import {
   TEXT_CENTER_DEFAULT,
-  isTextBlockOverTrash,
   rotationFromGesture,
   textCenter,
   textCenterFromDrag,
   textOffset,
   textRotation,
   textScaleFromPinch,
-  textTrashDragScale,
-  textTrashDropScale,
-  trashBox,
   type TextCenter,
 } from '@/features/social/create/edit-text-transform';
 import { TextSelectionChrome } from '@/features/social/create/text-selection-chrome';
@@ -96,11 +112,28 @@ import {
 import { FilterStrip } from '@/features/social/create/filter-strip';
 import { ValueSlider } from '@/features/social/create/value-slider';
 import { fr } from '@/i18n/fr';
-import { consumePendingCreation, setPendingCreation } from '@/lib/pending-creation';
+import {
+  consumePendingCreation,
+  peekPendingCreation,
+  setPendingCreation,
+  type SlideRef,
+} from '@/lib/pending-creation';
+import {
+  consumePendingTextSlide,
+  setPendingTextSlide,
+} from '@/lib/pending-text-slide';
 import type { MediaCrop } from '@/lib/types';
 
 /** Outils de la barre du bas qui déplient un panneau au-dessus d'elle. */
 type EditorTool = 'filters' | 'crop' | 'adjust' | 'alt' | 'text';
+
+/**
+ * Aperçu d'une carte texte dans la bandelette : le rendu se fait à taille
+ * carte réelle (sinon `fitFeedTypography` tombe au plancher 16 pt et le texte
+ * est illisible à 44 px) puis `transform: scale` le réduit à la vignette.
+ */
+const TEXT_SLIDE_PREVIEW_WIDTH = 120;
+const TEXT_SLIDE_PREVIEW_HEIGHT = 150;
 
 /** Texte alternatif : même borne que le DTO serveur. */
 const MAX_ALT_TEXT = 1000;
@@ -133,8 +166,18 @@ function adjustmentLabel(labelKey: string): string {
  */
 export default function CreateEditScreen() {
   const insets = useSafeAreaInsets();
-  // Le lot précédent pose la création en attente : on la relit une fois.
-  const [creation] = useState(() => consumePendingCreation());
+  /**
+   * Le lot précédent pose la création en attente : on la consomme une fois —
+   * le slot est libéré pour l'écran suivant — et, si ce montage est un
+   * remontage (Fast Refresh, restauration de route), la dernière création
+   * livrée prend le relais au lieu de `null`. Sinon `assets` repartait vide et
+   * l'éditeur rendait un carrousel sans média. Lu au rendu, donc un `useState`
+   * et non une ref : un ref ne survit pas au remontage qui est justement le cas
+   * à couvrir.
+   */
+  const [creation] = useState(
+    () => consumePendingCreation() ?? peekPendingCreation(),
+  );
   /**
    * Médias du carrousel : un état local, pas la liste figée du lot en attente —
    * l'éditeur y ajoute des photos (tuile « + » de la bandelette), et c'est la
@@ -148,7 +191,79 @@ export default function CreateEditScreen() {
   const [edits, setEdits] = useState<EditedMedia[]>(() =>
     assets.map((asset) => pristineMedia(asset.uri)),
   );
+  // Ordre des diapositives (médias + cartes texte) : le média n'est qu'une
+  // référence par `uri`, la carte porte son contenu — jamais d'index croisé.
+  const [slideOrder, setSlideOrder] = useState<SlideRef[]>(() =>
+    assets.map((asset) => ({ kind: 'media' as const, uri: asset.uri })),
+  );
+  /**
+   * Carte texte sélectionnée dans la bandelette : `index` reste l'index des
+   * MÉDIAS (`assets`/`edits` sont alignés dessus), la sélection texte vit à
+   * part — la zone principale bascule sur `TextCarouselSlide` et la barre
+   * d'outils média se masque, comme le fait `tool === 'text'`.
+   */
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
+  const selectedTextSlide = useMemo(
+    () =>
+      slideOrder.find(
+        (slide): slide is Extract<SlideRef, { kind: 'text' }> =>
+          slide.kind === 'text' && slide.id === selectedTextId,
+      ) ?? null,
+    [slideOrder, selectedTextId],
+  );
+  /**
+   * Carte texte validée dans `/create/text-slide` : l'écran reste monté sous
+   * la route poussée, donc le transfert pending est lu au retour du focus —
+   * `null` si l'utilisateur a annulé, ce qui ne change rien. `id` connu =
+   * édition d'une diapositive existante (remplacement), sinon ajout.
+   */
+  useFocusEffect(
+    useCallback(() => {
+      const pending = consumePendingTextSlide();
+      if (!pending) {
+        return;
+      }
+      setSlideOrder((previous) => {
+        if (
+          pending.id &&
+          previous.some((slide) => slide.kind === 'text' && slide.id === pending.id)
+        ) {
+          return previous.map((slide) =>
+            slide.kind === 'text' && slide.id === pending.id
+              ? { ...slide, content: pending.content }
+              : slide,
+          );
+        }
+        return [
+          ...previous,
+          {
+            kind: 'text' as const,
+            id:
+              pending.id ??
+              `text-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+            content: pending.content,
+          },
+        ];
+      });
+      setSelectedTextId(pending.id);
+    }, []),
+  );
   const [index, setIndex] = useState(0);
+  /**
+   * Position de la diapositive affichée dans `slideOrder` : la carte texte
+   * sélectionnée, sinon le média courant — pour le compteur `x / n`.
+   */
+  const currentSlidePosition = useMemo(() => {
+    if (selectedTextId) {
+      return slideOrder.findIndex(
+        (slide) => slide.kind === 'text' && slide.id === selectedTextId,
+      );
+    }
+    const currentUri = assets[index]?.uri;
+    return slideOrder.findIndex(
+      (slide) => slide.kind === 'media' && slide.uri === currentUri,
+    );
+  }, [selectedTextId, slideOrder, assets, index]);
   /**
    * Outil ouvert au-dessus de la barre du bas : un seul à la fois, comme les
    * panneaux d'Instagram. `null` = aucun panneau, le média garde toute la place.
@@ -171,12 +286,10 @@ export default function CreateEditScreen() {
    */
   const [editingText, setEditingText] = useState(false);
   /**
-   * Texte sélectionné sur l'image : il porte alors son liseré blanc, les deux
-   * guides bleus et la corbeille. Un seul texte à la fois, comme sur Instagram.
+   * Texte sélectionné sur l'image : il porte alors son liseré blanc et les deux
+   * guides bleus. Un seul texte à la fois, comme sur Instagram.
    */
   const [textSelected, setTextSelected] = useState(false);
-  /** Le centre du texte est sur la corbeille : elle s'allume pendant le geste. */
-  const [overTrash, setOverTrash] = useState(false);
   /**
    * Section ouverte dans le tiroir Texte : le clavier (écrire) ou la grille de
    * polices (habiller). Une seule à la fois, comme les cinq actions d'IG.
@@ -206,14 +319,20 @@ export default function CreateEditScreen() {
    */
   const textInputRef = useRef<React.ElementRef<typeof TextInput>>(null);
 
-  /** « Clavier » : le champ est déjà à l'écran, on lui rend juste le focus. */
   /**
-   * « Clavier » : on demande l'écriture. Le champ n'est monté qu'à ce moment-là
-   * (hors écriture c'est l'aperçu stylé qui occupe l'image) : c'est l'effet
-   * ci-dessous qui lui rend le focus une fois posé, sinon la référence serait
-   * encore vide.
+   * Ouvre l'écriture du texte : clavier + panneau. Le champ n'est monté qu'à ce
+   * moment-là (hors écriture c'est l'aperçu stylé qui occupe l'image) : c'est
+   * l'effet ci-dessous qui lui rend le focus une fois posé, sinon la référence
+   * serait encore vide.
+   *
+   * Appelée par le second tap sur un texte déjà sélectionné — y compris « au
+   * repos » (`tool === null`), où `openTool` basculerait : on fixe donc `'text'`
+   * directement plutôt que de passer par le toggle.
    */
-  const focusText = useCallback(() => setEditingText(true), []);
+  const focusText = useCallback(() => {
+    setEditingText(true);
+    setTool('text');
+  }, []);
   useEffect(() => {
     if (editingText) {
       textInputRef.current?.focus();
@@ -222,8 +341,16 @@ export default function CreateEditScreen() {
 
   /** « Filtres », « Recadrer »… : bascule — re-taper l'outil referme son panneau. */
   const openTool = useCallback(
-    (next: EditorTool) => setTool((current) => (current === next ? null : next)),
-    [],
+    (next: EditorTool) => {
+      // Ouvrir un autre outil désélectionne le texte : le chrome ne concerne
+      // que l'édition texte et l'état « au repos ». Ni 'text' ni le retour à
+      // `null` ne désélectionnent.
+      if (textSelected && next !== 'text' && next !== null) {
+        setTextSelected(false);
+      }
+      setTool((current) => (current === next ? null : next));
+    },
+    [textSelected],
   );
 
   /** Sélecteur déjà ouvert : on n'en empile pas un second. */
@@ -235,7 +362,7 @@ export default function CreateEditScreen() {
    * l'écran de sélection, pour que les deux entrées ne divergent pas.
    */
   const addMedia = useCallback(async () => {
-    const remaining = MAX_PUBLICATION_MEDIA - assets.length;
+    const remaining = MAX_PUBLICATION_MEDIA - slideOrder.length;
     if (addingMedia || remaining <= 0) {
       return;
     }
@@ -265,12 +392,16 @@ export default function CreateEditScreen() {
         ...previous,
         ...files.map((file) => pristineMedia(file.uri)),
       ]);
+      setSlideOrder((previous) => [
+        ...previous,
+        ...files.map((file) => ({ kind: 'media' as const, uri: file.uri })),
+      ]);
     } catch {
       Alert.alert(fr.social.createPublishErrorTitle, fr.social.createPublishError);
     } finally {
       setAddingMedia(false);
     }
-  }, [addingMedia, assets.length]);
+  }, [addingMedia, slideOrder.length]);
   /**
    * Dimensions natives par média, renseignées par l'éditeur de cadrage. Un
    * état, pas une ref : la fenêtre de cadrage en dépend au rendu, et lire une
@@ -298,11 +429,22 @@ export default function CreateEditScreen() {
       if (!current) {
         return;
       }
+      const wasEmpty = !currentEdit?.text;
+      const isEmpty = !value;
       setEdits((previous) =>
-        patchMedia(previous, current.uri, { text: value.length > 0 ? value : null }),
+        patchMedia(previous, current.uri, {
+          text: value.length > 0 ? value : null,
+          // Un texte naît en haut-centre, comme sur Instagram : la position
+          // est posée une fois, à la première frappe — jamais réécrite ensuite,
+          // sinon on écraserait le déplacement de l'auteur à chaque touche.
+          ...(wasEmpty && !isEmpty ? { textX: 0.5, textY: 0.25 } : {}),
+          // Tout effacé : la prochaine frappe repartira proprement en haut,
+          // pas sur l'ancienne position.
+          ...(!wasEmpty && isEmpty ? { textX: null, textY: null } : {}),
+        }),
       );
     },
-    [current],
+    [current, currentEdit],
   );
 
   /**
@@ -319,7 +461,6 @@ export default function CreateEditScreen() {
     setEditingText(false);
     // « Terminé » referme le tiroir : le chrome de sélection s'en va avec lui.
     setTextSelected(false);
-    setOverTrash(false);
     setTool(null);
     if (!current) {
       return;
@@ -331,7 +472,7 @@ export default function CreateEditScreen() {
     if (clean !== currentEdit.text) {
       setEdits((previous) => patchMedia(previous, current.uri, { text: clean }));
     }
-  }, [current, currentEdit.text]);
+  }, [current, currentEdit]);
 
   /**
    * Position du texte sur l'image : le doigt l'écrit en fractions du média, pas
@@ -372,7 +513,6 @@ export default function CreateEditScreen() {
     KeyboardApi.dismiss();
     setEditingText(false);
     setTextSelected(false);
-    setOverTrash(false);
     if (!current) {
       return;
     }
@@ -383,6 +523,7 @@ export default function CreateEditScreen() {
         textFont: null,
         textColor: null,
         textStyle: null,
+        textAlign: null,
         textX: null,
         textY: null,
         textRotation: null,
@@ -464,12 +605,6 @@ export default function CreateEditScreen() {
   const textDragX = useMemo(() => new Animated.Value(0), []);
   const textDragY = useMemo(() => new Animated.Value(0), []);
   /**
-   * Échelle du bloc pendant qu'il survole la corbeille (1 = taille posée).
-   * Animée elle aussi : l'amaigrissement se lit comme un geste, pas comme un
-   * saut d'état, et l'opacité en découle dans l'aperçu.
-   */
-  const textDragShrink = useMemo(() => new Animated.Value(1), []);
-  /**
    * L'offset animé suit la position posée : au chargement d'un média, après une
    * réinitialisation ou juste après un relâchement (qui écrit la même valeur),
    * le bloc se dessine exactement là où la composition le dit.
@@ -501,6 +636,43 @@ export default function CreateEditScreen() {
     textBlockSize.current = size;
   }, []);
 
+  /**
+   * Bloc de texte tapé, mesuré par le `Text` miroir invisible : `TextInput`
+   * n'a pas de `onTextLayout`, et `onContentSizeChange` rend sur Android la
+   * largeur de la boîte (pas celle du texte) avec le padding déjà inclus.
+   * Les lignes du miroir donnent le vrai rectangle du texte, dans le repère
+   * du miroir — `x` est la position de la première ligne, pas toujours 0.
+   */
+  const [textInputContentSize, setTextInputContentSize] = useState<{
+    x: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const handleTextInputLayout = useCallback((event: TextLayoutEvent) => {
+    const lines = event.nativeEvent.lines;
+    if (lines.length === 0) {
+      setTextInputContentSize((previous) => (previous === null ? previous : null));
+      return;
+    }
+    const minX = Math.min(...lines.map((line) => line.x));
+    const maxRight = Math.max(...lines.map((line) => line.x + line.width));
+    const minY = Math.min(...lines.map((line) => line.y));
+    const maxBottom = Math.max(...lines.map((line) => line.y + line.height));
+    const block = {
+      x: minX,
+      width: maxRight - minX,
+      height: maxBottom - minY,
+    };
+    setTextInputContentSize((previous) =>
+      previous &&
+      previous.x === block.x &&
+      previous.width === block.width &&
+      previous.height === block.height
+        ? previous
+        : block,
+    );
+  }, []);
+
   /** Le geste en cours : origine, mode, et dernier centre connu. */
   const activeTextGesture = useRef<{
     center: TextCenter;
@@ -513,13 +685,6 @@ export default function CreateEditScreen() {
     pinchAngle: number;
     lastCenter: TextCenter;
   } | null>(null);
-  /**
-   * Dernier survol connu de la corbeille. L'état React ne bouge qu'au
-   * franchissement de son bord — pas à chaque image —, donc la corbeille
-   * n'allume pas et n'éteint pas son signal cinquante fois par seconde.
-   */
-  const overTrashRef = useRef(false);
-
   /** Un rendu par image au plus : le doigt suit, React respire. */
   const animationFrame = useRef<number | null>(null);
   const scheduleFrame = useCallback((run: () => void) => {
@@ -581,13 +746,6 @@ export default function CreateEditScreen() {
           const point = textOffset(state.center, state.width, state.height);
           textDragX.setValue(point.x);
           textDragY.setValue(point.y);
-          // Un geste interrompu sur la corbeille ne doit pas laisser le texte
-          // rétréci : chaque geste repart d'un bloc à sa taille.
-          textDragShrink.setValue(1);
-          // Un survol laissé allumé par un geste précédent s'éteint : la
-          // corbeille ne doit pas rester allumée sur un bloc qui n'y est plus.
-          overTrashRef.current = false;
-          setOverTrash(false);
           if (!state.selected) {
             setTextSelected(true);
           }
@@ -615,17 +773,6 @@ export default function CreateEditScreen() {
               active.pinchAngle = angle;
               active.scale = textGestureState.current.scale;
               active.rotation = textGestureState.current.rotation;
-              // Le pincement ne jette rien : le bloc reprend sa taille et la
-              // corbeille s'éteint, sinon le signal mentirait sur le geste.
-              if (overTrashRef.current) {
-                overTrashRef.current = false;
-                setOverTrash(false);
-                Animated.spring(textDragShrink, {
-                  toValue: 1,
-                  useNativeDriver: true,
-                  ...Motion.spring,
-                }).start();
-              }
               return;
             }
             const factor = distance / active.pinchDistance;
@@ -657,6 +804,9 @@ export default function CreateEditScreen() {
             gestureState.dy,
             gestureSize.width,
             gestureSize.height,
+            textBlockSize.current.width > 0 && textBlockSize.current.height > 0
+              ? textBlockSize.current
+              : undefined,
           );
           active.lastCenter = nextCenter;
           // Le bloc suit le doigt **directement sur le fil natif** : aucun rendu
@@ -668,88 +818,17 @@ export default function CreateEditScreen() {
           textDragY.setValue(
             (nextCenter.y - TEXT_CENTER_DEFAULT) * gestureSize.height,
           );
-          // La corbeille suit le geste : la **zone de contact** du texte — sa
-          // vue mesurée, pas son seul centre — entre-t-elle dans le cadre de la
-          // corbeille ? Elle s'allume dès que oui, avant le relâchement.
-          const overBox = trashBox(
-            gestureSize.width,
-            gestureSize.height,
-            EditorMetrics,
-          );
-          const over = isTextBlockOverTrash(
-            textBlockSize.current,
-            nextCenter,
-            gestureSize.width,
-            gestureSize.height,
-            overBox,
-            EditorMetrics.textTrashSnapRatio,
-          );
-          // Seul le franchissement du bord remonte à React : l'état ne change
-          // pas à chaque image, donc la corbeille ne clignote pas.
-          if (over !== overTrashRef.current) {
-            overTrashRef.current = over;
-            setOverTrash(over);
-            Animated.spring(textDragShrink, {
-              toValue: over ? textTrashDragScale(EditorMetrics) : 1,
-              useNativeDriver: true,
-              ...Motion.spring,
-            }).start();
-          }
         },
         onPanResponderRelease: () => {
           const active = activeTextGesture.current;
           activeTextGesture.current = null;
           if (!active) {
-            overTrashRef.current = false;
-            setOverTrash(false);
             return;
           }
-          const state = textGestureState.current;
           // La position n'a pas été écrite pendant le geste : on la pose
           // maintenant, une seule fois. L'animé affiche déjà exactement ce
           // centre, donc rien ne saute — c'est la composition qui rattrape.
           updateTextCenter(active.lastCenter);
-          // La suppression n'a lieu **que** si le doigt se relâche alors que la
-          // zone de contact du texte est dans la corbeille : on rejoue la même
-          // règle que pendant le geste, sur la position finale.
-          const dropped = isTextBlockOverTrash(
-            textBlockSize.current,
-            active.lastCenter,
-            state.width,
-            state.height,
-            trashBox(state.width, state.height, EditorMetrics),
-            EditorMetrics.textTrashSnapRatio,
-          );
-          if (dropped) {
-            // Le bloc finit de se ranger dans la corbeille avant de disparaître :
-            // il est avalé, pas effacé d'un coup. Court, l'action est déjà faite.
-            // La corbeille reste allumée pendant cette chute, sinon elle
-            // s'éteindrait avant que le bloc n'ait fini d'y descendre.
-            overTrashRef.current = false;
-            Animated.timing(textDragShrink, {
-              toValue: textTrashDropScale(EditorMetrics),
-              duration: EditorMetrics.textTrashDropDuration,
-              useNativeDriver: true,
-            }).start(({ finished }) => {
-              if (finished) {
-                removeText();
-              }
-              // Le texte suivant doit repartir à sa taille, pas avalé.
-              textDragShrink.setValue(1);
-              overTrashRef.current = false;
-              setOverTrash(false);
-            });
-            return;
-          }
-          // Relâché ailleurs : le bloc reprend sa taille, avec un ressort qui
-          // rend le retour vivant plutôt que mécanique.
-          overTrashRef.current = false;
-          setOverTrash(false);
-          Animated.spring(textDragShrink, {
-            toValue: 1,
-            useNativeDriver: true,
-            ...Motion.spring,
-          }).start();
           if (!active.moved && active.wasSelected) {
             // Un appui, pas un geste : sur un texte déjà sélectionné, il rouvre
             // l'écriture — c'est le geste d'Instagram.
@@ -759,24 +838,15 @@ export default function CreateEditScreen() {
         onPanResponderTerminate: () => {
           const active = activeTextGesture.current;
           activeTextGesture.current = null;
-          overTrashRef.current = false;
-          setOverTrash(false);
           if (active) {
             // Le geste est confisqué : le bloc reste là où le doigt l'a laissé.
             updateTextCenter(active.lastCenter);
           }
-          Animated.spring(textDragShrink, {
-            toValue: 1,
-            useNativeDriver: true,
-            ...Motion.spring,
-          }).start();
         },
       }),
     [
       focusText,
-      removeText,
       scheduleFrame,
-      textDragShrink,
       textDragX,
       textDragY,
       updateTextCenter,
@@ -836,10 +906,33 @@ export default function CreateEditScreen() {
     }
     // Le clavier se referme : on juge le style sur l'image, pas sous un clavier.
     KeyboardApi.dismiss();
+    // Le champ de saisie ne sait pas dessiner fond/contour/ombre : on le démonte
+    // tout de suite pour que l'aperçu stylé soit visible sans attendre
+    // `keyboardDidHide`, qui tarde ou ne vient pas toujours sur Android.
+    setEditingText(false);
     setTextSection('keyboard');
     setEdits((previous) =>
       patchMedia(previous, current.uri, {
         textStyle: nextTextStyle(currentEdit?.textStyle),
+      }),
+    );
+  }, [current, currentEdit]);
+
+  /**
+   * Bouton d'alignement : gauche → centre → droite → gauche. `center` vaut
+   * `null` — l'absence de choix, que le serveur et le modèle traitent comme
+   * le rendu d'origine. L'icône reflète l'alignement courant.
+   */
+  const cycleTextAlign = useCallback(() => {
+    if (!current) {
+      return;
+    }
+    // Le TextInput applique `textAlign` dans son propre style : pas besoin de
+    // fermer le clavier ni de basculer vers l'overlay, contrairement à
+    // cycleTextStyle (contour/ombre non rendables par le champ natif).
+    setEdits((previous) =>
+      patchMedia(previous, current.uri, {
+        textAlign: nextTextAlign(currentEdit?.textAlign),
       }),
     );
   }, [current, currentEdit]);
@@ -849,6 +942,9 @@ export default function CreateEditScreen() {
       return;
     }
     const mediaEdits = toMediaEdits(edits);
+    // Le protocole `mediaSlides` ne part que s'il y a une carte texte : un
+    // carrousel 100 % média garde `assetIds`/`mediaEdits`, inchangé.
+    const hasTextSlides = slideOrder.some((slide) => slide.kind === 'text');
     setPendingCreation({
       ...creation,
       // La liste peut avoir grandi dans l'éditeur (tuile « + ») : c'est elle qui
@@ -861,9 +957,53 @@ export default function CreateEditScreen() {
       // La composition n'est conservée que si un média a réellement changé :
       // un simple passage par l'éditeur ne doit pas marquer la publication.
       ...(hasEdits(edits) ? { mediaEdits } : {}),
+      ...(hasTextSlides ? { slides: slideOrder } : {}),
     });
     router.push('/create/preview');
-  }, [assets, creation, edits, filter, filterIntensity]);
+  }, [assets, creation, edits, filter, filterIntensity, slideOrder]);
+
+  /**
+   * Retire une diapositive de la bandelette (croix en surimpression, comme les
+   * pages du compositeur texte). Un média retire aussi son entrée dans
+   * `assets`/`edits` — alignés par index ; une carte texte vit entièrement dans
+   * `slideOrder`. La dernière diapositive ne part pas : le carrousel ne peut
+   * pas être vide (l'API exige au moins un média de toute façon).
+   */
+  const removeSlide = useCallback(
+    (slide: SlideRef) => {
+      if (slideOrder.length <= 1) {
+        return;
+      }
+      if (slide.kind === 'text') {
+        setSlideOrder((previous) =>
+          previous.filter(
+            (entry) => !(entry.kind === 'text' && entry.id === slide.id),
+          ),
+        );
+        if (selectedTextId === slide.id) {
+          setSelectedTextId(null);
+        }
+        return;
+      }
+      const assetIndex = assets.findIndex((asset) => asset.uri === slide.uri);
+      if (assetIndex === -1) {
+        return;
+      }
+      setSlideOrder((previous) =>
+        previous.filter(
+          (entry) => !(entry.kind === 'media' && entry.uri === slide.uri),
+        ),
+      );
+      setAssets((previous) => previous.filter((_, i) => i !== assetIndex));
+      setEdits((previous) => previous.filter((_, i) => i !== assetIndex));
+      // L'index reste dans les bornes : on recule d'un cran si besoin, jamais
+      // au-delà de la nouvelle fin.
+      setIndex((previous) =>
+        Math.max(0, Math.min(previous, assets.length - 2)),
+      );
+    },
+    [slideOrder.length, assets, selectedTextId],
+  );
   const updateCrop = useCallback(
     (crop: MediaCrop) => {
       if (!current) {
@@ -1053,6 +1193,32 @@ export default function CreateEditScreen() {
     area.height,
   );
   const textAngle = textRotation(currentEdit.textRotation);
+  // Le champ de saisie EST le seul rendu visible pendant l'écriture : il
+  // porte directement la couleur et le fond résolus par la même règle que
+  // l'aperçu (`resolveTextStyle`), donc ce qu'on tape est ce qu'on voit.
+  const overlayFontSize = overlayTextSize(
+    area.width,
+    EditorMetrics,
+    currentEdit.textScale,
+  );
+  const resolvedTextStyle = resolveTextStyle(
+    currentEdit.textStyle,
+    textColorHex(currentEdit.textColor),
+    overlayFontSize,
+  );
+  // Fond « A » de la saisie : le TextInput est une boîte pleine zone, donc le
+  // fond ne peut pas vivre sur lui (il remplirait tout l'écran). Ce View sans
+  // texte, dimensionné par les lignes du `Text` miroir, épouse le bloc tapé.
+  // Repère : le miroir commence à `Spacing.three + padH` ; ses `x` sont relatifs
+  // à cette origine, et le fond ajoute `padH` de marge autour des glyphes —
+  // l'origine `Spacing.three + padH + x - padH` se simplifie en `Spacing.three + x`.
+  const textBgWidth =
+    (textInputContentSize?.width ?? 0) + EditorMetrics.textStyleBlockPaddingH * 2;
+  const textBgHeight =
+    (textInputContentSize?.height ?? 0) + EditorMetrics.textStyleBlockPaddingV * 2;
+  const textBgLeft = Spacing.three + (textInputContentSize?.x ?? 0);
+  const textBgTop = (area.height - textBgHeight) / 2;
+  const textBgAlign = effectiveTextAlign(currentEdit.textAlign);
 
   return (
     <View style={styles.screen}>
@@ -1114,10 +1280,10 @@ export default function CreateEditScreen() {
           />
         ) : null}
 
-        {assets.length > 1 ? (
+        {slideOrder.length > 1 && currentSlidePosition >= 0 ? (
           <View style={styles.counterBadge} pointerEvents="none">
             <ThemedText type="micro" style={styles.counterText}>
-              {fr.social.editCounter(index + 1, assets.length)}
+              {fr.social.editCounter(currentSlidePosition + 1, slideOrder.length)}
             </ThemedText>
           </View>
         ) : null}
@@ -1125,13 +1291,11 @@ export default function CreateEditScreen() {
         {/* Guides d'alignement et corbeille : au-dessus du média, sous le texte.
             Ils n'existent que pour un texte sélectionné, et le toucher du média
             les renvoie — un seul texte est sélectionné à la fois. */}
-        {tool === 'text' && textSelected && currentEdit.text ? (
+        {(tool === 'text' || tool === null) && textSelected && currentEdit.text ? (
           <>
             <TextSelectionChrome
               areaWidth={area.width}
               areaHeight={area.height}
-              overTrash={overTrash}
-              label={fr.social.editTextTrashHint}
             />
             <Pressable
               style={StyleSheet.absoluteFill}
@@ -1150,35 +1314,92 @@ export default function CreateEditScreen() {
         {tool === 'text' ? (
           <>
             <View style={styles.textDim} pointerEvents="none" />
-            {/* Le champ n'est monté que pendant l'écriture : hors écriture,
-                c'est l'aperçu stylé qui occupe l'image, donc le style choisi
-                avec « A » (fond, contour, ombre) se voit tout de suite. */}
+            {/* Pendant l'écriture, le TextInput est le SEUL rendu du texte :
+                un seul système de texte, donc pas de désynchronisation IME ni
+                de caret à imiter. Il porte directement la couleur résolue par
+                `resolveTextStyle` — la même règle que l'aperçu — et le fond,
+                que sa boîte pleine zone ne peut pas porter, vit dans un View
+                sans texte juste en dessous. Contour et ombre, que le champ
+                natif ne sait pas dessiner, n'apparaissent qu'à la fermeture
+                du clavier, quand l'aperçu stylé reprend la main. */}
             {editingText ? (
-              <TextInput
+              <>
+                {/* `TextInput` ne connaît pas `onTextLayout` : ce `Text`
+                    miroir, invisible et passif (hors flux, `opacity: 0`),
+                    rejoue la même largeur utile et la même typo pour mesurer
+                    le bloc réellement tapé — il ne reçoit ni focus ni saisie. */}
+                <Text
+                  style={{
+                    position: 'absolute',
+                    left: Spacing.three + EditorMetrics.textStyleBlockPaddingH,
+                    top: Spacing.three,
+                    width:
+                      area.width -
+                      Spacing.three * 2 -
+                      EditorMetrics.textStyleBlockPaddingH * 2,
+                    fontSize: overlayFontSize,
+                    lineHeight: Math.round(
+                      overlayFontSize * EditorMetrics.textOverlayLineHeightRatio,
+                    ),
+                    fontWeight: textTypeface.weight,
+                    textAlign: textBgAlign,
+                    ...(textTypeface.family ? { fontFamily: textTypeface.family } : {}),
+                    opacity: 0,
+                  }}
+                  pointerEvents="none"
+                  accessible={false}
+                  onTextLayout={handleTextInputLayout}>
+                  {currentEdit.text ?? ''}
+                </Text>
+                {/* Le fond ne contient aucun texte : c'est un View de couleur
+                    seule, donc aucun second système de rendu ne peut corrompre
+                    la composition IME — il épouse juste le bloc mesuré. */}
+                {resolvedTextStyle.background !== null && textInputContentSize ? (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: 'absolute',
+                      top: textBgTop,
+                      left: textBgLeft,
+                      width: textBgWidth,
+                      height: textBgHeight,
+                      backgroundColor: resolvedTextStyle.background,
+                      borderRadius: Radii.sm,
+                      transform: [
+                        { translateX: textPlacement.x },
+                        { translateY: textPlacement.y },
+                        { rotate: `${textAngle}deg` },
+                      ],
+                    }}
+                  />
+                ) : null}
+                <TextInput
                 ref={textInputRef}
                 value={currentEdit.text ?? ''}
                 onChangeText={updateText}
                 placeholder={fr.social.editTextPlaceholder}
                 placeholderTextColor={FeedSurface.onMediaFaint}
                 multiline
-                selectionColor={FeedSurface.accent}
                 maxLength={MAX_OVERLAY_TEXT}
+                cursorColor={FeedSurface.accent}
+                selectionColor={FeedSurface.accent}
                 style={[
                   styles.textOverlayInput,
                   {
-                    fontSize: overlayTextSize(
-                      area.width,
-                      EditorMetrics,
-                      currentEdit.textScale,
-                    ),
+                    fontSize: overlayFontSize,
                     lineHeight: Math.round(
-                      overlayTextSize(area.width, EditorMetrics, currentEdit.textScale) *
-                        EditorMetrics.textOverlayLineHeightRatio,
+                      overlayFontSize * EditorMetrics.textOverlayLineHeightRatio,
                     ),
                     // Même police que le texte posé : ce qu'on tape est ce qu'on
                     // verra, sans rupture au moment de valider.
                     fontWeight: textTypeface.weight,
-                    color: textColorHex(currentEdit.textColor),
+                    color: resolvedTextStyle.textColor,
+                    // Même padding que le bloc de l'aperçu : le texte tape au
+                    // même endroit dans le fond, et le retour à la ligne tombe
+                    // à la même largeur des deux côtés.
+                    paddingHorizontal: EditorMetrics.textStyleBlockPaddingH,
+                    paddingVertical: EditorMetrics.textStyleBlockPaddingV,
+                    textAlign: textBgAlign,
                     ...(textTypeface.family ? { fontFamily: textTypeface.family } : {}),
                     // Le champ suit la composition posée : on écrit là où le texte
                     // se trouve, pas à côté.
@@ -1190,7 +1411,8 @@ export default function CreateEditScreen() {
                   },
                 ]}
                 accessibilityLabel={fr.social.editTextPlaceholder}
-              />
+                />
+              </>
             ) : (
               <MediaTextOverlay
                 text={currentEdit.text}
@@ -1199,13 +1421,12 @@ export default function CreateEditScreen() {
                 font={currentEdit.textFont}
                 color={currentEdit.textColor}
                 textStyle={currentEdit.textStyle}
+                textAlign={currentEdit.textAlign}
                 x={currentEdit.textX}
                 y={currentEdit.textY}
                 rotation={currentEdit.textRotation}
                 selected={textSelected}
-                overTrash={overTrash}
                 animatedOffset={{ x: textDragX, y: textDragY }}
-                animatedScale={textDragShrink}
                 onTextLayout={rememberTextBlock}
                 gestureHandlers={textResponder.panHandlers}
                 onPress={focusText}
@@ -1220,9 +1441,14 @@ export default function CreateEditScreen() {
             font={currentEdit.textFont}
             color={currentEdit.textColor}
             textStyle={currentEdit.textStyle}
+            textAlign={currentEdit.textAlign}
             x={currentEdit.textX}
             y={currentEdit.textY}
             rotation={currentEdit.textRotation}
+            selected={textSelected}
+            animatedOffset={{ x: textDragX, y: textDragY }}
+            onTextLayout={rememberTextBlock}
+            gestureHandlers={tool === null ? textResponder.panHandlers : undefined}
             onPress={openTextSize}
           />
         )}
@@ -1239,13 +1465,36 @@ export default function CreateEditScreen() {
             />
           </View>
         ) : null}
+
+        {/* Carte texte sélectionnée : la zone principale montre la diapositive
+            telle que le fil la rendra ; le tap rouvre le mini-éditeur pré-rempli
+            (le pending porte l'id pour que le retour la REMPLACE). */}
+        {selectedTextSlide ? (
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => {
+              setPendingTextSlide({
+                id: selectedTextSlide.id,
+                content: selectedTextSlide.content,
+              });
+              router.push('/create/text-slide');
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={fr.social.editTextSlideLabel}>
+            <TextCarouselSlide
+              textSlide={selectedTextSlide.content}
+              width={area.width}
+              height={area.height}
+            />
+          </Pressable>
+        ) : null}
       </View>
 
       {/* Panneau de l'outil actif : il s'ouvre AU-DESSUS de la barre d'outils et
           pousse le média vers le haut au lieu de le recouvrir — l'auteur garde
           son image sous les yeux pendant qu'il règle. L'outil Texte a son propre
           tiroir, plus bas, posé sur le clavier. */}
-      {tool && tool !== 'text' ? (
+      {tool && tool !== 'text' && !selectedTextId ? (
         <View style={styles.panel}>
           <View style={styles.panelHeader}>
             <ThemedText type="smallBold" style={styles.panelTitle} numberOfLines={1}>
@@ -1517,6 +1766,39 @@ export default function CreateEditScreen() {
               </View>
             </Pressable>
 
+            {/* Alignement : cycle gauche → centre → droite. L'icône change
+                avec l'état courant, comme sur Instagram. */}
+            <Pressable
+              onPress={cycleTextAlign}
+              accessibilityRole="button"
+              accessibilityLabel={`${fr.social.editTextAlign} : ${
+                effectiveTextAlign(currentEdit.textAlign) === 'left'
+                  ? fr.social.createAlignLeft
+                  : effectiveTextAlign(currentEdit.textAlign) === 'right'
+                    ? fr.social.createAlignRight
+                    : fr.social.createAlignCenter
+              }`}
+              accessibilityState={{ selected: currentEdit.textAlign !== null }}
+              style={({ pressed }) => [
+                styles.textPanelAction,
+                currentEdit.textAlign !== null && styles.textPanelActionActive,
+                pressed && styles.pressed,
+              ]}>
+              <View style={styles.textFrameIcon}>
+                <Icon
+                  icon={
+                    effectiveTextAlign(currentEdit.textAlign) === 'left'
+                      ? TextAlignStart
+                      : effectiveTextAlign(currentEdit.textAlign) === 'right'
+                        ? TextAlignEnd
+                        : TextAlignCenter
+                  }
+                  size={EditorMetrics.iconSize}
+                  color={FeedSurface.onMediaSoft}
+                />
+              </View>
+            </Pressable>
+
             {/* 5. Lignes horizontales : texte alternatif du média (accessibilité),
                 la seule autre option de texte qui existe aujourd'hui. */}
             <Pressable
@@ -1549,7 +1831,10 @@ export default function CreateEditScreen() {
       {/* Barre d'outils du bas, dans l'ordre EXACT d'Instagram, de gauche à
           droite : Audio · Texte · Superposition · Filtres · Modifier ·
           Proportions. Espacement léger et constant entre les boutons. Les outils
-          qui n'ont pas encore de fonctionnalité gardent leur place, inactifs. */}
+          qui n'ont pas encore de fonctionnalité gardent leur place, inactifs.
+          Une carte texte sélectionnée n'a pas d'outils média : ils sont
+          désactivés, mais la barre reste — l'outil « Supprimer » doit rester
+          accessible pour retirer la carte. */}
       {tool === 'text' ? null : (
       <View style={styles.bottomBar}>
         <ScrollView
@@ -1569,6 +1854,7 @@ export default function CreateEditScreen() {
             label={fr.social.editToolText}
             onPress={openText}
             active={(currentEdit.text ?? '').trim().length > 0}
+            disabled={selectedTextId !== null}
           />
           {/* 3. Superposition : carrés superposés. Fonctionnalité à venir. */}
           <Tool icon={Layers} label={fr.social.editToolLayer} disabled />
@@ -1578,6 +1864,7 @@ export default function CreateEditScreen() {
             label={fr.social.editToolFilter}
             onPress={openFilters}
             active={tool === 'filters'}
+            disabled={selectedTextId !== null}
           />
           {/* 5. Modifier : les six curseurs. */}
           <Tool
@@ -1589,6 +1876,7 @@ export default function CreateEditScreen() {
             }
             onPress={openAdjust}
             active={tool === 'adjust' || appliedAdjustments > 0}
+            disabled={selectedTextId !== null}
           />
           {/* 6. Proportions : cadrage, ratios, rotation et miroir. */}
           <Tool
@@ -1596,6 +1884,40 @@ export default function CreateEditScreen() {
             label={fr.social.editToolAspect}
             onPress={openCrop}
             active={tool === 'crop'}
+            disabled={selectedTextId !== null}
+          />
+          {/* 7. Supprimer : le texte incrusté s'il est sélectionné, sinon la
+              diapositive affichée (média ou carte texte). Inactif quand il
+              n'en reste qu'une — le carrousel ne peut pas être vide. */}
+          <Tool
+            icon={Trash2}
+            label={fr.social.editToolDelete}
+            onPress={() => {
+              // Texte incrusté sélectionné : la corbeille ne supprime que lui.
+              // Sinon, c'est la diapositive affichée (média ou carte texte).
+              if (textSelected && currentEdit.text) {
+                removeText();
+                void Haptics.selectionAsync().catch(() => undefined);
+                return;
+              }
+              const current = selectedTextSlide
+                ? slideOrder.find(
+                    (slide) =>
+                      slide.kind === 'text' && slide.id === selectedTextId,
+                  )
+                : slideOrder.find(
+                    (slide) =>
+                      slide.kind === 'media' &&
+                      slide.uri === assets[index]?.uri,
+                  );
+              if (current) {
+                removeSlide(current);
+                void Haptics.selectionAsync().catch(() => undefined);
+              }
+            }}
+            disabled={
+              textSelected && currentEdit.text ? false : slideOrder.length <= 1
+            }
           />
         </ScrollView>
       </View>
@@ -1615,13 +1937,74 @@ export default function CreateEditScreen() {
           style={styles.panelScroll}
           contentContainerStyle={styles.strip}
           accessibilityLabel={fr.social.editStripLabel}>
-          {assets.map((asset, assetIndex) => {
+          {slideOrder.map((slide) => {
+            if (slide.kind === 'text') {
+              // Vignette = vrai aperçu de la carte ; le tap la sélectionne et
+              // rouvre `/create/text-slide` pré-rempli pour l'éditer.
+              const thumbActive = selectedTextId === slide.id;
+              return (
+                <Pressable
+                  key={slide.id}
+                  onPress={() => setSelectedTextId(slide.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={fr.social.editTextSlideLabel}
+                  accessibilityState={{ selected: thumbActive }}
+                  style={({ pressed }) => [
+                    styles.stripThumb,
+                    thumbActive ? styles.stripThumbActive : styles.stripThumbIdle,
+                    pressed && styles.pressed,
+                  ]}>
+                  <View style={styles.stripTextThumb} pointerEvents="none">
+                    {/* Boîte de clip à la taille finale exacte : le rognage ne
+                        dépend plus de l'ancêtre (sur Android, `overflow:hidden`
+                        peut se faire sur la bounding box non transformée). La
+                        carte 120×150 est centrée en absolu puis scalée : son
+                        centre reste celui de la vignette. */}
+                    <View
+                      style={{
+                        width: EditorMetrics.stripThumbSize,
+                        height: EditorMetrics.stripThumbSize,
+                        overflow: 'hidden',
+                      }}>
+                      <View
+                        style={{
+                          position: 'absolute',
+                          left:
+                            -(TEXT_SLIDE_PREVIEW_WIDTH - EditorMetrics.stripThumbSize) / 2,
+                          top:
+                            -(TEXT_SLIDE_PREVIEW_HEIGHT - EditorMetrics.stripThumbSize) / 2,
+                          width: TEXT_SLIDE_PREVIEW_WIDTH,
+                          height: TEXT_SLIDE_PREVIEW_HEIGHT,
+                          transform: [
+                            {
+                              scale:
+                                EditorMetrics.stripThumbSize / TEXT_SLIDE_PREVIEW_WIDTH,
+                            },
+                          ],
+                        }}>
+                        <TextCarouselSlide
+                          textSlide={slide.content}
+                          width={TEXT_SLIDE_PREVIEW_WIDTH}
+                          height={TEXT_SLIDE_PREVIEW_HEIGHT}
+                        />
+                      </View>
+                    </View>
+                  </View>
+                </Pressable>
+              );
+            }
+            const assetIndex = assets.findIndex((asset) => asset.uri === slide.uri);
+            const asset = assets[assetIndex];
+            if (!asset) {
+              return null;
+            }
             const active = assetIndex === index;
             return (
               <Pressable
                 key={asset.uri}
                 onPress={() => {
                   setIndex(assetIndex);
+                  setSelectedTextId(null);
                   setAspect('original');
                 }}
                 accessibilityRole="button"
@@ -1637,7 +2020,8 @@ export default function CreateEditScreen() {
               </Pressable>
             );
           })}
-          {assets.length < MAX_PUBLICATION_MEDIA ? (
+          {slideOrder.length < MAX_PUBLICATION_MEDIA ? (
+            <>
             <Pressable
               onPress={() => {
                 void addMedia();
@@ -1661,6 +2045,25 @@ export default function CreateEditScreen() {
                 />
               )}
             </Pressable>
+            {/* Page texte du carrousel : le quota est partagé avec les médias,
+                `slideOrder.length` borne les deux tuiles d'ajout. */}
+            <Pressable
+              onPress={() => {
+                router.push('/create/text-slide');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={fr.social.editAddTextSlide}
+              style={({ pressed }) => [
+                styles.stripAdd,
+                pressed && styles.pressed,
+              ]}>
+              <Icon
+                icon={TypeIcon}
+                size={EditorMetrics.iconSize}
+                color={FeedSurface.onMediaSoft}
+              />
+            </Pressable>
+            </>
           ) : null}
           </ScrollView>
       </View>
@@ -1904,6 +2307,13 @@ const styles = StyleSheet.create({
   },
   stripThumbActive: { borderWidth: EditorMetrics.cropBorderWidth, borderColor: FeedSurface.onMedia },
   stripThumbIdle: { opacity: EditorMetrics.stripThumbIdleOpacity },
+  /** Vignette d'une carte texte : aperçu centré, rogner par `stripThumb`. */
+  stripTextThumb: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: FeedSurface.glass,
+  },
   /** Tuile « + » pendant la sélection : elle s'efface pour dire « occupé ». */
   stripAddBusy: { opacity: EditorMetrics.disabledOpacity },
   /** Tuile « + » au bout de la bandelette : même gabarit qu'une vignette. */
