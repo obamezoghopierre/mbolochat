@@ -1098,9 +1098,7 @@ export const suggestionDismissals = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [
-    primaryKey({ columns: [table.viewerId, table.targetId] }),
-  ],
+  (table) => [primaryKey({ columns: [table.viewerId, table.targetId] })],
 );
 
 /** Variante générée d'un média social (vignette, poster, rendu plus léger). */
@@ -1293,7 +1291,11 @@ export const sounds = pgTable(
     uniqueIndex('sounds_asset_idx').on(table.assetId),
     // Tri « plus récent » de la bibliothèque : la pagination par curseur
     // compare `(created_at, id)`, d'où l'identifiant en second.
-    index('sounds_status_created_idx').on(table.status, table.createdAt, table.id),
+    index('sounds_status_created_idx').on(
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
     // Recherche `ilike '%…%'` : sans trigramme, chaque frappe balaie la table.
     index('sounds_title_trgm_idx').using(
       'gin',
@@ -1342,6 +1344,21 @@ export interface TextPageStyle {
   /** Alignement propre à la page (`left`/`center`/`right`). */
   align?: string;
   /** Taille manuelle de la page (points), absente = auto-partagée. */
+  size?: number;
+}
+
+/**
+ * Contenu d'une diapositive texte d'un carrousel mixte : texte et style de la
+ * carte. `content` est le seul champ obligatoire ; les autres clés sont des
+ * clés de catalogue mobiles, absentes = rendu par défaut — même convention
+ * que `TextPageStyle`.
+ */
+export interface TextSlideContent {
+  content: string;
+  background?: string;
+  font?: string;
+  align?: string;
+  color?: string;
   size?: number;
 }
 
@@ -1583,9 +1600,24 @@ export const publicationMedia = pgTable(
     publicationId: text('publication_id')
       .notNull()
       .references(() => publications.id, { onDelete: 'cascade' }),
-    assetId: text('asset_id')
+    assetId: text('asset_id').references(() => mediaAssets.id, {
+      onDelete: 'restrict',
+    }),
+    /**
+     * Nature de la diapositive : `media` (un `assetId` la porte) ou `text`
+     * (une carte texte, `text_slide` la décrit, sans objet stocké). La
+     * contrainte `publication_media_slide_kind_check` garantit la cohérence.
+     */
+    slideKind: text('slide_kind')
+      .$type<'media' | 'text'>()
       .notNull()
-      .references(() => mediaAssets.id, { onDelete: 'restrict' }),
+      .default('media'),
+    /**
+     * Contenu d'une diapositive `slide_kind = 'text'` : texte et style de la
+     * carte, sur le modèle de `text_pages`/`text_page_styles` des posts texte.
+     * `null` pour toute diapositive média.
+     */
+    textSlide: jsonb('text_slide').$type<TextSlideContent | null>(),
     /** Position dans le carrousel, à partir de 0. */
     position: integer('position').notNull().default(0),
     /** Texte alternatif saisi par l'auteur (accessibilité). */
@@ -1623,6 +1655,11 @@ export const publicationMedia = pgTable(
      * d'avant le cycle des styles.
      */
     textStyle: text('text_style'),
+    /**
+     * Alignement du texte incrusté : `left`, `center` ou `right`. `null` =
+     * centré, le rendu d'avant ce champ.
+     */
+    textAlign: text('text_align'),
     /**
      * Centre du texte sur le média, en fractions du cadre : `text_x` sur la
      * largeur, `text_y` sur la hauteur, 0,5 = centré. Les deux vont ensemble :
@@ -1730,6 +1767,12 @@ export const publicationMedia = pgTable(
       'publication_media_text_style_check',
       sql`${table.textStyle} is null or ${table.textStyle} in ('background', 'background-soft', 'outline', 'shadow')`,
     ),
+    // Alignement du texte : une valeur du triplet des alignements du projet,
+    // `null` = centré comme avant le champ.
+    check(
+      'publication_media_text_align_check',
+      sql`${table.textAlign} is null or ${table.textAlign} in ('left', 'center', 'right')`,
+    ),
     // Centre du texte : une fraction du cadre, sur chaque axe, et les deux
     // ensemble — une position à moitié écrite ne se rejoue pas.
     check(
@@ -1767,6 +1810,19 @@ export const publicationMedia = pgTable(
     check(
       'publication_media_adjustments_vignette_check',
       sql`${table.adjustments} is null or ((${table.adjustments}->>'vignette')::numeric between 0 and 100)`,
+    ),
+    // Nature de la diapositive : seules deux valeurs ont un sens.
+    check(
+      'publication_media_slide_kind_values_check',
+      sql`${table.slideKind} in ('media', 'text')`,
+    ),
+    // Cohérence diapositive : une diapositive `media` porte un asset et aucun
+    // contenu texte ; une diapositive `text` est l'inverse — pas d'objet
+    // stocké, un contenu obligatoire.
+    check(
+      'publication_media_slide_kind_check',
+      sql`(${table.slideKind} = 'media' and ${table.assetId} is not null and ${table.textSlide} is null)
+        or (${table.slideKind} = 'text' and ${table.assetId} is null and ${table.textSlide} is not null)`,
     ),
   ],
 );

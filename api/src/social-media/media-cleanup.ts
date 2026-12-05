@@ -86,7 +86,9 @@ export async function enqueuePublicationCleanup(
     );
   return enqueueAssetCleanup(
     tx,
-    rows.map((row) => row.assetId),
+    rows
+      .map((row) => row.assetId)
+      .filter((assetId): assetId is string => assetId !== null),
   );
 }
 

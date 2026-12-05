@@ -37,6 +37,7 @@ describe('normalizeMediaEdit', () => {
         textFont: null,
         textColor: null,
         textStyle: null,
+        textAlign: null,
         textX: null,
         textY: null,
         textRotation: null,

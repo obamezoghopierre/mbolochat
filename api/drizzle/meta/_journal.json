@@ -554,6 +554,20 @@
       "when": 1796356376106,
       "tag": "0078_add_user_anonymized_at",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796421575633,
+      "tag": "0079_carousel_text_slides",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796479799364,
+      "tag": "0080_media_text_align",
+      "breakpoints": true
     }
   ]
 }

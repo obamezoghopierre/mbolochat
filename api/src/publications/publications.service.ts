@@ -49,6 +49,7 @@ import {
   type MediaAdjustments,
   type MediaCrop,
   type TextPageStyle,
+  type TextSlideContent,
 } from '../db/schema.js';
 import { FollowsService } from '../follows/follows.service.js';
 import { ModerationService } from '../moderation/moderation.service.js';
@@ -78,10 +79,12 @@ import {
 } from './dto/interactions.dto.js';
 import {
   DEFAULT_ROTATION,
+  MAX_CAROUSEL_SLIDES,
   normalizeMediaEdit,
   pristineMediaEdit,
   type MediaEdit,
   type MediaEditDto,
+  type TextSlideContentDto,
 } from './dto/media-edit.dto.js';
 import {
   loadPublicationMedia,
@@ -360,6 +363,22 @@ const MAX_VIDEO_DURATION_MS = 3 * 60 * 1000;
 const POSTER_KEY_PATTERN = /^poster(?::[0-9]{1,3})?$/;
 
 /**
+ * Convertit le contenu DTO d'une diapositive texte en la forme stockée : les
+ * clés absentes ou `null` sont omises (`TextSlideContent` n'a que des clés
+ * optionnelles non nulles, comme `TextPageStyle`).
+ */
+function toTextSlideContent(dto: TextSlideContentDto): TextSlideContent {
+  return {
+    content: dto.content,
+    ...(dto.background != null ? { background: dto.background } : {}),
+    ...(dto.font != null ? { font: dto.font } : {}),
+    ...(dto.align != null ? { align: dto.align } : {}),
+    ...(dto.color != null ? { color: dto.color } : {}),
+    ...(dto.size != null ? { size: dto.size } : {}),
+  };
+}
+
+/**
  * Publications et interactions de base (ADR-0001, plan phase 1).
  *
  * Les règles de visibilité sont celles de `users/visibility.ts`. Les compteurs
@@ -445,6 +464,41 @@ export class PublicationsService {
         'Une citation ne peut pas ajouter de média.',
       );
     }
+    // Protocole unifié des carrousels mixtes : prioritaire sur
+    // `assetIds`/`mediaEdits` quand il est fourni. Une citation reste une
+    // copie : elle ne peut pas non plus recevoir de diapositives du client.
+    const mediaSlides = dto.mediaSlides ?? null;
+    // Le décorateur borne déjà la longueur ; le service tient la règle pour
+    // toutes les entrées (appels internes, garde-fou si la validation change).
+    if (mediaSlides && mediaSlides.length > MAX_CAROUSEL_SLIDES) {
+      throw new BadRequestException(
+        `Un carrousel ne peut pas dépasser ${MAX_CAROUSEL_SLIDES} diapositives.`,
+      );
+    }
+    if (mediaSlides && quotedPublicationId) {
+      throw new BadRequestException(
+        'Une citation ne peut pas ajouter de média.',
+      );
+    }
+    if (
+      mediaSlides &&
+      !mediaSlides.some((slide) => slide.slideKind === 'media')
+    ) {
+      throw new BadRequestException(
+        'Un carrousel doit contenir au moins un média.',
+      );
+    }
+    const mediaSlideAssetIds = mediaSlides
+      ? mediaSlides
+          .filter((slide) => slide.slideKind === 'media')
+          .map((slide) => slide.assetId!)
+      : null;
+    if (
+      mediaSlideAssetIds &&
+      new Set(mediaSlideAssetIds).size !== mediaSlideAssetIds.length
+    ) {
+      throw new BadRequestException('Média fourni deux fois.');
+    }
     const caption = (dto.caption ?? '').trim();
     // Pages d'un post texte multi-cartes : une seule page non vide reste une
     // publication classique (`caption` suffit), `textPages` n'est persisté
@@ -482,8 +536,30 @@ export class PublicationsService {
     // publication à part entière, visible selon sa propre visibilité. Seul un
     // contenu déjà public d'un compte public peut être cité, sinon la copie
     // exposerait un contenu `followers`/privé à un autre audience.
-    let quoted: { id: string; authorId: string; assetIds: string[] } | null =
-      null;
+    let quoted: {
+      id: string;
+      authorId: string;
+      assetIds: string[];
+      slides: {
+        assetId: string | null;
+        slideKind: 'media' | 'text';
+        textSlide: TextSlideContent | null;
+        altText: string | null;
+        text: string | null;
+        textScale: number | null;
+        textFont: string | null;
+        textColor: string | null;
+        textStyle: string | null;
+        textAlign: string | null;
+        textX: number | null;
+        textY: number | null;
+        textRotation: number | null;
+        crop: MediaCrop | null;
+        rotation: number;
+        adjustments: MediaAdjustments | null;
+        mirrored: boolean;
+      }[];
+    } | null = null;
     if (quotedPublicationId) {
       const { row: original, facts } = await this.assertVisible(
         quotedPublicationId,
@@ -505,18 +581,43 @@ export class PublicationsService {
         );
       }
       const mediaRows = await this.db
-        .select({ assetId: publicationMedia.assetId })
+        .select({
+          assetId: publicationMedia.assetId,
+          slideKind: publicationMedia.slideKind,
+          textSlide: publicationMedia.textSlide,
+          altText: publicationMedia.altText,
+          text: publicationMedia.text,
+          textScale: publicationMedia.textScale,
+          textFont: publicationMedia.textFont,
+          textColor: publicationMedia.textColor,
+          textStyle: publicationMedia.textStyle,
+          textAlign: publicationMedia.textAlign,
+          textX: publicationMedia.textX,
+          textY: publicationMedia.textY,
+          textRotation: publicationMedia.textRotation,
+          crop: publicationMedia.crop,
+          rotation: publicationMedia.rotation,
+          adjustments: publicationMedia.adjustments,
+          mirrored: publicationMedia.mirrored,
+        })
         .from(publicationMedia)
         .where(eq(publicationMedia.publicationId, original.id))
         .orderBy(publicationMedia.position);
       quoted = {
         id: original.id,
         authorId: original.authorId,
-        assetIds: mediaRows.map((media) => media.assetId),
+        assetIds: mediaRows
+          .map((media) => media.assetId)
+          .filter((assetId): assetId is string => assetId !== null),
+        slides: mediaRows,
       };
     }
-    // Médias de la citation : ceux de l'originale, dans leur ordre.
-    const effectiveAssetIds = quoted ? quoted.assetIds : assetIds;
+    // Médias de la citation : ceux de l'originale, dans leur ordre. Sinon,
+    // les assets des diapositives média quand `mediaSlides` est fourni, sinon
+    // `assetIds` (protocole historique).
+    const effectiveAssetIds = quoted
+      ? quoted.assetIds
+      : (mediaSlideAssetIds ?? assetIds);
     if (
       storedPages.length > 0 &&
       (effectiveAssetIds.length > 0 || quotedPublicationId)
@@ -530,11 +631,20 @@ export class PublicationsService {
     // est alignée sur `assetIds`. Une entrée absente = rendu brut. La
     // validation des bornes se fait ici, pas dans le décorateur, parce que
     // `x + w ≤ 1` compare deux champs entre eux.
-    const mediaEdits = this.normalizeMediaEdits(dto.mediaEdits, effectiveAssetIds.length);
+    const mediaEdits = this.normalizeMediaEdits(
+      // `mediaSlides` porte sa propre composition par diapositive : la liste
+      // `mediaEdits` historique ne s'y applique pas et ne doit pas être
+      // comptée contre les seuls assets.
+      mediaSlides ? undefined : dto.mediaEdits,
+      effectiveAssetIds.length,
+    );
     // Couverture : réservée à une vidéo seule, et seulement si le libellé
     // désigne une variante réellement produite pour ce média. Sans ce
     // contrôle, un client pourrait pointer vers n'importe quelle clé.
-    const posterKey = this.resolvePosterKey(dto.posterKey, effectiveAssetIds.length);
+    const posterKey = this.resolvePosterKey(
+      dto.posterKey,
+      effectiveAssetIds.length,
+    );
     // Auto-flag : un contenu qui contient un mot bloqué part en revue humaine
     // au lieu d'être publié directement. Toutes les pages sont modérées.
     const moderationText =
@@ -575,41 +685,110 @@ export class PublicationsService {
       if (assets.length !== effectiveAssetIds.length) {
         throw new BadRequestException('Média introuvable ou pas encore prêt.');
       }
-      // L'ordre du carrousel est celui fourni par le client — ou celui des
-      // médias de l'originale pour une citation.
-      const ordered = effectiveAssetIds.map((assetId) =>
-        assets.find((asset) => asset.id === assetId)!,
-      );
-      if (ordered.length === 0 && effectiveCaption.length === 0) {
+      // Diapositives unifiées du carrousel : médias (asset + composition) ou
+      // cartes texte, dans l'ordre du client — ou celui des diapositives de
+      // l'originale pour une citation, composition comprise.
+      const assetById = new Map(assets.map((asset) => [asset.id, asset]));
+      type MediaSlideSpec = {
+        kind: 'media';
+        asset: (typeof assets)[number];
+        edit: MediaEdit;
+      };
+      type SlideInsertSpec =
+        MediaSlideSpec | { kind: 'text'; textSlide: TextSlideContent };
+      const isMediaSpec = (spec: SlideInsertSpec): spec is MediaSlideSpec =>
+        spec.kind === 'media';
+      let slideSpecs: SlideInsertSpec[];
+      if (quoted) {
+        slideSpecs = quoted.slides.map((row) =>
+          row.slideKind === 'text'
+            ? { kind: 'text' as const, textSlide: row.textSlide! }
+            : {
+                kind: 'media' as const,
+                asset: assetById.get(row.assetId!)!,
+                edit: {
+                  ...pristineMediaEdit(),
+                  crop: row.crop,
+                  rotation: row.rotation as MediaEdit['rotation'],
+                  altText: row.altText,
+                  text: row.text,
+                  textScale: row.textScale,
+                  textFont: row.textFont,
+                  textColor: row.textColor,
+                  textStyle: row.textStyle,
+                  textAlign: row.textAlign,
+                  textX: row.textX,
+                  textY: row.textY,
+                  textRotation: row.textRotation,
+                  adjustments: row.adjustments,
+                  mirrored: row.mirrored,
+                },
+              },
+        );
+      } else if (mediaSlides) {
+        slideSpecs = mediaSlides.map((slide) => {
+          if (slide.slideKind === 'text') {
+            const content = slide.textSlide;
+            if (!content) {
+              throw new BadRequestException(
+                'Le contenu de la diapositive texte est requis.',
+              );
+            }
+            return {
+              kind: 'text' as const,
+              textSlide: toTextSlideContent(content),
+            };
+          }
+          const normalized = normalizeMediaEdit(slide);
+          if (!normalized.ok) {
+            throw new BadRequestException(normalized.message);
+          }
+          return {
+            kind: 'media' as const,
+            asset: assetById.get(slide.assetId!)!,
+            edit: normalized.value,
+          };
+        });
+      } else {
+        slideSpecs = effectiveAssetIds.map((assetId, position) => ({
+          kind: 'media' as const,
+          asset: assetById.get(assetId)!,
+          edit: mediaEdits[position] ?? pristineMediaEdit(),
+        }));
+      }
+      const mediaSpecs = slideSpecs.filter(isMediaSpec);
+      const primaryAsset = mediaSpecs[0]?.asset ?? null;
+
+      if (slideSpecs.length === 0 && effectiveCaption.length === 0) {
         throw new BadRequestException(
           'La légende ne peut pas être vide sans média.',
         );
       }
       // Carrousel façon Instagram : jusqu'à 10 photos et vidéos, mélangées
       // dans l'ordre choisi. Le son seul n'est jamais un média de publication.
-      if (ordered.some((asset) => asset.kind === 'audio')) {
+      if (mediaSpecs.some((spec) => spec.asset.kind === 'audio')) {
         throw new BadRequestException('Le son seul n’est pas une publication.');
       }
       // Durée : la galerie peut fournir plus long que la caméra. Le worker a
       // déjà renseigné la durée réelle quand l'asset est `ready`.
-      const tooLong = ordered.find(
-        (asset) =>
-          asset.kind === 'video' &&
-          asset.durationMs !== null &&
-          asset.durationMs > MAX_VIDEO_DURATION_MS,
+      const tooLong = mediaSpecs.find(
+        (spec) =>
+          spec.asset.kind === 'video' &&
+          spec.asset.durationMs !== null &&
+          spec.asset.durationMs > MAX_VIDEO_DURATION_MS,
       );
       if (tooLong) {
         throw new BadRequestException(
           `Une vidéo ne peut pas dépasser ${MAX_VIDEO_DURATION_MS / 60_000} minutes.`,
         );
       }
-      const mediaKind = ordered[0]?.kind;
+      const firstMediaKind = primaryAsset?.kind;
       const format: 'text' | 'image' | 'carousel' | 'video' =
-        ordered.length > 1
+        slideSpecs.length > 1
           ? 'carousel'
-          : mediaKind === 'video'
+          : firstMediaKind === 'video'
             ? 'video'
-            : ordered.length === 1
+            : slideSpecs.length === 1
               ? 'image'
               : 'text';
 
@@ -623,7 +802,9 @@ export class PublicationsService {
       // La piste est validée une seule fois : elle doit exister, rester publiée
       // et venir d'un compte visible — reprendre le son d'un compte privé ou
       // supprimé exposerait son contenu (voir `SoundsService`).
-      const reusedSoundId = await this.sounds.resolveForPublication(dto.soundId);
+      const reusedSoundId = await this.sounds.resolveForPublication(
+        dto.soundId,
+      );
       reusedSound = reusedSoundId;
       const clampedSoundStart = Math.min(
         Math.max(0, Math.trunc(dto.soundStartMs ?? 0)),
@@ -694,30 +875,46 @@ export class PublicationsService {
       if (!row) {
         return null;
       }
-      if (ordered.length > 0) {
+      if (slideSpecs.length > 0) {
         await tx.insert(publicationMedia).values(
-          ordered.map((asset, position) => ({
-            publicationId: row.id,
-            assetId: asset.id,
-            position,
-            // Composition choisie dans l'éditeur ; `null`/défaut = rendu brut,
-            // ce que les publications existantes ont déjà.
-            crop: mediaEdits[position]?.crop ?? null,
-            rotation: mediaEdits[position]?.rotation ?? DEFAULT_ROTATION,
-            altText: mediaEdits[position]?.altText ?? null,
-            text: mediaEdits[position]?.text ?? null,
-            textScale: mediaEdits[position]?.textScale ?? null,
-            textFont: mediaEdits[position]?.textFont ?? null,
-            textColor: mediaEdits[position]?.textColor ?? null,
-            textStyle: mediaEdits[position]?.textStyle ?? null,
-            textX: mediaEdits[position]?.textX ?? null,
-            textY: mediaEdits[position]?.textY ?? null,
-            textRotation: mediaEdits[position]?.textRotation ?? null,
-            adjustments: mediaEdits[position]?.adjustments ?? null,
-            mirrored: mediaEdits[position]?.mirrored ?? false,
-            // La couverture ne concerne que le média unique d'une vidéo.
-            posterKey: ordered.length === 1 ? (posterKey ?? null) : null,
-          })),
+          slideSpecs.map((spec, position) =>
+            spec.kind === 'text'
+              ? {
+                  publicationId: row.id,
+                  assetId: null,
+                  slideKind: 'text' as const,
+                  textSlide: spec.textSlide,
+                  position,
+                  rotation: DEFAULT_ROTATION,
+                  mirrored: false,
+                }
+              : {
+                  publicationId: row.id,
+                  assetId: spec.asset.id,
+                  slideKind: 'media' as const,
+                  textSlide: null,
+                  position,
+                  // Composition choisie dans l'éditeur ; `null`/défaut = rendu
+                  // brut, ce que les publications existantes ont déjà.
+                  crop: spec.edit.crop ?? null,
+                  rotation: spec.edit.rotation ?? DEFAULT_ROTATION,
+                  altText: spec.edit.altText ?? null,
+                  text: spec.edit.text ?? null,
+                  textScale: spec.edit.textScale ?? null,
+                  textFont: spec.edit.textFont ?? null,
+                  textColor: spec.edit.textColor ?? null,
+                  textStyle: spec.edit.textStyle ?? null,
+                  textAlign: spec.edit.textAlign ?? null,
+                  textX: spec.edit.textX ?? null,
+                  textY: spec.edit.textY ?? null,
+                  textRotation: spec.edit.textRotation ?? null,
+                  adjustments: spec.edit.adjustments ?? null,
+                  mirrored: spec.edit.mirrored ?? false,
+                  // La couverture ne concerne que le média unique d'une vidéo.
+                  posterKey:
+                    slideSpecs.length === 1 ? (posterKey ?? null) : null,
+                },
+          ),
         );
       }
       // « Son original » d'une vidéo : la piste naît avec la publication. Elle
@@ -728,7 +925,7 @@ export class PublicationsService {
       // L'audio n'existe pas encore : le worker l'extrait du média publié
       // (`video_audio`). La piste est donc reprenable et listée immédiatement,
       // et devient écoutable dès que l'extraction a abouti.
-      if (!soundId && format === 'video' && ordered[0]) {
+      if (!soundId && format === 'video' && primaryAsset) {
         const [authorRow] = await tx
           .select({ displayName: users.displayName })
           .from(users)
@@ -738,9 +935,9 @@ export class PublicationsService {
           .insert(sounds)
           .values({
             title: `Son original · ${authorRow?.displayName ?? ''}`.trim(),
-            assetId: ordered[0].id,
+            assetId: primaryAsset.id,
             createdById: authorId,
-            durationMs: ordered[0].durationMs ?? null,
+            durationMs: primaryAsset.durationMs ?? null,
             // L'auteur compte comme premier usage : le son est déjà dans une
             // vidéo publiée.
             usageCount: 1,
@@ -764,7 +961,7 @@ export class PublicationsService {
             .where(eq(publications.id, row.id));
           await tx
             .insert(mediaJobs)
-            .values({ assetId: ordered[0].id, kind: 'video_audio' })
+            .values({ assetId: primaryAsset.id, kind: 'video_audio' })
             .onConflictDoNothing();
         }
       }
@@ -1088,8 +1285,14 @@ export class PublicationsService {
     // Médias : retirer ou réordonner ceux déjà attachés, jamais en ajouter.
     // `crop` et `rotation` sont conservés quand l'ordre change : une
     // réorganisation ne doit pas effacer le cadrage déjà choisi.
-    let nextMedia:
-      | Array<{
+    // Une diapositive à réécrire : média (`assetId` + composition) ou carte
+    // texte (`textSlide`, sans asset). `slideKind`/`id`/`textSlide` sont
+    // absents des entrées du protocole historique `mediaAssetIds`, d'où les
+    // optionnels sur la branche média.
+    type NextMediaEntry =
+      | {
+          slideKind?: 'media';
+          id?: string | null;
           assetId: string;
           altText: string | null;
           text: string | null;
@@ -1097,6 +1300,7 @@ export class PublicationsService {
           textFont: string | null;
           textColor: string | null;
           textStyle: string | null;
+          textAlign: string | null;
           textX: number | null;
           textY: number | null;
           textRotation: number | null;
@@ -1105,34 +1309,47 @@ export class PublicationsService {
           adjustments: MediaAdjustments | null;
           mirrored: boolean;
           posterKey: string | null;
-        }>
-      | null = null;
+          textSlide?: null;
+        }
+      | {
+          slideKind: 'text';
+          id: string | null;
+          assetId: null;
+          textSlide: TextSlideContent;
+        };
+    let nextMedia: NextMediaEntry[] | null = null;
     let nextFormat: 'image' | 'carousel' | 'video' | null = null;
     let removedAssetIds: string[] = [];
-    if (dto.mediaAssetIds !== undefined) {
+    // Protocole unifié des carrousels mixtes : prioritaire sur
+    // `mediaAssetIds`/`mediaEdits` quand il est fourni. Il impose la
+    // réécriture complète (delete + insert), jamais le chemin en place.
+    const mediaSlides = dto.mediaSlides ?? null;
+    // Le décorateur borne déjà la longueur ; le service tient la règle pour
+    // toutes les entrées (appels internes, garde-fou si la validation change).
+    if (mediaSlides && mediaSlides.length > MAX_CAROUSEL_SLIDES) {
+      throw new BadRequestException(
+        `Un carrousel ne peut pas dépasser ${MAX_CAROUSEL_SLIDES} diapositives.`,
+      );
+    }
+    if (mediaSlides !== null || dto.mediaAssetIds !== undefined) {
       if (!hasMedia) {
         throw new BadRequestException(
           'Un post texte n’a pas de média à modifier.',
         );
       }
-      const requested = dto.mediaAssetIds;
-      if (requested.length === 0) {
-        throw new BadRequestException(
-          'Garde au moins un média, ou supprime la publication.',
-        );
-      }
-      if (new Set(requested).size !== requested.length) {
-        throw new BadRequestException('Média fourni deux fois.');
-      }
       const current = await this.db
         .select({
+          id: publicationMedia.id,
           assetId: publicationMedia.assetId,
+          slideKind: publicationMedia.slideKind,
+          textSlide: publicationMedia.textSlide,
           altText: publicationMedia.altText,
           text: publicationMedia.text,
           textScale: publicationMedia.textScale,
           textFont: publicationMedia.textFont,
           textColor: publicationMedia.textColor,
           textStyle: publicationMedia.textStyle,
+          textAlign: publicationMedia.textAlign,
           textX: publicationMedia.textX,
           textY: publicationMedia.textY,
           textRotation: publicationMedia.textRotation,
@@ -1144,53 +1361,206 @@ export class PublicationsService {
           kind: mediaAssets.kind,
         })
         .from(publicationMedia)
-        .innerJoin(mediaAssets, eq(mediaAssets.id, publicationMedia.assetId))
+        .leftJoin(mediaAssets, eq(mediaAssets.id, publicationMedia.assetId))
         .where(eq(publicationMedia.publicationId, publicationId))
         .orderBy(asc(publicationMedia.position));
-      const byId = new Map(current.map((entry) => [entry.assetId, entry]));
-      if (requested.some((assetId) => !byId.has(assetId))) {
-        throw new BadRequestException(
-          'Seuls les médias déjà publiés peuvent être gardés ou réordonnés.',
+      if (mediaSlides !== null) {
+        // Diapositives existantes : les médias par `assetId`, les cartes
+        // texte par `id` de ligne. Rien ne peut être ajouté : médias et
+        // textes doivent déjà exister dans la publication.
+        if (!mediaSlides.some((slide) => slide.slideKind === 'media')) {
+          throw new BadRequestException(
+            'Un carrousel doit contenir au moins un média.',
+          );
+        }
+        const currentMediaAssetIds = new Set(
+          current
+            .filter((entry) => entry.assetId !== null)
+            .map((entry) => entry.assetId as string),
         );
-      }
-      const unchangedOrder =
-        requested.length === current.length &&
-        requested.every(
-          (assetId, index) => current[index]?.assetId === assetId,
+        const currentTextIds = new Set(
+          current
+            .filter((entry) => entry.slideKind === 'text')
+            .map((entry) => entry.id),
         );
-      if (!unchangedOrder) {
-        nextMedia = requested.map((assetId) => ({
-          assetId,
-          altText: byId.get(assetId)?.altText ?? null,
-          text: byId.get(assetId)?.text ?? null,
-          textScale: byId.get(assetId)?.textScale ?? null,
-          textFont: byId.get(assetId)?.textFont ?? null,
-          textColor: byId.get(assetId)?.textColor ?? null,
-          textStyle: byId.get(assetId)?.textStyle ?? null,
-          textX: byId.get(assetId)?.textX ?? null,
-          textY: byId.get(assetId)?.textY ?? null,
-          textRotation: byId.get(assetId)?.textRotation ?? null,
-          crop: byId.get(assetId)?.crop ?? null,
-          rotation: byId.get(assetId)?.rotation ?? DEFAULT_ROTATION,
-          // Les réglages et le miroir suivent le média quand l'ordre change :
-          // réorganiser un carrousel ne doit rien perdre de sa composition.
-          adjustments: byId.get(assetId)?.adjustments ?? null,
-          mirrored: byId.get(assetId)?.mirrored ?? false,
-          // Une couverture n'a de sens que tant que la vidéo est seule dans la
-          // publication : un carrousel n'en affiche pas.
-          posterKey: requested.length === 1 ? (byId.get(assetId)?.posterKey ?? null) : null,
-        }));
-        removedAssetIds = current
-          .map((entry) => entry.assetId)
-          .filter((assetId) => !requested.includes(assetId));
-        // Même règle qu'à la création : plusieurs médias = carrousel, sinon
-        // le format suit le média restant.
+        const requestedAssetIds = mediaSlides
+          .filter((slide) => slide.slideKind === 'media')
+          .map((slide) => slide.assetId!);
+        if (requestedAssetIds.some((id) => !currentMediaAssetIds.has(id))) {
+          throw new BadRequestException(
+            'Seuls les médias déjà publiés peuvent être gardés ou réordonnés.',
+          );
+        }
+        if (new Set(requestedAssetIds).size !== requestedAssetIds.length) {
+          throw new BadRequestException('Média fourni deux fois.');
+        }
+        // Une carte texte s'identifie par sa ligne : la répéter dupliquerait la
+        // carte, puisque la réécriture est un `delete` + `insert` et que l'`id`
+        // ne sert qu'à désigner la ligne à recopier.
+        const requestedTextIds = mediaSlides
+          .filter((slide) => slide.slideKind === 'text' && slide.id)
+          .map((slide) => slide.id!);
+        if (new Set(requestedTextIds).size !== requestedTextIds.length) {
+          throw new BadRequestException(
+            'Diapositive texte fournie deux fois.',
+          );
+        }
+        const byAssetId = new Map(
+          current
+            .filter((entry) => entry.assetId !== null)
+            .map((entry) => [entry.assetId as string, entry]),
+        );
+        const slidesPosterKey = this.resolvePosterKey(
+          dto.posterKey,
+          mediaSlides.length,
+        );
+        nextMedia = mediaSlides.map((slide): NextMediaEntry => {
+          if (slide.slideKind === 'text') {
+            if (slide.id && !currentTextIds.has(slide.id)) {
+              throw new BadRequestException('Diapositive texte introuvable.');
+            }
+            if (!slide.textSlide) {
+              throw new BadRequestException(
+                'Le contenu de la diapositive texte est requis.',
+              );
+            }
+            return {
+              slideKind: 'text',
+              id: slide.id ?? null,
+              assetId: null,
+              textSlide: toTextSlideContent(slide.textSlide),
+            };
+          }
+          const existing = byAssetId.get(slide.assetId!) ?? null;
+          // Composition fusionnée (diapositive fournie, sinon actuelle) puis
+          // normalisée une fois : les bornes `x + w ≤ 1` ne sont pas
+          // exprimables en décorateur.
+          const normalized = normalizeMediaEdit({
+            crop: slide.crop ?? existing?.crop ?? undefined,
+            rotation: (slide.rotation ??
+              existing?.rotation) as MediaEditDto['rotation'],
+            altText: slide.altText ?? existing?.altText,
+            text: slide.text ?? existing?.text,
+            textScale: slide.textScale ?? existing?.textScale,
+            textFont: slide.textFont ?? existing?.textFont,
+            textColor: slide.textColor ?? existing?.textColor,
+            textStyle: slide.textStyle ?? existing?.textStyle,
+            textAlign: slide.textAlign ?? existing?.textAlign,
+            textX: slide.textX ?? existing?.textX,
+            textY: slide.textY ?? existing?.textY,
+            textRotation: slide.textRotation ?? existing?.textRotation,
+            adjustments: slide.adjustments ?? existing?.adjustments,
+            mirrored: slide.mirrored ?? existing?.mirrored,
+          });
+          if (!normalized.ok) {
+            throw new BadRequestException(normalized.message);
+          }
+          return {
+            slideKind: 'media',
+            id: null,
+            assetId: slide.assetId!,
+            textSlide: null,
+            ...normalized.value,
+            // La couverture ne concerne que le média unique d'une vidéo.
+            posterKey:
+              mediaSlides.length === 1
+                ? (slidesPosterKey ?? existing?.posterKey ?? null)
+                : null,
+          };
+        });
+        removedAssetIds = Array.from(currentMediaAssetIds).filter(
+          (id) => !requestedAssetIds.includes(id),
+        );
+        // Même règle qu'à la création : plusieurs diapositives = carrousel,
+        // sinon le format suit le média restant.
+        const only = nextMedia.length === 1 ? nextMedia[0] : null;
         nextFormat =
-          requested.length > 1
+          nextMedia.length > 1
             ? 'carousel'
-            : byId.get(requested[0])?.kind === 'video'
+            : only?.slideKind === 'media' &&
+                byAssetId.get(only.assetId)?.kind === 'video'
               ? 'video'
               : 'image';
+      } else {
+        const requested = dto.mediaAssetIds ?? [];
+        if (requested.length === 0) {
+          throw new BadRequestException(
+            'Garde au moins un média, ou supprime la publication.',
+          );
+        }
+        if (new Set(requested).size !== requested.length) {
+          throw new BadRequestException('Média fourni deux fois.');
+        }
+        const byId = new Map(current.map((entry) => [entry.assetId, entry]));
+        if (requested.some((assetId) => !byId.has(assetId))) {
+          throw new BadRequestException(
+            'Seuls les médias déjà publiés peuvent être gardés ou réordonnés.',
+          );
+        }
+        const unchangedOrder =
+          requested.length === current.length &&
+          requested.every(
+            (assetId, index) => current[index]?.assetId === assetId,
+          );
+        if (!unchangedOrder) {
+          nextMedia = requested.map((assetId): NextMediaEntry => ({
+            assetId,
+            altText: byId.get(assetId)?.altText ?? null,
+            text: byId.get(assetId)?.text ?? null,
+            textScale: byId.get(assetId)?.textScale ?? null,
+            textFont: byId.get(assetId)?.textFont ?? null,
+            textColor: byId.get(assetId)?.textColor ?? null,
+            textStyle: byId.get(assetId)?.textStyle ?? null,
+            textAlign: byId.get(assetId)?.textAlign ?? null,
+            textX: byId.get(assetId)?.textX ?? null,
+            textY: byId.get(assetId)?.textY ?? null,
+            textRotation: byId.get(assetId)?.textRotation ?? null,
+            crop: byId.get(assetId)?.crop ?? null,
+            rotation: byId.get(assetId)?.rotation ?? DEFAULT_ROTATION,
+            // Les réglages et le miroir suivent le média quand l'ordre change :
+            // réorganiser un carrousel ne doit rien perdre de sa composition.
+            adjustments: byId.get(assetId)?.adjustments ?? null,
+            mirrored: byId.get(assetId)?.mirrored ?? false,
+            // Une couverture n'a de sens que tant que la vidéo est seule dans la
+            // publication : un carrousel n'en affiche pas.
+            posterKey:
+              requested.length === 1
+                ? (byId.get(assetId)?.posterKey ?? null)
+                : null,
+          }));
+          // Les cartes texte déjà publiées survivent à une retouche par le
+          // protocole historique : elles sont réinsérées à leur position
+          // d'origine (bornée), dans leur ordre relatif.
+          const textRows = current
+            .map((entry, index) => ({ entry, index }))
+            .filter(({ entry }) => entry.slideKind === 'text');
+          if (textRows.length > 0) {
+            const merged: NextMediaEntry[] = [...nextMedia];
+            for (const { entry, index } of textRows) {
+              merged.splice(Math.min(index, merged.length), 0, {
+                slideKind: 'text',
+                id: entry.id,
+                assetId: null,
+                textSlide: entry.textSlide!,
+              });
+            }
+            nextMedia = merged;
+          }
+          removedAssetIds = current
+            .map((entry) => entry.assetId)
+            .filter(
+              (assetId): assetId is string =>
+                assetId !== null && !requested.includes(assetId),
+            );
+          // Même règle qu'à la création : plusieurs diapositives = carrousel,
+          // sinon le format suit le média restant.
+          nextFormat =
+            requested.length + textRows.length > 1
+              ? 'carousel'
+              : byId.get(requested[0])?.kind === 'video'
+                ? 'video'
+                : 'image';
+        }
       }
     }
 
@@ -1199,28 +1569,30 @@ export class PublicationsService {
     // La liste suit l'ordre actuel, ou celui de `mediaAssetIds` s'il change.
     const edits = dto.mediaEdits;
     const posterKeyProvided = dto.posterKey !== undefined;
-    let mediaComposition:
-      | Map<
-          string,
-          {
-            altText: string | null;
-            text: string | null;
-            textScale: number | null;
-            textFont: string | null;
-            textColor: string | null;
-            textStyle: string | null;
-            textX: number | null;
-            textY: number | null;
-            textRotation: number | null;
-            crop: MediaCrop | null;
-            rotation: number;
-            adjustments: MediaAdjustments | null;
-            mirrored: boolean;
-            posterKey: string | null;
-          }
-        >
-      | null = null;
-    if (edits !== undefined || posterKeyProvided) {
+    let mediaComposition: Map<
+      string,
+      {
+        altText: string | null;
+        text: string | null;
+        textScale: number | null;
+        textFont: string | null;
+        textColor: string | null;
+        textStyle: string | null;
+        textAlign: string | null;
+        textX: number | null;
+        textY: number | null;
+        textRotation: number | null;
+        crop: MediaCrop | null;
+        rotation: number;
+        adjustments: MediaAdjustments | null;
+        mirrored: boolean;
+        posterKey: string | null;
+      }
+    > | null = null;
+    // `mediaSlides` porte sa propre composition par diapositive et impose la
+    // réécriture complète : le chemin « composition en place » ne s'applique
+    // qu'au protocole historique.
+    if (!mediaSlides && (edits !== undefined || posterKeyProvided)) {
       if (!hasMedia) {
         throw new BadRequestException(
           'Un post texte n’a pas de média à composer.',
@@ -1238,6 +1610,7 @@ export class PublicationsService {
               textFont: publicationMedia.textFont,
               textColor: publicationMedia.textColor,
               textStyle: publicationMedia.textStyle,
+              textAlign: publicationMedia.textAlign,
               textX: publicationMedia.textX,
               textY: publicationMedia.textY,
               textRotation: publicationMedia.textRotation,
@@ -1260,48 +1633,67 @@ export class PublicationsService {
       const finalCount = nextMedia?.length ?? currentMedia.length;
       const posterKey = this.resolvePosterKey(dto.posterKey, finalCount);
       mediaComposition = new Map(
-        currentMedia.map((entry, index) => {
+        currentMedia.flatMap((entry, index) => {
           const normalized = edits?.[index]
             ? normalizeMediaEdit(edits[index])
             : null;
           if (normalized && !normalized.ok) {
             throw new BadRequestException(normalized.message);
           }
+          // Une diapositive texte n'a pas d'asset : elle n'entre pas dans la
+          // composition des médias (index `edits` toujours aligné, l'entrée
+          // est simplement ignorée).
+          if (entry.assetId === null) {
+            return [];
+          }
           return [
-            entry.assetId,
-            {
-              // Une entrée absente garde la composition actuelle.
-              altText: normalized?.ok ? normalized.value.altText : entry.altText,
-              text: normalized?.ok ? normalized.value.text : entry.text,
-              textScale: normalized?.ok
-                ? normalized.value.textScale
-                : entry.textScale,
-              textFont: normalized?.ok ? normalized.value.textFont : entry.textFont,
-              textColor: normalized?.ok ? normalized.value.textColor : entry.textColor,
-              textStyle: normalized?.ok ? normalized.value.textStyle : entry.textStyle,
-              textX: normalized?.ok ? normalized.value.textX : entry.textX,
-              textY: normalized?.ok ? normalized.value.textY : entry.textY,
-              textRotation: normalized?.ok
-                ? normalized.value.textRotation
-                : entry.textRotation,
-              crop: normalized?.ok ? normalized.value.crop : entry.crop,
-              rotation: normalized?.ok
-                ? normalized.value.rotation
-                : entry.rotation,
-              adjustments: normalized?.ok
-                ? normalized.value.adjustments
-                : entry.adjustments,
-              mirrored: normalized?.ok
-                ? normalized.value.mirrored
-                : entry.mirrored,
-              // Couverture : seul le média unique d'une vidéo peut en porter une.
-              posterKey:
-                finalCount === 1 && posterKeyProvided
-                  ? posterKey
-                  : finalCount === 1
-                    ? entry.posterKey
-                    : null,
-            },
+            [
+              entry.assetId,
+              {
+                // Une entrée absente garde la composition actuelle.
+                altText: normalized?.ok
+                  ? normalized.value.altText
+                  : entry.altText,
+                text: normalized?.ok ? normalized.value.text : entry.text,
+                textScale: normalized?.ok
+                  ? normalized.value.textScale
+                  : entry.textScale,
+                textFont: normalized?.ok
+                  ? normalized.value.textFont
+                  : entry.textFont,
+                textColor: normalized?.ok
+                  ? normalized.value.textColor
+                  : entry.textColor,
+                textStyle: normalized?.ok
+                  ? normalized.value.textStyle
+                  : entry.textStyle,
+                textAlign: normalized?.ok
+                  ? normalized.value.textAlign
+                  : entry.textAlign,
+                textX: normalized?.ok ? normalized.value.textX : entry.textX,
+                textY: normalized?.ok ? normalized.value.textY : entry.textY,
+                textRotation: normalized?.ok
+                  ? normalized.value.textRotation
+                  : entry.textRotation,
+                crop: normalized?.ok ? normalized.value.crop : entry.crop,
+                rotation: normalized?.ok
+                  ? normalized.value.rotation
+                  : entry.rotation,
+                adjustments: normalized?.ok
+                  ? normalized.value.adjustments
+                  : entry.adjustments,
+                mirrored: normalized?.ok
+                  ? normalized.value.mirrored
+                  : entry.mirrored,
+                // Couverture : seul le média unique d'une vidéo peut en porter une.
+                posterKey:
+                  finalCount === 1 && posterKeyProvided
+                    ? posterKey
+                    : finalCount === 1
+                      ? entry.posterKey
+                      : null,
+              },
+            ],
           ];
         }),
       );
@@ -1417,35 +1809,64 @@ export class PublicationsService {
           .delete(publicationMedia)
           .where(eq(publicationMedia.publicationId, publicationId));
         await tx.insert(publicationMedia).values(
-          nextMedia.map((entry, position) => ({
-            publicationId,
-            assetId: entry.assetId,
-            altText:
-              mediaComposition?.get(entry.assetId)?.altText ?? entry.altText,
-            text: mediaComposition?.get(entry.assetId)?.text ?? entry.text,
-            textScale:
-              mediaComposition?.get(entry.assetId)?.textScale ?? entry.textScale,
-            textFont:
-              mediaComposition?.get(entry.assetId)?.textFont ?? entry.textFont,
-            textColor:
-              mediaComposition?.get(entry.assetId)?.textColor ?? entry.textColor,
-            textStyle:
-              mediaComposition?.get(entry.assetId)?.textStyle ?? entry.textStyle,
-            textX: mediaComposition?.get(entry.assetId)?.textX ?? entry.textX,
-            textY: mediaComposition?.get(entry.assetId)?.textY ?? entry.textY,
-            textRotation:
-              mediaComposition?.get(entry.assetId)?.textRotation ??
-              entry.textRotation,
-            crop: mediaComposition?.get(entry.assetId)?.crop ?? entry.crop,
-            rotation:
-              mediaComposition?.get(entry.assetId)?.rotation ?? entry.rotation,
-            adjustments:
-              mediaComposition?.get(entry.assetId)?.adjustments ?? null,
-            mirrored: mediaComposition?.get(entry.assetId)?.mirrored ?? false,
-            posterKey:
-              mediaComposition?.get(entry.assetId)?.posterKey ?? entry.posterKey,
-            position,
-          })),
+          nextMedia.map((entry, position) =>
+            entry.slideKind === 'text'
+              ? {
+                  publicationId,
+                  assetId: null,
+                  slideKind: 'text' as const,
+                  textSlide: entry.textSlide,
+                  position,
+                  rotation: DEFAULT_ROTATION,
+                  mirrored: false,
+                }
+              : {
+                  publicationId,
+                  assetId: entry.assetId,
+                  slideKind: 'media' as const,
+                  textSlide: null,
+                  altText:
+                    mediaComposition?.get(entry.assetId)?.altText ??
+                    entry.altText,
+                  text:
+                    mediaComposition?.get(entry.assetId)?.text ?? entry.text,
+                  textScale:
+                    mediaComposition?.get(entry.assetId)?.textScale ??
+                    entry.textScale,
+                  textFont:
+                    mediaComposition?.get(entry.assetId)?.textFont ??
+                    entry.textFont,
+                  textColor:
+                    mediaComposition?.get(entry.assetId)?.textColor ??
+                    entry.textColor,
+                  textStyle:
+                    mediaComposition?.get(entry.assetId)?.textStyle ??
+                    entry.textStyle,
+                  textAlign:
+                    mediaComposition?.get(entry.assetId)?.textAlign ??
+                    entry.textAlign,
+                  textX:
+                    mediaComposition?.get(entry.assetId)?.textX ?? entry.textX,
+                  textY:
+                    mediaComposition?.get(entry.assetId)?.textY ?? entry.textY,
+                  textRotation:
+                    mediaComposition?.get(entry.assetId)?.textRotation ??
+                    entry.textRotation,
+                  crop:
+                    mediaComposition?.get(entry.assetId)?.crop ?? entry.crop,
+                  rotation:
+                    mediaComposition?.get(entry.assetId)?.rotation ??
+                    entry.rotation,
+                  adjustments:
+                    mediaComposition?.get(entry.assetId)?.adjustments ?? null,
+                  mirrored:
+                    mediaComposition?.get(entry.assetId)?.mirrored ?? false,
+                  posterKey:
+                    mediaComposition?.get(entry.assetId)?.posterKey ??
+                    entry.posterKey,
+                  position,
+                },
+          ),
         );
         // Médias retirés et plus utilisés ailleurs : effacés du stockage, sinon
         // leur URL resterait valable.
@@ -1597,7 +2018,12 @@ export class PublicationsService {
     const tierBefore = tier(result.previousWatchMs, result.wasCompleted);
     const tierAfter = actionForView(result.watchMs, result.completed);
     if (tierAfter !== null && tierAfter !== tierBefore) {
-      this.rememberInterest(viewerId, viewed.authorId, publicationId, tierAfter);
+      this.rememberInterest(
+        viewerId,
+        viewed.authorId,
+        publicationId,
+        tierAfter,
+      );
     }
     return {
       viewCount: await this.viewCount(publicationId),
@@ -2921,14 +3347,14 @@ export class PublicationsService {
    * publication restait accessible alors que le fil la masquait.
    */
   /**
- * Normalise la composition des médias envoyée par l'éditeur.
- *
- * Une liste absente donne un rendu brut pour tous les médias, ce qui conserve
- * le comportement des publications existantes. Une liste plus longue que les
- * médias est refusée plutôt que tronquée : c'est le signe d'un client qui
- * désynchronise `assetIds` et `mediaEdits`, et le taire produirait un cadrage
- * appliqué au mauvais média.
- */
+   * Normalise la composition des médias envoyée par l'éditeur.
+   *
+   * Une liste absente donne un rendu brut pour tous les médias, ce qui conserve
+   * le comportement des publications existantes. Une liste plus longue que les
+   * médias est refusée plutôt que tronquée : c'est le signe d'un client qui
+   * désynchronise `assetIds` et `mediaEdits`, et le taire produirait un cadrage
+   * appliqué au mauvais média.
+   */
   private normalizeMediaEdits(
     edits: MediaEditDto[] | undefined,
     mediaCount: number,
@@ -3167,7 +3593,7 @@ export class PublicationsService {
     // Son rattaché (vidéo seulement) : titre et compteur d'utilisations,
     // lus à la volée pour rester justes après chaque reprise.
     const soundRow = row.soundId
-      ? (
+      ? ((
           await this.db
             .select({
               id: sounds.id,
@@ -3177,7 +3603,7 @@ export class PublicationsService {
             .from(sounds)
             .where(eq(sounds.id, row.soundId))
             .limit(1)
-        )[0] ?? null
+        )[0] ?? null)
       : null;
 
     return {

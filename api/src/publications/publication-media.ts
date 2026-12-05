@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or } from 'drizzle-orm';
 
 import type { Database } from '../db/db.module.js';
 import { mediaAssets, publicationMedia } from '../db/schema.js';
@@ -6,13 +6,17 @@ import type {
   MediaAdjustments,
   MediaCrop,
   MediaVariant,
+  TextSlideContent,
 } from '../db/schema.js';
 
 /** Média tel que le client le reçoit : URL prête à lire, jamais la clé S3. */
 export interface PublicationMediaView {
-  assetId: string;
-  kind: 'image' | 'video' | 'audio';
-  mime: string;
+  /** Identifiant de la ligne `publication_media` (stable, média ou texte). */
+  id: string;
+  /** `null` sur une diapositive texte : elle n'a pas d'objet stocké. */
+  assetId: string | null;
+  kind: 'image' | 'video' | 'audio' | 'text';
+  mime: string | null;
   position: number;
   width: number | null;
   height: number | null;
@@ -22,6 +26,12 @@ export interface PublicationMediaView {
   lowUrl: string | null;
   /** Image fixe d'une vidéo (variante `poster`). */
   posterUrl: string | null;
+  /** Vignette légère (320 px) pour les grilles — images uniquement. */
+  thumbUrl: string | null;
+  /** Nature de la diapositive : `media` (asset) ou `text` (carte sans objet). */
+  slideKind: 'media' | 'text';
+  /** Contenu d'une diapositive `slideKind = 'text'`, `null` sinon. */
+  textSlide: TextSlideContent | null;
   altText: string | null;
   /**
    * Texte incrusté sur le média, dessiné par-dessus à l'aperçu, dans le fil et
@@ -39,6 +49,8 @@ export interface PublicationMediaView {
   textColor: string | null;
   /** Style du texte incrusté (bouton « A »). `null` = texte nu. */
   textStyle: string | null;
+  /** Alignement du texte incrusté. `null` = centré. */
+  textAlign: string | null;
   /**
    * Centre du texte, en fractions du cadre (0–1 sur chaque axe). `null` sur les
    * deux = centré : les deux vont ensemble, l'un sans l'autre retombe au centre.
@@ -96,10 +108,14 @@ const IMAGE_PREFERENCE = ['medium', 'thumb'];
 const VIDEO_PREFERENCE = ['mp4'];
 const VIDEO_LOW_PREFERENCE = ['mp4-low'];
 const POSTER_PREFERENCE = ['poster'];
+/** Vignette légère pour les grilles (images uniquement). */
+const THUMB_PREFERENCE = ['thumb'];
 
 function findVariant(asset: AssetRow, labels: string[]): MediaVariant | null {
   for (const label of labels) {
-    const found = (asset.variants ?? []).find((variant) => variant.label === label);
+    const found = (asset.variants ?? []).find(
+      (variant) => variant.label === label,
+    );
     if (found?.url) {
       return found;
     }
@@ -108,7 +124,10 @@ function findVariant(asset: AssetRow, labels: string[]): MediaVariant | null {
 }
 
 /** Clé de stockage d'une variante, avec repli pour les lignes sans `key`. */
-function variantKey(variant: MediaVariant, resolver: MediaUrlResolver): string | null {
+function variantKey(
+  variant: MediaVariant,
+  resolver: MediaUrlResolver,
+): string | null {
   return variant.key ?? resolver.keyFromPublicUrl(variant.url);
 }
 
@@ -123,15 +142,27 @@ async function resolveUrls(
   asset: AssetRow,
   resolver: MediaUrlResolver,
   access: MediaAccess,
-): Promise<{ url: string | null; lowUrl: string | null; posterUrl: string | null }> {
+): Promise<{
+  url: string | null;
+  lowUrl: string | null;
+  posterUrl: string | null;
+  thumbUrl: string | null;
+}> {
   const main =
-    asset.kind === 'video' ? findVariant(asset, VIDEO_PREFERENCE) : findVariant(asset, IMAGE_PREFERENCE);
-  const low = asset.kind === 'video' ? findVariant(asset, VIDEO_LOW_PREFERENCE) : null;
-  const poster = asset.kind === 'video' ? findVariant(asset, POSTER_PREFERENCE) : null;
+    asset.kind === 'video'
+      ? findVariant(asset, VIDEO_PREFERENCE)
+      : findVariant(asset, IMAGE_PREFERENCE);
+  const low =
+    asset.kind === 'video' ? findVariant(asset, VIDEO_LOW_PREFERENCE) : null;
+  const poster =
+    asset.kind === 'video' ? findVariant(asset, POSTER_PREFERENCE) : null;
+  const thumb =
+    asset.kind === 'video' ? null : findVariant(asset, THUMB_PREFERENCE);
   // Sans variante (image sans worker, vidéo non transcodée) : l'original.
   const mainKey = main ? variantKey(main, resolver) : asset.storageKey;
   const lowKey = low ? variantKey(low, resolver) : null;
   const posterKey = poster ? variantKey(poster, resolver) : null;
+  const thumbKey = thumb ? variantKey(thumb, resolver) : null;
   const ready = asset.status === 'ready';
 
   if (access === 'public') {
@@ -139,15 +170,17 @@ async function resolveUrls(
       url: ready && mainKey ? resolver.publicUrl(mainKey) : null,
       lowUrl: ready && lowKey ? resolver.publicUrl(lowKey) : null,
       posterUrl: posterKey ? resolver.publicUrl(posterKey) : null,
+      thumbUrl: ready && thumbKey ? resolver.publicUrl(thumbKey) : null,
     };
   }
 
-  const [url, lowUrl, posterUrl] = await Promise.all([
+  const [url, lowUrl, posterUrl, thumbUrl] = await Promise.all([
     ready && mainKey ? resolver.presignGet(mainKey) : Promise.resolve(null),
     ready && lowKey ? resolver.presignGet(lowKey) : Promise.resolve(null),
     posterKey ? resolver.presignGet(posterKey) : Promise.resolve(null),
+    ready && thumbKey ? resolver.presignGet(thumbKey) : Promise.resolve(null),
   ]);
-  return { url, lowUrl, posterUrl };
+  return { url, lowUrl, posterUrl, thumbUrl };
 }
 
 /**
@@ -171,6 +204,7 @@ export async function loadPublicationMedia(
 
   const rows = await db
     .select({
+      id: publicationMedia.id,
       publicationId: publicationMedia.publicationId,
       position: publicationMedia.position,
       altText: publicationMedia.altText,
@@ -179,6 +213,7 @@ export async function loadPublicationMedia(
       textFont: publicationMedia.textFont,
       textColor: publicationMedia.textColor,
       textStyle: publicationMedia.textStyle,
+      textAlign: publicationMedia.textAlign,
       textX: publicationMedia.textX,
       textY: publicationMedia.textY,
       textRotation: publicationMedia.textRotation,
@@ -186,41 +221,50 @@ export async function loadPublicationMedia(
       rotation: publicationMedia.rotation,
       adjustments: publicationMedia.adjustments,
       mirrored: publicationMedia.mirrored,
+      slideKind: publicationMedia.slideKind,
+      textSlide: publicationMedia.textSlide,
       asset: mediaAssets,
     })
     .from(publicationMedia)
-    .innerJoin(mediaAssets, eq(mediaAssets.id, publicationMedia.assetId))
+    .leftJoin(mediaAssets, eq(mediaAssets.id, publicationMedia.assetId))
     .where(
       and(
         inArray(publicationMedia.publicationId, publicationIds),
-        isNull(mediaAssets.deletedAt),
+        or(
+          eq(publicationMedia.slideKind, 'text'),
+          isNull(mediaAssets.deletedAt),
+        ),
       ),
     )
     .orderBy(publicationMedia.position);
 
   for (const row of rows) {
     const access = resolver ? accessFor(row.publicationId) : 'signed';
-    const urls = resolver
-      ? await resolveUrls(row.asset, resolver, access)
-      : { url: null, lowUrl: null, posterUrl: null };
+    const urls =
+      row.asset && resolver
+        ? await resolveUrls(row.asset, resolver, access)
+        : { url: null, lowUrl: null, posterUrl: null, thumbUrl: null };
     const list = result.get(row.publicationId) ?? [];
     list.push({
-      assetId: row.asset.id,
-      kind: row.asset.kind,
-      mime: row.asset.mime,
+      id: row.id,
+      assetId: row.asset?.id ?? null,
+      kind: row.slideKind === 'text' ? 'text' : row.asset!.kind,
+      mime: row.asset?.mime ?? null,
       position: row.position,
-      width: row.asset.width,
-      height: row.asset.height,
-      durationMs: row.asset.durationMs,
+      width: row.asset?.width ?? null,
+      height: row.asset?.height ?? null,
+      durationMs: row.asset?.durationMs ?? null,
       url: urls.url,
       lowUrl: urls.lowUrl,
       posterUrl: urls.posterUrl,
+      thumbUrl: urls.thumbUrl,
       altText: row.altText,
       text: row.text ?? null,
       textScale: row.textScale ?? null,
       textFont: row.textFont ?? null,
       textColor: row.textColor ?? null,
       textStyle: row.textStyle ?? null,
+      textAlign: row.textAlign ?? null,
       textX: row.textX ?? null,
       textY: row.textY ?? null,
       textRotation: row.textRotation ?? null,
@@ -228,6 +272,8 @@ export async function loadPublicationMedia(
       rotation: row.rotation ?? 0,
       adjustments: row.adjustments ?? null,
       mirrored: row.mirrored ?? false,
+      slideKind: row.slideKind,
+      textSlide: row.textSlide ?? null,
     });
     result.set(row.publicationId, list);
   }

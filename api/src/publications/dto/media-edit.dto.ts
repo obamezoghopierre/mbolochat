@@ -3,12 +3,16 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNotEmpty,
+  IsNumber,
   IsObject,
   IsOptional,
+  IsString,
   Matches,
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -75,6 +79,12 @@ export const MEDIA_TEXT_STYLE_VALUES = [
   'outline',
   'shadow',
 ] as const;
+/**
+ * Alignements du texte incrusté : le même triplet que les posts texte et les
+ * cartes texte de carrousel (`text_align` des uns, `align` des autres).
+ * `center` vaut absence : c'est le rendu d'avant ce champ.
+ */
+export const MEDIA_TEXT_ALIGN_VALUES = ['left', 'center', 'right'] as const;
 /**
  * Centre du texte sur le média, en fractions du cadre : 0–1 sur chaque axe,
  * 0,5 = centré. Mêmes bornes que la contrainte `CHECK` de la migration `0077`.
@@ -247,6 +257,16 @@ export class MediaEditDto {
   textStyle?: string | null;
 
   /**
+   * Alignement du texte incrusté : `left`, `center` ou `right`. Absent =
+   * centré.
+   */
+  @IsOptional()
+  @IsIn(MEDIA_TEXT_ALIGN_VALUES, {
+    message: 'L’alignement du texte n’est pas un alignement connu.',
+  })
+  textAlign?: string | null;
+
+  /**
    * Centre du texte sur le média, en fractions du cadre : `textX` sur la largeur,
    * `textY` sur la hauteur, 0,5 au centre. Ils vont ensemble : l'un sans l'autre
    * retombe au centre.
@@ -298,6 +318,104 @@ export class MediaEditDto {
   mirrored?: boolean;
 }
 
+export const MEDIA_SLIDE_KINDS = ['media', 'text'] as const;
+/**
+ * Contenu d'une diapositive texte : même borne qu'une page de post texte
+ * (`MAX_TEXT_PAGE_LENGTH` = 2000, dans `create-publication.dto.ts`). La valeur
+ * est répétée ici plutôt qu'importée : `create-publication.dto.ts` importe déjà
+ * ce fichier, un import en sens inverse créerait un cycle.
+ */
+export const MAX_TEXT_SLIDE_CONTENT_LENGTH = 2000;
+/**
+ * Nombre maximal de diapositives d'un carrousel, médias et cartes texte
+ * confondus : la même règle que `MAX_PUBLICATION_MEDIA` côté mobile. Le
+ * protocole `mediaSlides` ne doit pas permettre de la dépasser à la mise à
+ * jour alors que la création la borne.
+ */
+export const MAX_CAROUSEL_SLIDES = 10;
+/**
+ * Bornes de la taille manuelle d'une carte texte, en points. Elles reprennent
+ * `TEXT_MANUAL_FONT` du compositeur mobile (16–64) : sans elles, un client
+ * pourrait stocker une taille arbitraire, et le rendu du fil la rejoue dans
+ * l'auto-fit de `TextCarouselSlide`, qui cherche la taille qui tient en
+ * décrémentant de un — une valeur démesurée y coûterait des millions
+ * d'itérations par rendu, chez chaque lecteur.
+ */
+export const MIN_TEXT_SLIDE_SIZE = 16;
+export const MAX_TEXT_SLIDE_SIZE = 64;
+
+/** Contenu d'une diapositive `slideKind = 'text'` : texte et style de la carte. */
+export class TextSlideContentDto {
+  @IsString({
+    message: 'Le contenu de la diapositive texte doit être une chaîne.',
+  })
+  @IsNotEmpty({
+    message: 'Le contenu de la diapositive texte ne peut pas être vide.',
+  })
+  @MaxLength(MAX_TEXT_SLIDE_CONTENT_LENGTH, {
+    message: `Le contenu ne peut pas dépasser ${MAX_TEXT_SLIDE_CONTENT_LENGTH} caractères.`,
+  })
+  content!: string;
+
+  @IsOptional()
+  @Matches(MEDIA_TEXT_COLOR_INPUT_PATTERN, {
+    message: 'Le fond doit être une couleur valide.',
+  })
+  background?: string | null;
+
+  @IsOptional()
+  @MaxLength(MAX_MEDIA_TEXT_FONT_LENGTH)
+  @Matches(MEDIA_TEXT_FONT_PATTERN, { message: 'Police invalide.' })
+  font?: string | null;
+
+  @IsOptional()
+  @IsIn(['left', 'center', 'right'], { message: 'Alignement invalide.' })
+  align?: string | null;
+
+  @IsOptional()
+  @Matches(MEDIA_TEXT_COLOR_INPUT_PATTERN, {
+    message: 'La couleur doit être valide.',
+  })
+  color?: string | null;
+
+  @IsOptional()
+  @IsNumber({}, { message: 'La taille doit être un nombre.' })
+  @Min(MIN_TEXT_SLIDE_SIZE, {
+    message: `La taille ne peut pas être inférieure à ${MIN_TEXT_SLIDE_SIZE}.`,
+  })
+  @Max(MAX_TEXT_SLIDE_SIZE, {
+    message: `La taille ne peut pas dépasser ${MAX_TEXT_SLIDE_SIZE}.`,
+  })
+  size?: number | null;
+}
+
+/**
+ * Diapositive unifiée d'un carrousel mixte : un média (`assetId`, composition
+ * de `MediaEditDto`) ou une carte texte (`textSlide`), jamais les deux — la
+ * contrainte `publication_media_slide_kind_check` le garantit en base.
+ */
+export class MediaSlideDto extends MediaEditDto {
+  /** Identifiant de la ligne `publication_media` existante (édition uniquement). */
+  @IsOptional()
+  @IsString()
+  id?: string;
+
+  @IsIn(MEDIA_SLIDE_KINDS, {
+    message: "slideKind doit valoir 'media' ou 'text'.",
+  })
+  slideKind!: (typeof MEDIA_SLIDE_KINDS)[number];
+
+  @ValidateIf((slide: MediaSlideDto) => slide.slideKind === 'media')
+  @IsString({ message: 'assetId est requis pour une diapositive média.' })
+  assetId?: string;
+
+  @ValidateIf((slide: MediaSlideDto) => slide.slideKind === 'text')
+  @IsObject()
+  @ValidateNested()
+  @Type(() => TextSlideContentDto)
+  textSlide?: TextSlideContentDto;
+}
+
 /** Rotation par défaut d'un média jamais tourné. */
 export const DEFAULT_ROTATION = 0;
 
@@ -311,6 +429,8 @@ export interface MediaEdit {
   textFont: string | null;
   textColor: string | null;
   textStyle: string | null;
+  /** Alignement du texte incrusté ; `null` = centré. */
+  textAlign: string | null;
   /** Centre du texte en fractions du cadre ; `null` = centré. */
   textX: number | null;
   textY: number | null;
@@ -331,6 +451,7 @@ export function pristineMediaEdit(): MediaEdit {
     textFont: null,
     textColor: null,
     textStyle: null,
+    textAlign: null,
     textX: null,
     textY: null,
     textRotation: null,
@@ -364,7 +485,9 @@ export function normalizeAdjustments(
     if (raw === undefined || raw === null || !Number.isFinite(raw)) {
       continue;
     }
-    const rounded = Math.round(Math.min(ADJUSTMENT_MAX, Math.max(ADJUSTMENT_MIN, raw)));
+    const rounded = Math.round(
+      Math.min(ADJUSTMENT_MAX, Math.max(ADJUSTMENT_MIN, raw)),
+    );
     const value = field === 'vignette' ? Math.max(0, rounded) : rounded;
     result[field] = value;
     touched = touched || value !== 0;
@@ -411,6 +534,7 @@ export function normalizeMediaEdit(
       textFont: normalizeMediaTextFont(edit.textFont, text),
       textColor: normalizeMediaTextColor(edit.textColor, text),
       textStyle: normalizeMediaTextStyle(edit.textStyle, text),
+      textAlign: normalizeMediaTextAlign(edit.textAlign, text),
       textX: normalizeMediaTextCenter(edit.textX, text),
       textY: normalizeMediaTextCenter(edit.textY, text),
       textRotation: normalizeMediaTextRotation(edit.textRotation, text),
@@ -462,6 +586,27 @@ export function normalizeMediaTextStyle(
 }
 
 /**
+ * Normalise l'alignement du texte incrusté : `left`, `center` ou `right`.
+ * `center` vaut `null` — c'est le rendu d'origine, donc l'absence de choix.
+ *
+ * `null` aussi quand il n'y a pas de texte : un alignement sans texte n'a pas
+ * de sens et ferait croire à une modification du média.
+ */
+export function normalizeMediaTextAlign(
+  input: string | null | undefined,
+  text: string | null,
+): string | null {
+  if (text === null || typeof input !== 'string') {
+    return null;
+  }
+  const value = input.trim().toLowerCase();
+  if (!(MEDIA_TEXT_ALIGN_VALUES as readonly string[]).includes(value)) {
+    return null;
+  }
+  return value === 'center' ? null : value;
+}
+
+/**
  * Normalise la police du texte incrusté : un identifiant du catalogue, en
  * minuscules et tirets. Une valeur d'une autre forme est ignorée plutôt que
  * refusée — la validation du DTO la rejette déjà pour un client fautif, et un
@@ -500,7 +645,10 @@ export function normalizeMediaTextScale(
   if (!Number.isFinite(input)) {
     return null;
   }
-  const bounded = Math.min(MAX_MEDIA_TEXT_SCALE, Math.max(MIN_MEDIA_TEXT_SCALE, input));
+  const bounded = Math.min(
+    MAX_MEDIA_TEXT_SCALE,
+    Math.max(MIN_MEDIA_TEXT_SCALE, input),
+  );
   return Math.round(bounded * 1000) / 1000;
 }
 

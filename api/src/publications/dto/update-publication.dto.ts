@@ -28,7 +28,11 @@ import {
   TEXT_FONTS,
   TextPageStyleDto,
 } from './create-publication.dto.js';
-import { MediaEditDto } from './media-edit.dto.js';
+import {
+  MAX_CAROUSEL_SLIDES,
+  MediaEditDto,
+  MediaSlideDto,
+} from './media-edit.dto.js';
 
 /**
  * Mise à jour d'une publication par son auteur.
@@ -48,6 +52,18 @@ export class UpdatePublicationDto {
   @ArrayMaxSize(20)
   @IsString({ each: true })
   mediaAssetIds?: string[];
+
+  /**
+   * Nouveau protocole unifié (média + texte) ; prioritaire sur
+   * `mediaAssetIds`/`mediaEdits` si fourni. Chaque diapositive porte `id` pour
+   * les lignes `publication_media` existantes à garder ou réordonner.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_CAROUSEL_SLIDES)
+  @ValidateNested({ each: true })
+  @Type(() => MediaSlideDto)
+  mediaSlides?: MediaSlideDto[];
 
   /**
    * Nouvelle composition des médias, alignée sur `mediaAssetIds` quand il est
