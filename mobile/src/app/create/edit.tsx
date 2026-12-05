@@ -26,6 +26,7 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  Dimensions,
   Keyboard as KeyboardApi,
   PanResponder,
   Pressable,
@@ -329,9 +330,22 @@ export default function CreateEditScreen() {
    */
   const [textSection, setTextSection] = useState<'keyboard' | 'fonts' | 'color'>('keyboard');
   useEffect(() => {
-    const shown = KeyboardApi.addListener('keyboardDidShow', (event) =>
-      setKeyboardHeight(event.endCoordinates.height),
-    );
+    const shown = KeyboardApi.addListener('keyboardDidShow', (event) => {
+      /**
+       * Hauteur réellement occupée par le clavier. `height` la minore sur
+       * Android (barre de suggestions exclue) : mesuré sur l'appareil 299 px
+       * pour 353 px affichés, soit 54 px de panneau caché. `screenY` est le
+       * haut exact du clavier, donc la hauteur visible se déduit de la
+       * fenêtre. `Keyboard.metrics()` n'est pas une option : il jette dans ce
+       * build (`Cannot read property '_currentlyShowing' of undefined`).
+       */
+      const { screenY, height } = event.endCoordinates;
+      setKeyboardHeight(
+        typeof screenY === 'number' && screenY > 0
+          ? Math.round(Dimensions.get('window').height - screenY)
+          : height,
+      );
+    });
     const hidden = KeyboardApi.addListener('keyboardDidHide', () => {
       setKeyboardHeight(0);
       // Clavier fermé (retour système, « Terminé ») : on rend la barre de taille.
@@ -1528,7 +1542,15 @@ export default function CreateEditScreen() {
           son image sous les yeux pendant qu'il règle. L'outil Texte a son propre
           tiroir, plus bas, posé sur le clavier. */}
       {tool && tool !== 'text' && !selectedTextId ? (
-        <View style={styles.panel}>
+        <View
+          style={[
+            styles.panel,
+            // Le champ « Texte alternatif » ouvre le clavier, et le panneau est
+            // posé en bas de la colonne : sans cette marge, le clavier le
+            // recouvre. Seul `alt` a un champ de saisie ; les autres outils de
+            // ce panneau restent où ils sont quand le clavier se referme.
+            tool === 'alt' ? { marginBottom: keyboardHeight } : null,
+          ]}>
           <View style={styles.panelHeader}>
             <ThemedText type="smallBold" style={styles.panelTitle} numberOfLines={1}>
               {TOOL_TITLES[tool]}
@@ -1868,7 +1890,7 @@ export default function CreateEditScreen() {
           Une carte texte sélectionnée n'a pas d'outils média : ils sont
           désactivés, mais la barre reste — l'outil « Supprimer » doit rester
           accessible pour retirer la carte. */}
-      {tool === 'text' ? null : (
+      {tool === 'text' || tool === 'alt' ? null : (
       <View style={styles.bottomBar}>
         <ScrollView
           horizontal
@@ -1960,7 +1982,7 @@ export default function CreateEditScreen() {
         navigation garde le bas de l'écran, les vignettes ferment la marche.
         Une vignette par média (bordure blanche sur celui en cours) et, au
         bout, la tuile « + » qui va chercher d'autres photos. */}
-      {tool === 'text' ? null : (
+      {tool === 'text' || tool === 'alt' ? null : (
       <View style={[styles.stripBar, { paddingBottom: Math.max(insets.bottom, Spacing.one) }]}>
         <ScrollView
           horizontal
