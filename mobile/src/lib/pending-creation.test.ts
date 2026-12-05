@@ -2,8 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   consumePendingCreation,
+  peekEditorDraft,
   peekPendingCreation,
+  setEditorDraft,
   setPendingCreation,
+  type EditorDraft,
   type PendingCreation,
 } from '@/lib/pending-creation';
 
@@ -31,9 +34,21 @@ function creation(uri: string): PendingCreation {
   };
 }
 
+function draft(uri: string): EditorDraft {
+  return {
+    assets: creation(uri).assets,
+    edits: [],
+    slideOrder: [{ kind: 'media', uri }],
+    index: 0,
+    filter: 'f1',
+    filterIntensity: 80,
+  };
+}
+
 describe('pending-creation', () => {
   beforeEach(() => {
-    // Le singleton vit au niveau du module : on le vide avant chaque cas.
+    // Le singleton vit au niveau du module : `setPendingCreation(null)` vide le
+    // slot **et** le brouillon.
     setPendingCreation(null);
     consumePendingCreation();
   });
@@ -64,5 +79,37 @@ describe('pending-creation', () => {
     expect(peekPendingCreation()?.assets[0]?.uri).toBe('file:///new.jpg');
     expect(consumePendingCreation()?.assets[0]?.uri).toBe('file:///new.jpg');
     expect(peekPendingCreation()?.assets[0]?.uri).toBe('file:///new.jpg');
+  });
+
+  it('garde le brouillon de l’éditeur à travers une consommation', () => {
+    setPendingCreation(creation('file:///b.jpg'));
+    setEditorDraft(draft('file:///b.jpg'));
+    consumePendingCreation();
+
+    // Le remontage retrouve les retouches, pas seulement les médias.
+    expect(peekEditorDraft()?.filter).toBe('f1');
+    expect(peekEditorDraft()?.filterIntensity).toBe(80);
+    expect(peekEditorDraft()?.slideOrder[0]).toEqual({
+      kind: 'media',
+      uri: 'file:///b.jpg',
+    });
+  });
+
+  it('efface le brouillon à chaque entrée fraîche', () => {
+    setEditorDraft(draft('file:///old.jpg'));
+    expect(peekEditorDraft()).not.toBeNull();
+
+    // Nouvelle sélection depuis la galerie / la caméra : le brouillon précédent
+    // ne doit pas repeupler l'éditeur par-dessus.
+    setPendingCreation(creation('file:///fresh.jpg'));
+    expect(peekEditorDraft()).toBeNull();
+    expect(peekPendingCreation()?.assets[0]?.uri).toBe('file:///fresh.jpg');
+  });
+
+  it('accepte un brouillon explicitement vidé', () => {
+    setEditorDraft(draft('file:///a.jpg'));
+    setEditorDraft(null);
+
+    expect(peekEditorDraft()).toBeNull();
   });
 });

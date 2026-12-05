@@ -114,7 +114,9 @@ import { ValueSlider } from '@/features/social/create/value-slider';
 import { fr } from '@/i18n/fr';
 import {
   consumePendingCreation,
+  peekEditorDraft,
   peekPendingCreation,
+  setEditorDraft,
   setPendingCreation,
   type SlideRef,
 } from '@/lib/pending-creation';
@@ -167,34 +169,52 @@ function adjustmentLabel(labelKey: string): string {
 export default function CreateEditScreen() {
   const insets = useSafeAreaInsets();
   /**
-   * Le lot précédent pose la création en attente : on la consomme une fois —
-   * le slot est libéré pour l'écran suivant — et, si ce montage est un
-   * remontage (Fast Refresh, restauration de route), la dernière création
-   * livrée prend le relais au lieu de `null`. Sinon `assets` repartait vide et
-   * l'éditeur rendait un carrousel sans média. Lu au rendu, donc un `useState`
-   * et non une ref : un ref ne survit pas au remontage qui est justement le cas
-   * à couvrir.
+   * Point de départ de l'écran, lu **une seule fois** : la création en attente
+   * (consommée une fois, slot libéré pour l'écran suivant) et, si ce montage est
+   * en fait un remontage, le brouillon laissé par l'instance précédente.
+   *
+   * Deux sources, deux rôles : la création dit quels médias ont été choisis,
+   * le brouillon dit ce que l'auteur en a fait (cadrage, texte, ordre, filtre).
+   * Sans lui, un remontage rendait le carrousel mais reperdait les retouches.
+   * Lu au rendu, donc un `useState` et non une ref : un ref ne survit pas au
+   * remontage qui est justement le cas à couvrir.
    */
-  const [creation] = useState(
-    () => consumePendingCreation() ?? peekPendingCreation(),
-  );
+  const [start] = useState(() => ({
+    creation: consumePendingCreation() ?? peekPendingCreation(),
+    // Un brouillon vide ne doit jamais prendre la main sur la création.
+    draft: (() => {
+      const found = peekEditorDraft();
+      return found && found.assets.length > 0 ? found : null;
+    })(),
+  }));
+  // La carte texte sélectionnée n'est pas reprise volontairement : après un
+  // remontage l'écran rouvre le média courant. La sélection est un état
+  // d'interaction, pas une composition à conserver.
+  const creation = start.creation;
   /**
    * Médias du carrousel : un état local, pas la liste figée du lot en attente —
    * l'éditeur y ajoute des photos (tuile « + » de la bandelette), et c'est la
-   * liste finale qui doit partir en publication.
+   * liste finale qui doit partir en publication. Le brouillon, lui, est déjà
+   * cette liste augmentée.
    */
-  const [assets, setAssets] = useState<PickedAttachment[]>(() => creation?.assets ?? []);
-  const [filter, setFilter] = useState<string | null>(creation?.filter ?? null);
-  const [filterIntensity, setFilterIntensity] = useState(
-    creation?.filterIntensity ?? 100,
+  const [assets, setAssets] = useState<PickedAttachment[]>(
+    () => start.draft?.assets ?? creation?.assets ?? [],
   );
-  const [edits, setEdits] = useState<EditedMedia[]>(() =>
-    assets.map((asset) => pristineMedia(asset.uri)),
+  const [filter, setFilter] = useState<string | null>(() =>
+    start.draft ? start.draft.filter : (creation?.filter ?? null),
+  );
+  const [filterIntensity, setFilterIntensity] = useState(
+    () => start.draft?.filterIntensity ?? creation?.filterIntensity ?? 100,
+  );
+  const [edits, setEdits] = useState<EditedMedia[]>(
+    () => start.draft?.edits ?? assets.map((asset) => pristineMedia(asset.uri)),
   );
   // Ordre des diapositives (médias + cartes texte) : le média n'est qu'une
   // référence par `uri`, la carte porte son contenu — jamais d'index croisé.
-  const [slideOrder, setSlideOrder] = useState<SlideRef[]>(() =>
-    assets.map((asset) => ({ kind: 'media' as const, uri: asset.uri })),
+  const [slideOrder, setSlideOrder] = useState<SlideRef[]>(
+    () =>
+      start.draft?.slideOrder ??
+      assets.map((asset) => ({ kind: 'media' as const, uri: asset.uri })),
   );
   /**
    * Carte texte sélectionnée dans la bandelette : `index` reste l'index des
@@ -248,7 +268,20 @@ export default function CreateEditScreen() {
       setSelectedTextId(pending.id);
     }, []),
   );
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => start.draft?.index ?? 0);
+  /**
+   * Brouillon de session : reflète l'état courant pour qu'un remontage
+   * (Fast Refresh, restauration de route) retrouve les retouches. Écrit dans un
+   * effet, **sans `setState`** : l'appel n'assigne qu'une variable de module, il
+   * ne re-rend aucun composant — d'où l'absence de debounce, alors même qu'il
+   * part à chaque frappe.
+   */
+  useEffect(() => {
+    if (assets.length === 0) {
+      return;
+    }
+    setEditorDraft({ assets, edits, slideOrder, index, filter, filterIntensity });
+  }, [assets, edits, slideOrder, index, filter, filterIntensity]);
   /**
    * Position de la diapositive affichée dans `slideOrder` : la carte texte
    * sélectionnée, sinon le média courant — pour le compteur `x / n`.
