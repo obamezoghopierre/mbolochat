@@ -408,7 +408,7 @@ describe('Publications avec médias (e2e)', () => {
         .send(body);
 
     it('réordonne puis retire des médias, en recalculant le format', async () => {
-      const author = await register('Retoucheusa');
+      const author = await register('Retoucheuse');
       const a = await readyAsset(author, { kind: 'image', mime: 'image/png', bytes: await png() });
       const b = await readyAsset(author, { kind: 'image', mime: 'image/png', bytes: await png() });
       const clip = await readyAsset(author, { kind: 'video', mime: 'video/mp4', bytes: await mp4() });
