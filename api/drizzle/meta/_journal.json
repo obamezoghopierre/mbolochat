@@ -568,6 +568,13 @@
       "when": 1796479799364,
       "tag": "0080_media_text_align",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796513990683,
+      "tag": "0081_media_video_trim_cover",
+      "breakpoints": true
     }
   ]
 }

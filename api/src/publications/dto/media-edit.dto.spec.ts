@@ -43,6 +43,9 @@ describe('normalizeMediaEdit', () => {
         textRotation: null,
         adjustments: null,
         mirrored: false,
+        trimStartMs: null,
+        trimEndMs: null,
+        coverAssetId: null,
       },
     });
   });

@@ -1696,6 +1696,24 @@ export const publicationMedia = pgTable(
      * `null` = poster automatique du worker. Le média n'est jamais retraité.
      */
     posterKey: text('poster_key'),
+    /**
+     * Fenêtre de lecture d'une vidéo (début/fin, en millisecondes dans le
+     * fichier d'origine) : même contrat que `publications.soundStartMs`, le
+     * fichier n'est jamais retraité, seule la lecture est bornée. Les deux
+     * colonnes vont ensemble ; `null` sur les deux = vidéo entière.
+     */
+    trimStartMs: integer('trim_start_ms'),
+    trimEndMs: integer('trim_end_ms'),
+    /**
+     * Couverture personnalisée d'une vidéo : image téléversée par l'auteur
+     * (frame extraite côté client), stockée comme un `media_assets` de type
+     * image ordinaire. Prioritaire sur `posterKey` et sur le poster
+     * automatique du worker. `set null` : la suppression de l'image ne doit
+     * pas bloquer ni emporter la publication.
+     */
+    coverAssetId: text('cover_asset_id').references(() => mediaAssets.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1810,6 +1828,11 @@ export const publicationMedia = pgTable(
     check(
       'publication_media_adjustments_vignette_check',
       sql`${table.adjustments} is null or ((${table.adjustments}->>'vignette')::numeric between 0 and 100)`,
+    ),
+    // Fenêtre de lecture vidéo : les deux bornes vont ensemble, sinon rien.
+    check(
+      'publication_media_trim_check',
+      sql`(${table.trimStartMs} is null and ${table.trimEndMs} is null) or (${table.trimStartMs} >= 0 and ${table.trimEndMs} > ${table.trimStartMs})`,
     ),
     // Nature de la diapositive : seules deux valeurs ont un sens.
     check(

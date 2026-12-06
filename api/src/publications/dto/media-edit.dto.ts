@@ -316,6 +316,32 @@ export class MediaEditDto {
   @IsOptional()
   @IsBoolean({ message: 'Le miroir doit être un booléen.' })
   mirrored?: boolean;
+
+  /**
+   * Début de la fenêtre de lecture d'une vidéo, en millisecondes dans le
+   * fichier d'origine. Va avec `trimEndMs` ; une paire incohérente retombe
+   * sur « vidéo entière » — voir `normalizeMediaTrim`.
+   */
+  @IsOptional()
+  @IsInt({ message: 'Le début de la découpe doit être un entier.' })
+  @Min(0, { message: 'Le début de la découpe doit être positif.' })
+  trimStartMs?: number | null;
+
+  /** Fin de la fenêtre de lecture d'une vidéo, en millisecondes. */
+  @IsOptional()
+  @IsInt({ message: 'La fin de la découpe doit être un entier.' })
+  @Min(0, { message: 'La fin de la découpe doit être positive.' })
+  trimEndMs?: number | null;
+
+  /**
+   * Couverture personnalisée d'une vidéo : identifiant d'un `media_assets`
+   * image déjà téléversé par l'auteur (frame extraite côté client).
+   * Prioritaire sur le poster automatique du worker. Le serveur vérifie la
+   * propriété et le type à l'enregistrement (service), pas ici.
+   */
+  @IsOptional()
+  @IsString({ message: 'La couverture doit être un identifiant.' })
+  coverAssetId?: string | null;
 }
 
 export const MEDIA_SLIDE_KINDS = ['media', 'text'] as const;
@@ -438,6 +464,9 @@ export interface MediaEdit {
   textRotation: number | null;
   adjustments: MediaAdjustments | null;
   mirrored: boolean;
+  trimStartMs: number | null;
+  trimEndMs: number | null;
+  coverAssetId: string | null;
 }
 
 /** Composition d'un média jamais touché : rendu brut, rien à stocker. */
@@ -457,6 +486,9 @@ export function pristineMediaEdit(): MediaEdit {
     textRotation: null,
     adjustments: null,
     mirrored: false,
+    trimStartMs: null,
+    trimEndMs: null,
+    coverAssetId: null,
   };
 }
 
@@ -493,6 +525,32 @@ export function normalizeAdjustments(
     touched = touched || value !== 0;
   }
   return touched ? result : null;
+}
+
+/**
+ * Normalise la fenêtre de lecture d'une vidéo : les deux bornes vont
+ * ensemble, arrondies à la milliseconde entière. Toute paire incohérente
+ * (borne manquante, négative, ou fin ≤ début) retombe sur « vidéo entière »
+ * plutôt que de faire échouer l'enregistrement — un client fautif ne doit
+ * pas bloquer la publication, seulement perdre la découpe.
+ */
+export function normalizeMediaTrim(
+  trimStartMs: number | null | undefined,
+  trimEndMs: number | null | undefined,
+): { trimStartMs: number | null; trimEndMs: number | null } {
+  if (
+    trimStartMs === null ||
+    trimStartMs === undefined ||
+    trimEndMs === null ||
+    trimEndMs === undefined ||
+    !Number.isFinite(trimStartMs) ||
+    !Number.isFinite(trimEndMs) ||
+    trimStartMs < 0 ||
+    trimEndMs <= trimStartMs
+  ) {
+    return { trimStartMs: null, trimEndMs: null };
+  }
+  return { trimStartMs: Math.round(trimStartMs), trimEndMs: Math.round(trimEndMs) };
 }
 
 /**
@@ -540,6 +598,8 @@ export function normalizeMediaEdit(
       textRotation: normalizeMediaTextRotation(edit.textRotation, text),
       adjustments: normalizeAdjustments(edit.adjustments),
       mirrored: edit.mirrored === true,
+      ...normalizeMediaTrim(edit.trimStartMs, edit.trimEndMs),
+      coverAssetId: edit.coverAssetId?.trim() ? edit.coverAssetId.trim() : null,
     },
   };
 }
