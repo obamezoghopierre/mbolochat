@@ -758,6 +758,22 @@ export class PublicationsService {
       }
       const mediaSpecs = slideSpecs.filter(isMediaSpec);
       const primaryAsset = mediaSpecs[0]?.asset ?? null;
+      // Couverture personnalisée : réservée au média unique d'une vidéo,
+      // comme `posterKey`. Résolue ici (dans la transaction) parce qu'elle
+      // doit vérifier la propriété de l'asset référencé, contrairement au
+      // simple format de `posterKey`. L'identifiant demandé est cherché sur
+      // tous les médias (pas seulement le premier) pour que le garde
+      // `slideCount !== 1` produise le bon message même sur un carrousel.
+      const requestedCoverAssetId =
+        mediaSpecs.find((spec) => spec.edit.coverAssetId)?.edit.coverAssetId ??
+        null;
+      const validatedCoverAssetId = await this.resolveCoverAssetId(
+        tx,
+        authorId,
+        requestedCoverAssetId,
+        primaryAsset?.kind,
+        slideSpecs.length,
+      );
 
       if (slideSpecs.length === 0 && effectiveCaption.length === 0) {
         throw new BadRequestException(
@@ -913,6 +929,15 @@ export class PublicationsService {
                   // La couverture ne concerne que le média unique d'une vidéo.
                   posterKey:
                     slideSpecs.length === 1 ? (posterKey ?? null) : null,
+                  // Fenêtre de lecture : lecture seule, jamais un retraitement
+                  // du fichier. Sans objet sur une image.
+                  trimStartMs:
+                    spec.asset.kind === 'video' ? (spec.edit.trimStartMs ?? null) : null,
+                  trimEndMs:
+                    spec.asset.kind === 'video' ? (spec.edit.trimEndMs ?? null) : null,
+                  // Couverture personnalisée, déjà validée ci-dessus.
+                  coverAssetId:
+                    slideSpecs.length === 1 ? validatedCoverAssetId : null,
                 },
           ),
         );
@@ -1309,6 +1334,9 @@ export class PublicationsService {
           adjustments: MediaAdjustments | null;
           mirrored: boolean;
           posterKey: string | null;
+          trimStartMs: number | null;
+          trimEndMs: number | null;
+          coverAssetId: string | null;
           textSlide?: null;
         }
       | {
@@ -1358,6 +1386,9 @@ export class PublicationsService {
           adjustments: publicationMedia.adjustments,
           mirrored: publicationMedia.mirrored,
           posterKey: publicationMedia.posterKey,
+          trimStartMs: publicationMedia.trimStartMs,
+          trimEndMs: publicationMedia.trimEndMs,
+          coverAssetId: publicationMedia.coverAssetId,
           kind: mediaAssets.kind,
         })
         .from(publicationMedia)
@@ -1414,60 +1445,77 @@ export class PublicationsService {
           dto.posterKey,
           mediaSlides.length,
         );
-        nextMedia = mediaSlides.map((slide): NextMediaEntry => {
-          if (slide.slideKind === 'text') {
-            if (slide.id && !currentTextIds.has(slide.id)) {
-              throw new BadRequestException('Diapositive texte introuvable.');
+        nextMedia = await Promise.all(
+          mediaSlides.map(async (slide): Promise<NextMediaEntry> => {
+            if (slide.slideKind === 'text') {
+              if (slide.id && !currentTextIds.has(slide.id)) {
+                throw new BadRequestException('Diapositive texte introuvable.');
+              }
+              if (!slide.textSlide) {
+                throw new BadRequestException(
+                  'Le contenu de la diapositive texte est requis.',
+                );
+              }
+              return {
+                slideKind: 'text',
+                id: slide.id ?? null,
+                assetId: null,
+                textSlide: toTextSlideContent(slide.textSlide),
+              };
             }
-            if (!slide.textSlide) {
-              throw new BadRequestException(
-                'Le contenu de la diapositive texte est requis.',
-              );
+            const existing = byAssetId.get(slide.assetId!) ?? null;
+            // Composition fusionnée (diapositive fournie, sinon actuelle) puis
+            // normalisée une fois : les bornes `x + w ≤ 1` ne sont pas
+            // exprimables en décorateur.
+            const normalized = normalizeMediaEdit({
+              crop: slide.crop ?? existing?.crop ?? undefined,
+              rotation: (slide.rotation ??
+                existing?.rotation) as MediaEditDto['rotation'],
+              altText: slide.altText ?? existing?.altText,
+              text: slide.text ?? existing?.text,
+              textScale: slide.textScale ?? existing?.textScale,
+              textFont: slide.textFont ?? existing?.textFont,
+              textColor: slide.textColor ?? existing?.textColor,
+              textStyle: slide.textStyle ?? existing?.textStyle,
+              textAlign: slide.textAlign ?? existing?.textAlign,
+              textX: slide.textX ?? existing?.textX,
+              textY: slide.textY ?? existing?.textY,
+              textRotation: slide.textRotation ?? existing?.textRotation,
+              adjustments: slide.adjustments ?? existing?.adjustments,
+              mirrored: slide.mirrored ?? existing?.mirrored,
+              trimStartMs: slide.trimStartMs ?? existing?.trimStartMs,
+              trimEndMs: slide.trimEndMs ?? existing?.trimEndMs,
+              coverAssetId: slide.coverAssetId ?? existing?.coverAssetId,
+            });
+            if (!normalized.ok) {
+              throw new BadRequestException(normalized.message);
             }
+            // Couverture : résolue ici, comme à la création — elle doit
+            // vérifier la propriété de l'asset référencé, contrairement au
+            // simple format de `posterKey`.
+            const validatedCoverAssetId = await this.resolveCoverAssetId(
+              this.db,
+              viewerId,
+              normalized.value.coverAssetId,
+              existing?.kind ?? undefined,
+              mediaSlides.length,
+            );
             return {
-              slideKind: 'text',
-              id: slide.id ?? null,
-              assetId: null,
-              textSlide: toTextSlideContent(slide.textSlide),
+              slideKind: 'media',
+              id: null,
+              assetId: slide.assetId!,
+              textSlide: null,
+              ...normalized.value,
+              // La couverture ne concerne que le média unique d'une vidéo.
+              posterKey:
+                mediaSlides.length === 1
+                  ? (slidesPosterKey ?? existing?.posterKey ?? null)
+                  : null,
+              coverAssetId:
+                mediaSlides.length === 1 ? validatedCoverAssetId : null,
             };
-          }
-          const existing = byAssetId.get(slide.assetId!) ?? null;
-          // Composition fusionnée (diapositive fournie, sinon actuelle) puis
-          // normalisée une fois : les bornes `x + w ≤ 1` ne sont pas
-          // exprimables en décorateur.
-          const normalized = normalizeMediaEdit({
-            crop: slide.crop ?? existing?.crop ?? undefined,
-            rotation: (slide.rotation ??
-              existing?.rotation) as MediaEditDto['rotation'],
-            altText: slide.altText ?? existing?.altText,
-            text: slide.text ?? existing?.text,
-            textScale: slide.textScale ?? existing?.textScale,
-            textFont: slide.textFont ?? existing?.textFont,
-            textColor: slide.textColor ?? existing?.textColor,
-            textStyle: slide.textStyle ?? existing?.textStyle,
-            textAlign: slide.textAlign ?? existing?.textAlign,
-            textX: slide.textX ?? existing?.textX,
-            textY: slide.textY ?? existing?.textY,
-            textRotation: slide.textRotation ?? existing?.textRotation,
-            adjustments: slide.adjustments ?? existing?.adjustments,
-            mirrored: slide.mirrored ?? existing?.mirrored,
-          });
-          if (!normalized.ok) {
-            throw new BadRequestException(normalized.message);
-          }
-          return {
-            slideKind: 'media',
-            id: null,
-            assetId: slide.assetId!,
-            textSlide: null,
-            ...normalized.value,
-            // La couverture ne concerne que le média unique d'une vidéo.
-            posterKey:
-              mediaSlides.length === 1
-                ? (slidesPosterKey ?? existing?.posterKey ?? null)
-                : null,
-          };
-        });
+          }),
+        );
         removedAssetIds = Array.from(currentMediaAssetIds).filter(
           (id) => !requestedAssetIds.includes(id),
         );
@@ -1526,6 +1574,13 @@ export class PublicationsService {
             posterKey:
               requested.length === 1
                 ? (byId.get(assetId)?.posterKey ?? null)
+                : null,
+            // Fenêtre de lecture : suit le média, comme les réglages.
+            trimStartMs: byId.get(assetId)?.trimStartMs ?? null,
+            trimEndMs: byId.get(assetId)?.trimEndMs ?? null,
+            coverAssetId:
+              requested.length === 1
+                ? (byId.get(assetId)?.coverAssetId ?? null)
                 : null,
           }));
           // Les cartes texte déjà publiées survivent à une retouche par le
@@ -1587,6 +1642,9 @@ export class PublicationsService {
         adjustments: MediaAdjustments | null;
         mirrored: boolean;
         posterKey: string | null;
+        trimStartMs: number | null;
+        trimEndMs: number | null;
+        coverAssetId: string | null;
       }
     > | null = null;
     // `mediaSlides` porte sa propre composition par diapositive et impose la
@@ -1619,6 +1677,9 @@ export class PublicationsService {
               adjustments: publicationMedia.adjustments,
               mirrored: publicationMedia.mirrored,
               posterKey: publicationMedia.posterKey,
+              trimStartMs: publicationMedia.trimStartMs,
+              trimEndMs: publicationMedia.trimEndMs,
+              coverAssetId: publicationMedia.coverAssetId,
             })
             .from(publicationMedia)
             .where(eq(publicationMedia.publicationId, publicationId))
@@ -1632,14 +1693,35 @@ export class PublicationsService {
       // La couverture ne concerne qu'une vidéo seule.
       const finalCount = nextMedia?.length ?? currentMedia.length;
       const posterKey = this.resolvePosterKey(dto.posterKey, finalCount);
+      // Normalisé une seule fois par entrée : la validation de la couverture
+      // (ci-dessous) a besoin de la valeur déjà normalisée, sans la recalculer.
+      const normalizedEdits = currentMedia.map((entry, index) => {
+        const normalized = edits?.[index]
+          ? normalizeMediaEdit(edits[index])
+          : null;
+        if (normalized && !normalized.ok) {
+          throw new BadRequestException(normalized.message);
+        }
+        return normalized;
+      });
+      // Couverture : le format actuel (ou celui résultant d'un réordonnancement
+      // déjà décidé ci-dessus) dit si le média restant est une vidéo. Résolue
+      // contre `this.db` : ce chemin s'exécute avant l'ouverture de la transaction.
+      const requestedCoverAssetId = normalizedEdits.reduce<string | null>(
+        (found, normalized) =>
+          found ?? (normalized?.ok ? normalized.value.coverAssetId : null),
+        null,
+      );
+      const validatedCoverAssetId = await this.resolveCoverAssetId(
+        this.db,
+        viewerId,
+        requestedCoverAssetId,
+        (nextFormat ?? row.format) === 'video' ? 'video' : undefined,
+        finalCount,
+      );
       mediaComposition = new Map(
         currentMedia.flatMap((entry, index) => {
-          const normalized = edits?.[index]
-            ? normalizeMediaEdit(edits[index])
-            : null;
-          if (normalized && !normalized.ok) {
-            throw new BadRequestException(normalized.message);
-          }
+          const normalized = normalizedEdits[index];
           // Une diapositive texte n'a pas d'asset : elle n'entre pas dans la
           // composition des médias (index `edits` toujours aligné, l'entrée
           // est simplement ignorée).
@@ -1692,6 +1774,15 @@ export class PublicationsService {
                     : finalCount === 1
                       ? entry.posterKey
                       : null,
+                trimStartMs: normalized?.ok
+                  ? normalized.value.trimStartMs
+                  : entry.trimStartMs,
+                trimEndMs: normalized?.ok
+                  ? normalized.value.trimEndMs
+                  : entry.trimEndMs,
+                coverAssetId: finalCount === 1
+                  ? (normalized?.ok ? validatedCoverAssetId : entry.coverAssetId)
+                  : null,
               },
             ],
           ];
@@ -1864,6 +1955,15 @@ export class PublicationsService {
                   posterKey:
                     mediaComposition?.get(entry.assetId)?.posterKey ??
                     entry.posterKey,
+                  trimStartMs:
+                    mediaComposition?.get(entry.assetId)?.trimStartMs ??
+                    entry.trimStartMs,
+                  trimEndMs:
+                    mediaComposition?.get(entry.assetId)?.trimEndMs ??
+                    entry.trimEndMs,
+                  coverAssetId:
+                    mediaComposition?.get(entry.assetId)?.coverAssetId ??
+                    entry.coverAssetId,
                   position,
                 },
           ),
@@ -3406,6 +3506,56 @@ export class PublicationsService {
       throw new BadRequestException('Couverture inconnue.');
     }
     return clean;
+  }
+
+  /**
+   * Valide la couverture personnalisée d'une vidéo : doit référencer une
+   * image prête, appartenant à l'auteur, et seule une publication à un
+   * média (une vidéo) peut en avoir une — jamais un carrousel. Contrairement
+   * à `resolvePosterKey` (qui ne vérifie qu'un format de libellé), la
+   * couverture pointe un asset distinct : sans ce contrôle, un client
+   * pourrait référencer l'image de n'importe quel autre compte.
+   */
+  private async resolveCoverAssetId(
+    tx: Database | Parameters<Parameters<Database['transaction']>[0]>[0],
+    authorId: string,
+    coverAssetId: string | null,
+    primaryAssetKind: string | undefined,
+    slideCount: number,
+  ): Promise<string | null> {
+    if (coverAssetId === null) {
+      return null;
+    }
+    if (slideCount !== 1) {
+      throw new BadRequestException(
+        'La couverture personnalisée ne s’applique pas à un carrousel.',
+      );
+    }
+    if (primaryAssetKind !== 'video') {
+      throw new BadRequestException(
+        'La couverture personnalisée ne s’applique qu’à une vidéo seule.',
+      );
+    }
+    const [cover] = await tx
+      .select({
+        id: mediaAssets.id,
+        kind: mediaAssets.kind,
+        status: mediaAssets.status,
+      })
+      .from(mediaAssets)
+      .where(
+        and(
+          eq(mediaAssets.id, coverAssetId),
+          eq(mediaAssets.ownerId, authorId),
+          isNull(mediaAssets.deletedAt),
+        ),
+      );
+    if (!cover || cover.kind !== 'image' || cover.status !== 'ready') {
+      throw new BadRequestException(
+        'Couverture introuvable ou pas encore prête.',
+      );
+    }
+    return cover.id;
   }
 
   private async assertVisible(

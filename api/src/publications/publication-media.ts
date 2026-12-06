@@ -24,7 +24,12 @@ export interface PublicationMediaView {
   url: string | null;
   /** Variante basse qualité d'une vidéo, pour les réseaux mobiles. */
   lowUrl: string | null;
-  /** Image fixe d'une vidéo (variante `poster`). */
+  /**
+   * Couverture affichée d'une vidéo, déjà résolue avec sa priorité : la
+   * couverture personnalisée de l'auteur (`coverAssetId`) d'abord, puis le
+   * libellé de variante choisi (`posterKey`), puis le poster automatique du
+   * worker. `null` pour une image ou tant qu'aucun poster n'existe encore.
+   */
   posterUrl: string | null;
   /** Vignette légère (320 px) pour les grilles — images uniquement. */
   thumbUrl: string | null;
@@ -71,6 +76,20 @@ export interface PublicationMediaView {
   adjustments: MediaAdjustments | null;
   /** Miroir horizontal, appliqué après la rotation. */
   mirrored: boolean;
+  /**
+   * Fenêtre de lecture d'une vidéo (début/fin, en millisecondes dans le
+   * fichier d'origine) : lecture seule, jamais un retraitement du fichier.
+   * `null` sur les deux = vidéo entière.
+   */
+  trimStartMs: number | null;
+  trimEndMs: number | null;
+  /**
+   * Identifiant brut de la couverture personnalisée choisie par l'auteur
+   * (un `media_assets` image), pour que l'éditeur sache ce qui est
+   * sélectionné. Le rendu affiché est dans `posterUrl`, déjà résolu avec sa
+   * priorité. `null` = pas de couverture personnalisée.
+   */
+  coverAssetId: string | null;
 }
 
 /**
@@ -123,6 +142,23 @@ function findVariant(asset: AssetRow, labels: string[]): MediaVariant | null {
   return null;
 }
 
+/**
+ * Variante dont le libellé correspond exactement à `label` (ex. `posterKey`
+ * choisi par l'auteur). Distinct de `findVariant` : ici on ne veut PAS de
+ * repli vers une autre variante, un libellé qui ne correspond à rien doit
+ * retomber sur l'appelant, pas sur une variante différente de celle demandée.
+ */
+function findVariantByLabel(
+  asset: AssetRow,
+  label: string,
+): MediaVariant | null {
+  return (
+    (asset.variants ?? []).find(
+      (variant) => variant.label === label && Boolean(variant.url),
+    ) ?? null
+  );
+}
+
 /** Clé de stockage d'une variante, avec repli pour les lignes sans `key`. */
 function variantKey(
   variant: MediaVariant,
@@ -131,8 +167,24 @@ function variantKey(
   return variant.key ?? resolver.keyFromPublicUrl(variant.url);
 }
 
+/** Résout une clé de stockage selon le niveau de diffusion. */
+async function resolveKeyUrl(
+  key: string | null,
+  resolver: MediaUrlResolver,
+  access: MediaAccess,
+): Promise<string | null> {
+  if (!key) {
+    return null;
+  }
+  return access === 'public' ? resolver.publicUrl(key) : resolver.presignGet(key);
+}
+
 /**
- * Résout les deux URL d'un asset selon le niveau de diffusion.
+ * Résout les URL d'un asset selon le niveau de diffusion (média principal,
+ * variante basse qualité, vignette). La couverture d'une vidéo est résolue à
+ * part par `resolveCoverUrl`, parce qu'elle dépend de données propres à la
+ * ligne `publication_media` (`posterKey`, `coverAssetId`), pas seulement de
+ * l'asset.
  *
  * Aucun repli d'un contenu `signed` vers son URL publique : si la clé n'est pas
  * retrouvable, le média est rendu sans URL et le client affiche son état
@@ -145,7 +197,6 @@ async function resolveUrls(
 ): Promise<{
   url: string | null;
   lowUrl: string | null;
-  posterUrl: string | null;
   thumbUrl: string | null;
 }> {
   const main =
@@ -154,38 +205,60 @@ async function resolveUrls(
       : findVariant(asset, IMAGE_PREFERENCE);
   const low =
     asset.kind === 'video' ? findVariant(asset, VIDEO_LOW_PREFERENCE) : null;
-  const poster =
-    asset.kind === 'video' ? findVariant(asset, POSTER_PREFERENCE) : null;
   const thumb =
     asset.kind === 'video' ? null : findVariant(asset, THUMB_PREFERENCE);
   // Sans variante (image sans worker, vidéo non transcodée) : l'original.
   const mainKey = main ? variantKey(main, resolver) : asset.storageKey;
   const lowKey = low ? variantKey(low, resolver) : null;
-  const posterKey = poster ? variantKey(poster, resolver) : null;
   const thumbKey = thumb ? variantKey(thumb, resolver) : null;
   const ready = asset.status === 'ready';
 
-  if (access === 'public') {
-    return {
-      url: ready && mainKey ? resolver.publicUrl(mainKey) : null,
-      lowUrl: ready && lowKey ? resolver.publicUrl(lowKey) : null,
-      posterUrl: posterKey ? resolver.publicUrl(posterKey) : null,
-      thumbUrl: ready && thumbKey ? resolver.publicUrl(thumbKey) : null,
-    };
-  }
-
-  const [url, lowUrl, posterUrl, thumbUrl] = await Promise.all([
-    ready && mainKey ? resolver.presignGet(mainKey) : Promise.resolve(null),
-    ready && lowKey ? resolver.presignGet(lowKey) : Promise.resolve(null),
-    posterKey ? resolver.presignGet(posterKey) : Promise.resolve(null),
-    ready && thumbKey ? resolver.presignGet(thumbKey) : Promise.resolve(null),
+  const [url, lowUrl, thumbUrl] = await Promise.all([
+    resolveKeyUrl(ready ? mainKey : null, resolver, access),
+    resolveKeyUrl(ready ? lowKey : null, resolver, access),
+    resolveKeyUrl(ready ? thumbKey : null, resolver, access),
   ]);
-  return { url, lowUrl, posterUrl, thumbUrl };
+  return { url, lowUrl, thumbUrl };
+}
+
+/**
+ * Résout la couverture affichée d'une vidéo, avec sa priorité :
+ * 1. couverture personnalisée de l'auteur (`coverAsset`, une image prête) ;
+ * 2. variante dont le libellé correspond exactement à `posterKeyLabel` ;
+ * 3. poster automatique du worker.
+ *
+ * `null` pour une image (`asset.kind !== 'video'` et aucune couverture
+ * personnalisée), ou tant qu'aucune de ces trois sources n'existe encore.
+ */
+async function resolveCoverUrl(
+  asset: AssetRow,
+  posterKeyLabel: string | null,
+  coverAsset: AssetRow | null,
+  resolver: MediaUrlResolver,
+  access: MediaAccess,
+): Promise<string | null> {
+  if (coverAsset && coverAsset.status === 'ready') {
+    const variant = findVariant(coverAsset, IMAGE_PREFERENCE);
+    const key = variant ? variantKey(variant, resolver) : coverAsset.storageKey;
+    const resolved = await resolveKeyUrl(key, resolver, access);
+    if (resolved) {
+      return resolved;
+    }
+  }
+  if (asset.kind !== 'video') {
+    return null;
+  }
+  const poster =
+    (posterKeyLabel ? findVariantByLabel(asset, posterKeyLabel) : null) ??
+    findVariant(asset, POSTER_PREFERENCE);
+  const posterKey = poster ? variantKey(poster, resolver) : null;
+  return resolveKeyUrl(posterKey, resolver, access);
 }
 
 /**
  * Charge les médias d'un lot de publications, en une requête par table.
- * Utilisé par le détail et par le fil pour éviter une requête par publication.
+ * Utilisé par le détail, le fil et l'aperçu public pour éviter une requête
+ * par publication.
  *
  * `accessFor` décide, publication par publication, si l'URL peut être publique
  * ou doit être signée. L'appelant connaît la visibilité, la modération et le
@@ -221,6 +294,10 @@ export async function loadPublicationMedia(
       rotation: publicationMedia.rotation,
       adjustments: publicationMedia.adjustments,
       mirrored: publicationMedia.mirrored,
+      posterKey: publicationMedia.posterKey,
+      trimStartMs: publicationMedia.trimStartMs,
+      trimEndMs: publicationMedia.trimEndMs,
+      coverAssetId: publicationMedia.coverAssetId,
       slideKind: publicationMedia.slideKind,
       textSlide: publicationMedia.textSlide,
       asset: mediaAssets,
@@ -238,12 +315,48 @@ export async function loadPublicationMedia(
     )
     .orderBy(publicationMedia.position);
 
+  // Couvertures personnalisées : chargées en un lot séparé, comme l'asset
+  // principal — elles pointent une ligne `media_assets` distincte (une image),
+  // pas une variante de la vidéo elle-même.
+  const coverAssetIds = Array.from(
+    new Set(
+      rows
+        .map((row) => row.coverAssetId)
+        .filter((id): id is string => id !== null),
+    ),
+  );
+  const coverAssetsById = new Map<string, AssetRow>();
+  if (coverAssetIds.length > 0) {
+    const coverAssets = await db
+      .select()
+      .from(mediaAssets)
+      .where(
+        and(inArray(mediaAssets.id, coverAssetIds), isNull(mediaAssets.deletedAt)),
+      );
+    for (const asset of coverAssets) {
+      coverAssetsById.set(asset.id, asset);
+    }
+  }
+
   for (const row of rows) {
     const access = resolver ? accessFor(row.publicationId) : 'signed';
     const urls =
       row.asset && resolver
         ? await resolveUrls(row.asset, resolver, access)
-        : { url: null, lowUrl: null, posterUrl: null, thumbUrl: null };
+        : { url: null, lowUrl: null, thumbUrl: null };
+    const coverAsset = row.coverAssetId
+      ? (coverAssetsById.get(row.coverAssetId) ?? null)
+      : null;
+    const posterUrl =
+      row.asset && resolver
+        ? await resolveCoverUrl(
+            row.asset,
+            row.posterKey,
+            coverAsset,
+            resolver,
+            access,
+          )
+        : null;
     const list = result.get(row.publicationId) ?? [];
     list.push({
       id: row.id,
@@ -256,7 +369,7 @@ export async function loadPublicationMedia(
       durationMs: row.asset?.durationMs ?? null,
       url: urls.url,
       lowUrl: urls.lowUrl,
-      posterUrl: urls.posterUrl,
+      posterUrl,
       thumbUrl: urls.thumbUrl,
       altText: row.altText,
       text: row.text ?? null,
@@ -272,6 +385,9 @@ export async function loadPublicationMedia(
       rotation: row.rotation ?? 0,
       adjustments: row.adjustments ?? null,
       mirrored: row.mirrored ?? false,
+      trimStartMs: row.trimStartMs ?? null,
+      trimEndMs: row.trimEndMs ?? null,
+      coverAssetId: row.coverAssetId ?? null,
       slideKind: row.slideKind,
       textSlide: row.textSlide ?? null,
     });
