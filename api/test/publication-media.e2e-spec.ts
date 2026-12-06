@@ -119,6 +119,27 @@ describe('Publications avec médias (e2e)', () => {
     return { ...response.body.user, token: response.body.accessToken as string };
   };
 
+  /**
+   * Vide la file `media_jobs` jusqu'à épuisement. La base e2e est partagée
+   * entre toutes les suites, et `runOnce(10)` réclame les jobs les plus
+   * anciens d'abord : un seul passage peut être entièrement absorbé par des
+   * jobs hérités d'une suite précédente, laissant l'asset du test en
+   * `uploaded`. Le premier passage absorbe le stock, le suivant traite le
+   * nôtre. Un lot entièrement en échec interrompt avec une erreur explicite
+   * plutôt que de boucler (les échecs repartent avec un délai de relance).
+   */
+  const drainMediaJobs = async (): Promise<void> => {
+    for (;;) {
+      const { claimed, failed } = await worker.runOnce(10);
+      if (claimed === 0) {
+        return;
+      }
+      if (claimed === failed) {
+        throw new Error(`Jobs média en échec (${failed}) pendant le drain.`);
+      }
+    }
+  };
+
   /** Téléverse un média et le rend `ready` via le vrai worker. */
   const readyAsset = async (
     actor: { token: string },
@@ -138,7 +159,7 @@ describe('Publications avec médias (e2e)', () => {
       .post(`/media/uploads/${ticket.body.id}/complete`)
       .set('Authorization', `Bearer ${actor.token}`)
       .expect(201);
-    await worker.runOnce(10);
+    await drainMediaJobs();
     const read = await request(app.getHttpServer())
       .get(`/media/uploads/${ticket.body.id}`)
       .set('Authorization', `Bearer ${actor.token}`)
@@ -313,7 +334,7 @@ describe('Publications avec médias (e2e)', () => {
       .expect(200);
 
     // Le worker exécute le job `cleanup` mis en file par la suppression.
-    await worker.runOnce(10);
+    await drainMediaJobs();
 
     const [row] = await db.select().from(mediaAssets).where(eq(mediaAssets.id, assetId));
     expect(row.deletedAt).not.toBeNull();
@@ -387,7 +408,7 @@ describe('Publications avec médias (e2e)', () => {
         .send(body);
 
     it('réordonne puis retire des médias, en recalculant le format', async () => {
-      const author = await register('Retoucheuse');
+      const author = await register('Retoucheusa');
       const a = await readyAsset(author, { kind: 'image', mime: 'image/png', bytes: await png() });
       const b = await readyAsset(author, { kind: 'image', mime: 'image/png', bytes: await png() });
       const clip = await readyAsset(author, { kind: 'video', mime: 'video/mp4', bytes: await mp4() });
