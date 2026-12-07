@@ -1,13 +1,51 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { AppModule } from '../src/app.module.js';
 import { DRIZZLE, type Database } from '../src/db/db.module.js';
-import { mediaAssets, publicationMedia } from '../src/db/schema.js';
+import { mediaAssets, mediaJobs, publicationMedia } from '../src/db/schema.js';
+
+/**
+ * Auteurs créés par cette suite. Sert à retirer leurs jobs média avant de
+ * rendre la base partagée aux suites suivantes (voir `purgeQueuedAudioJobs`).
+ */
+const createdUserIds: string[] = [];
+
+/**
+ * Retire les jobs `video_audio` mis en file par les publications de cette suite.
+ *
+ * Ses vidéos sont insérées directement en base : aucun objet n'existe dans le
+ * stockage, donc l'extraction de piste ne peut jamais aboutir. Laissés en
+ * attente, ces jobs occupent la tête de `media_jobs` — file partagée par toutes
+ * les suites e2e — et `worker.runOnce(10)` les réclame avant les médias des
+ * suites suivantes, qui restent alors `uploaded` (voir
+ * `publication-media.e2e-spec`). Même précaution que `sounds.e2e-spec`.
+ */
+const purgeQueuedAudioJobs = async (db: Database): Promise<void> => {
+  if (createdUserIds.length === 0) {
+    return;
+  }
+  const assets = await db
+    .select({ id: mediaAssets.id })
+    .from(mediaAssets)
+    .where(inArray(mediaAssets.ownerId, createdUserIds));
+  if (assets.length === 0) {
+    return;
+  }
+  await db.delete(mediaJobs).where(
+    and(
+      eq(mediaJobs.kind, 'video_audio'),
+      inArray(
+        mediaJobs.assetId,
+        assets.map((asset) => asset.id),
+      ),
+    ),
+  );
+};
 
 /**
  * Fenêtre de lecture et couverture personnalisée d'une vidéo (migration 0081).
@@ -35,6 +73,8 @@ describe('Vidéo : fenêtre de lecture et couverture (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Avant `close()` : la purge a besoin de la connexion à la base.
+    await purgeQueuedAudioJobs(db);
     await app.close();
   });
 
@@ -51,6 +91,7 @@ describe('Vidéo : fenêtre de lecture et couverture (e2e)', () => {
         gender: 'FEMALE',
       })
       .expect(201);
+    createdUserIds.push(response.body.user.id as string);
     return {
       id: response.body.user.id as string,
       token: response.body.accessToken as string,
@@ -189,6 +230,8 @@ describe('Vidéo : fenêtre et couverture à la mise à jour (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Avant `close()` : la purge a besoin de la connexion à la base.
+    await purgeQueuedAudioJobs(db);
     await app.close();
   });
 
@@ -205,6 +248,7 @@ describe('Vidéo : fenêtre et couverture à la mise à jour (e2e)', () => {
         gender: 'FEMALE',
       })
       .expect(201);
+    createdUserIds.push(response.body.user.id as string);
     return {
       id: response.body.user.id as string,
       token: response.body.accessToken as string,
@@ -406,6 +450,8 @@ describe('Vidéo : lecture de la couverture et de la fenêtre (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Avant `close()` : la purge a besoin de la connexion à la base.
+    await purgeQueuedAudioJobs(db);
     await app.close();
   });
 
@@ -422,6 +468,7 @@ describe('Vidéo : lecture de la couverture et de la fenêtre (e2e)', () => {
         gender: 'FEMALE',
       })
       .expect(201);
+    createdUserIds.push(response.body.user.id as string);
     return {
       id: response.body.user.id as string,
       token: response.body.accessToken as string,
