@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
+import { MAX_VIDEO_DURATION_MS } from '@/features/media/mediaLimits';
+
 import {
   MIN_TRIM_DURATION_MS,
   clampTrimRange,
   formatTrimTime,
+  initialTrimRange,
   isFullTrimRange,
   moveTrimEnd,
   moveTrimStart,
@@ -14,9 +17,31 @@ import {
  *
  * Ces calculs décident de ce que l'auteur entend et de ce qui part au serveur :
  * une fenêtre hors bornes ou des poignées croisées produiraient un extrait
- * illisible (voire refusé par la contrainte `CHECK` côté base). D'où des cas
- * chiffrés, aux valeurs extrêmes comprises.
+ * illisible. Les cas chiffrés couvrent aussi la limite de trois minutes.
  */
+describe('initialTrimRange', () => {
+  it('couvre entièrement une vidéo plus courte que trois minutes', () => {
+    expect(initialTrimRange(60_000)).toEqual({
+      startMs: 0,
+      endMs: 60_000,
+    });
+  });
+
+  it('couvre entièrement une vidéo de trois minutes', () => {
+    expect(initialTrimRange(MAX_VIDEO_DURATION_MS)).toEqual({
+      startMs: 0,
+      endMs: MAX_VIDEO_DURATION_MS,
+    });
+  });
+
+  it('propose les trois premières minutes d’une vidéo plus longue', () => {
+    expect(initialTrimRange(600_000)).toEqual({
+      startMs: 0,
+      endMs: MAX_VIDEO_DURATION_MS,
+    });
+  });
+});
+
 describe('clampTrimRange', () => {
   it('laisse une fenêtre déjà valide inchangée', () => {
     expect(clampTrimRange({ startMs: 2000, endMs: 6000 }, 10_000)).toEqual({
@@ -26,12 +51,10 @@ describe('clampTrimRange', () => {
   });
 
   it('ramène une fenêtre hors bornes dans [0, durée]', () => {
-    // Fin au-delà de la vidéo : elle est ramenée à sa durée réelle.
     expect(clampTrimRange({ startMs: 5000, endMs: 9000 }, 8000)).toEqual({
       startMs: 5000,
       endMs: 8000,
     });
-    // Début négatif : il retombe sur 0.
     expect(clampTrimRange({ startMs: -500, endMs: 3000 }, 10_000)).toEqual({
       startMs: 0,
       endMs: 3000,
@@ -46,7 +69,6 @@ describe('clampTrimRange', () => {
   });
 
   it('ne dépasse jamais la durée, même pour une vidéo plus courte que l’écart minimal', () => {
-    // 500 ms de vidéo : l'écart minimal effectif est la vidéo entière.
     expect(clampTrimRange({ startMs: 0, endMs: 500 }, 500)).toEqual({
       startMs: 0,
       endMs: 500,
@@ -66,6 +88,13 @@ describe('clampTrimRange', () => {
       endMs: 5001,
     });
   });
+
+  it('réduit à trois minutes une fenêtre plus longue', () => {
+    expect(clampTrimRange({ startMs: 60_000, endMs: 500_000 }, 600_000)).toEqual({
+      startMs: 60_000,
+      endMs: 60_000 + MAX_VIDEO_DURATION_MS,
+    });
+  });
 });
 
 describe('moveTrimStart', () => {
@@ -77,7 +106,6 @@ describe('moveTrimStart', () => {
   });
 
   it('ne laisse jamais le début croiser la fin', () => {
-    // Valeur très au-delà de la fin : bornée à fin − écart minimal.
     expect(moveTrimStart({ startMs: 2000, endMs: 5000 }, 999_999, 10_000)).toEqual({
       startMs: 4000,
       endMs: 5000,
@@ -88,6 +116,19 @@ describe('moveTrimStart', () => {
     expect(moveTrimStart({ startMs: 2000, endMs: 5000 }, -100, 10_000)).toEqual({
       startMs: 0,
       endMs: 5000,
+    });
+  });
+
+  it('ne crée jamais une fenêtre supérieure à trois minutes', () => {
+    expect(
+      moveTrimStart(
+        { startMs: 200_000, endMs: 300_000 },
+        0,
+        600_000,
+      ),
+    ).toEqual({
+      startMs: 300_000 - MAX_VIDEO_DURATION_MS,
+      endMs: 300_000,
     });
   });
 });
@@ -101,7 +142,6 @@ describe('moveTrimEnd', () => {
   });
 
   it('ne laisse jamais la fin croiser le début', () => {
-    // Valeur sous le début : bornée à début + écart minimal.
     expect(moveTrimEnd({ startMs: 2000, endMs: 5000 }, -100, 10_000)).toEqual({
       startMs: 2000,
       endMs: 2000 + MIN_TRIM_DURATION_MS,
@@ -114,11 +154,54 @@ describe('moveTrimEnd', () => {
       endMs: 10_000,
     });
   });
+
+  it('ne crée jamais une fenêtre supérieure à trois minutes', () => {
+    expect(
+      moveTrimEnd(
+        { startMs: 100_000, endMs: 200_000 },
+        500_000,
+        600_000,
+      ),
+    ).toEqual({
+      startMs: 100_000,
+      endMs: 100_000 + MAX_VIDEO_DURATION_MS,
+    });
+  });
+
+  it('déplace progressivement une fenêtre de trois minutes dans une source longue', () => {
+    const initial = initialTrimRange(600_000);
+    const movedStart = moveTrimStart(initial, 60_000, 600_000);
+
+    expect(movedStart).toEqual({
+      startMs: 60_000,
+      endMs: MAX_VIDEO_DURATION_MS,
+    });
+    expect(moveTrimEnd(movedStart, 300_000, 600_000)).toEqual({
+      startMs: 60_000,
+      endMs: 60_000 + MAX_VIDEO_DURATION_MS,
+    });
+
+    const movedEnd = moveTrimEnd(initial, 120_000, 600_000);
+
+    expect(movedEnd).toEqual({
+      startMs: 0,
+      endMs: 120_000,
+    });
+    expect(moveTrimStart(movedEnd, 60_000, 600_000)).toEqual({
+      startMs: 60_000,
+      endMs: 120_000,
+    });
+  });
 });
 
 describe('isFullTrimRange', () => {
   it('reconnaît la vidéo entière', () => {
     expect(isFullTrimRange({ startMs: 0, endMs: 10_000 }, 10_000)).toBe(true);
+  });
+
+  it('ne considère pas la fenêtre initiale plafonnée comme une vidéo entière', () => {
+    expect(isFullTrimRange(initialTrimRange(600_000), 600_000)).toBe(false);
+    expect(isFullTrimRange(initialTrimRange(MAX_VIDEO_DURATION_MS), MAX_VIDEO_DURATION_MS)).toBe(true);
   });
 
   it('refuse toute fenêtre plus étroite', () => {
@@ -127,7 +210,6 @@ describe('isFullTrimRange', () => {
   });
 
   it('tolère une fenêtre qui déborde légèrement', () => {
-    // Bornée à l'ouverture : -1 et 10 001 ne sont pas un vrai choix de découpe.
     expect(isFullTrimRange({ startMs: -1, endMs: 10_001 }, 10_000)).toBe(true);
   });
 });

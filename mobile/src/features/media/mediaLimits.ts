@@ -7,6 +7,12 @@ export const MAX_MEDIA_SELECTION = 9;
  */
 export const MAX_PUBLICATION_MEDIA = 10;
 
+/**
+ * Durée maximale d'une fenêtre vidéo publiée, alignée sur
+ * `MAX_VIDEO_DURATION_MS` côté serveur.
+ */
+export const MAX_VIDEO_DURATION_MS = 3 * 60 * 1000;
+
 const MB = 1024 * 1024;
 
 export const MAX_IMAGE_BYTES = 25 * MB;

@@ -1,7 +1,9 @@
+import { MAX_VIDEO_DURATION_MS } from '@/features/media/mediaLimits';
+
 /**
  * Fenêtre de lecture d'une vidéo (découpe début/fin), en millisecondes dans
  * le fichier d'origine. Lecture seule : aucune fonction d'ici ne retraite le
- * fichier, elles ne font que borner deux nombres — même contrat que
+ * fichier, elles ne font que borner deux nombres, même contrat que
  * `trimStartMs`/`trimEndMs` côté serveur (`media-edit.dto.ts`).
  *
  * Module pur, sans React Native : testable sous Node, comme `edit-crop.ts`.
@@ -28,10 +30,22 @@ function effectiveMinGap(durationMs: number): number {
   return Math.min(MIN_TRIM_DURATION_MS, Math.max(0, durationMs));
 }
 
+/** Durée maximale réellement applicable : jamais plus que la vidéo elle-même. */
+function effectiveMaxGap(durationMs: number): number {
+  return Math.min(MAX_VIDEO_DURATION_MS, Math.max(0, durationMs));
+}
+
+/**
+ * Fenêtre proposée à l'ouverture de l'outil : vidéo entière jusqu'à trois
+ * minutes, puis les trois premières minutes pour une source plus longue.
+ */
+export function initialTrimRange(durationMs: number): VideoTrimRange {
+  return clampTrimRange({ startMs: 0, endMs: durationMs }, durationMs);
+}
+
 /**
  * Ramène une fenêtre dans les bornes de la vidéo, avec un écart minimal entre
- * les deux poignées. Utilisée à l'ouverture de l'outil (une fenêtre venue
- * d'une vidéo plus courte que prévu ne doit jamais dépasser sa durée réelle).
+ * les deux poignées et une longueur maximale de trois minutes.
  */
 export function clampTrimRange(
   range: VideoTrimRange,
@@ -39,35 +53,57 @@ export function clampTrimRange(
 ): VideoTrimRange {
   const total = Math.max(0, durationMs);
   const minGap = effectiveMinGap(total);
-  const startMs = Math.min(Math.max(0, Math.round(range.startMs)), Math.max(0, total - minGap));
-  const endMs = Math.min(Math.max(startMs + minGap, Math.round(range.endMs)), total);
+  const maxGap = effectiveMaxGap(total);
+  const startMs = Math.min(
+    Math.max(0, Math.round(range.startMs)),
+    Math.max(0, total - minGap),
+  );
+  const endMs = Math.min(
+    Math.max(startMs + minGap, Math.round(range.endMs)),
+    total,
+    startMs + maxGap,
+  );
   return { startMs, endMs };
 }
 
-/** Déplace la poignée de début : ne dépasse jamais 0, ne croise jamais la fin. */
+/**
+ * Déplace la poignée de début sans toucher à la fin : elle reste dans la
+ * source, ne croise jamais la fin et ne crée jamais plus de trois minutes.
+ *
+ * Précondition : range est déjà une fenêtre valide produite par ce module.
+ */
 export function moveTrimStart(
   range: VideoTrimRange,
   nextStartMs: number,
   durationMs: number,
 ): VideoTrimRange {
   const minGap = effectiveMinGap(durationMs);
+  const maxGap = effectiveMaxGap(durationMs);
   const startMs = Math.max(
     0,
+    range.endMs - maxGap,
     Math.min(Math.round(nextStartMs), range.endMs - minGap),
   );
   return { startMs, endMs: range.endMs };
 }
 
-/** Déplace la poignée de fin : ne dépasse jamais la durée, ne croise jamais le début. */
+/**
+ * Déplace la poignée de fin sans toucher au début : elle reste dans la source,
+ * ne croise jamais le début et ne crée jamais plus de trois minutes.
+ *
+ * Précondition : range est déjà une fenêtre valide produite par ce module.
+ */
 export function moveTrimEnd(
   range: VideoTrimRange,
   nextEndMs: number,
   durationMs: number,
 ): VideoTrimRange {
   const minGap = effectiveMinGap(durationMs);
+  const maxGap = effectiveMaxGap(durationMs);
   const total = Math.max(0, durationMs);
   const endMs = Math.min(
     total,
+    range.startMs + maxGap,
     Math.max(Math.round(nextEndMs), range.startMs + minGap),
   );
   return { startMs: range.startMs, endMs };
