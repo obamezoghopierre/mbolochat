@@ -20,6 +20,7 @@ import { VideoTrimTrack } from '@/features/social/create/video-trim-track';
 import {
   clampTrimRange,
   formatTrimTime,
+  initialTrimRange,
   isFullTrimRange,
   type VideoTrimRange,
 } from '@/features/social/create/video-trim';
@@ -38,6 +39,12 @@ const TRIM_TIME_UPDATE_INTERVAL_S = 0.1;
  * la vidéo part entière vers l'éditeur et la fenêtre la rejoint via
  * pending-creation.
  *
+ * À l'ouverture, la fenêtre est :
+ * - les trois premières minutes si la vidéo dépasse cette durée ;
+ * - toute la vidéo sinon.
+ * Si une fenêtre a déjà été choisie (creation.videoTrim), l'écran rouvre
+ * sur cette fenêtre et non sur la valeur initiale.
+ *
  * Écart connu avec le flux complet d'Instagram : une vidéo filmée par
  * camera.tsx va directement à l'éditeur, car sa durée est mesurée à
  * l'horloge. L'accès à cet écran depuis l'éditeur sera ajouté avec l'outil
@@ -45,8 +52,9 @@ const TRIM_TIME_UPDATE_INTERVAL_S = 0.1;
  */
 export default function CreateTrimScreen() {
   const insets = useSafeAreaInsets();
-  // Lu sans consommer et sans reprendre lastConsumed : `edit.tsx` doit encore
-  // pouvoir consommer ce même lot frais après la découpe.
+  // Lu sans consommer le lot ni reprendre lastConsumed : `edit.tsx` consomme
+  // ce même lot lors de son propre montage, ce qui reste possible parce que
+  // peekFreshPendingCreation ne touche jamais à pending.
   const [creation] = useState(() => peekFreshPendingCreation());
   const asset =
     creation?.assets.length === 1 &&
@@ -56,9 +64,12 @@ export default function CreateTrimScreen() {
       : null;
   const durationMs = asset?.durationMs ?? 0;
 
-  const [range, setRange] = useState<VideoTrimRange>(() =>
-    clampTrimRange({ startMs: 0, endMs: durationMs }, durationMs),
-  );
+  const [range, setRange] = useState<VideoTrimRange>(() => {
+    if (creation?.videoTrim && durationMs > 0) {
+      return clampTrimRange(creation.videoTrim, durationMs);
+    }
+    return initialTrimRange(durationMs);
+  });
 
   const player = useVideoPlayer(asset?.uri ?? null, (instance) => {
     instance.muted = true;
