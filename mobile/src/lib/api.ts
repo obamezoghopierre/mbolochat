@@ -104,6 +104,19 @@ export interface PublicationMediaEdit {
   adjustments?: Partial<MediaAdjustments> | null;
   /** Miroir horizontal, appliqué après la rotation. */
   mirrored?: boolean;
+  /**
+   * Fenêtre de lecture d'une vidéo (début/fin, en millisecondes dans le
+   * fichier d'origine) : lecture seule, jamais un retraitement du fichier.
+   * Les deux vont ensemble ; absentes sur les deux = vidéo entière.
+   */
+  trimStartMs?: number | null;
+  trimEndMs?: number | null;
+  /**
+   * Couverture personnalisée d'une vidéo : identifiant d'un média image déjà
+   * téléversé (frame extraite côté client). Réservée au média unique d'une
+   * vidéo ; absente = poster automatique du worker.
+   */
+  coverAssetId?: string | null;
 }
 
 /**
@@ -413,6 +426,19 @@ export const api = {
       caption?: string;
       /** Médias gardés, dans le nouvel ordre (retirer / réordonner seulement). */
       mediaAssetIds?: string[];
+      /**
+       * Nouvelle composition des médias, alignée sur `mediaAssetIds` quand il
+       * est fourni, sinon sur l'ordre actuel. Seuls les médias déjà attachés
+       * sont concernés.
+       */
+      mediaEdits?: PublicationMediaEdit[];
+      /**
+       * Carrousel mixte photo/vidéo + cartes texte, prioritaire sur
+       * `mediaAssetIds`/`mediaEdits` quand fourni.
+       */
+      mediaSlides?: PublicationMediaSlide[];
+      /** Couverture choisie d'une vidéo seule (`poster` ou `poster:<n>`) ; `null` = poster automatique. */
+      posterKey?: string | null;
       commentsDisabled?: boolean;
       hideLikeCount?: boolean;
       textPages?: string[];

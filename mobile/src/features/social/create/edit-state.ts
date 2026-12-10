@@ -68,6 +68,17 @@ export interface EditedMedia {
   adjustments: MediaAdjustments;
   /** Miroir horizontal, appliqué après la rotation. */
   mirrored: boolean;
+  /**
+   * Fenêtre de lecture d'une vidéo, en millisecondes dans le fichier
+   * d'origine. Les deux vont ensemble ; `null` sur les deux = vidéo entière.
+   */
+  trimStartMs: number | null;
+  trimEndMs: number | null;
+  /**
+   * Couverture personnalisée d'une vidéo : identifiant d'un média image déjà
+   * téléversé (frame extraite côté client). `null` = poster automatique.
+   */
+  coverAssetId: string | null;
 }
 
 /** Composition initiale d'un média qui n'a jamais été modifié. */
@@ -88,6 +99,9 @@ export function pristineMedia(assetId: string): EditedMedia {
     textRotation: null,
     adjustments: { ...NEUTRAL_ADJUSTMENTS },
     mirrored: false,
+    trimStartMs: null,
+    trimEndMs: null,
+    coverAssetId: null,
   };
 }
 
@@ -99,7 +113,9 @@ export function isMediaEdited(media: EditedMedia): boolean {
     media.mirrored ||
     hasAdjustments(media.adjustments) ||
     (media.altText !== null && media.altText.trim().length > 0) ||
-    (media.text !== null && media.text.trim().length > 0)
+    (media.text !== null && media.text.trim().length > 0) ||
+    (media.trimStartMs !== null && media.trimEndMs !== null) ||
+    media.coverAssetId !== null
   );
 }
 
@@ -163,6 +179,15 @@ export function toMediaEdits(media: readonly EditedMedia[]): PublicationMediaEdi
         edit.textRotation = entry.textRotation;
       }
     }
+    // Les deux bornes vont ensemble, comme `textX`/`textY` : l'une sans
+    // l'autre ne veut rien dire et ne doit pas partir seule.
+    if (entry.trimStartMs !== null && entry.trimEndMs !== null) {
+      edit.trimStartMs = entry.trimStartMs;
+      edit.trimEndMs = entry.trimEndMs;
+    }
+    if (entry.coverAssetId !== null) {
+      edit.coverAssetId = entry.coverAssetId;
+    }
     return edit;
   });
 }
@@ -218,6 +243,29 @@ export function setAdjustment(
     return media;
   }
   return { ...media, adjustments: { ...media.adjustments, [key]: value } };
+}
+
+/** Règle la fenêtre de lecture d'une vidéo affichée (découpe début/fin). */
+export function setMediaTrim(
+  media: EditedMedia,
+  trimStartMs: number | null,
+  trimEndMs: number | null,
+): EditedMedia {
+  if (media.trimStartMs === trimStartMs && media.trimEndMs === trimEndMs) {
+    return media;
+  }
+  return { ...media, trimStartMs, trimEndMs };
+}
+
+/** Règle la couverture personnalisée d'une vidéo affichée. */
+export function setMediaCover(
+  media: EditedMedia,
+  coverAssetId: string | null,
+): EditedMedia {
+  if (media.coverAssetId === coverAssetId) {
+    return media;
+  }
+  return { ...media, coverAssetId };
 }
 
 /**

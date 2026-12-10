@@ -574,6 +574,16 @@ export interface PublicationMedia {
   adjustments?: MediaAdjustments | null;
   /** Miroir horizontal, appliqué après la rotation. */
   mirrored?: boolean;
+  /**
+   * Fenêtre de lecture d'une vidéo, en millisecondes.
+   * Les deux bornes vont toujours ensemble ; absentes ou null = vidéo entière.
+   * Le type les garde séparées pour rester compatible avec le DTO, tandis que
+   * toMediaEdits et le serveur neutralisent toute paire incomplète.
+   */
+  trimStartMs?: number | null;
+  trimEndMs?: number | null;
+  /** Identifiant de la couverture personnalisée choisie par l'auteur, `null` sinon. */
+  coverAssetId?: string | null;
   /** Nature de la diapositive : `media` (asset) ou `text` (carte sans objet). */
   slideKind: 'media' | 'text';
   /** Contenu d'une diapositive `slideKind = 'text'`, `null` sinon. */
