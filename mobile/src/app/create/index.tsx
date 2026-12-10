@@ -207,7 +207,9 @@ export default function CreatePickerScreen() {
         Alert.alert(fr.social.createMediaErrorTitle, rejected[0].reason);
       }
       setPendingCreation({ assets: files, filter: null });
-      router.push('/create/edit');
+      // Une seule vidéo sélectionnée : l'écran de découpe s'intercale avant
+      // l'éditeur, comme Instagram. Un carrousel ou une photo y vont direct.
+      router.push(files.length === 1 && files[0]?.kind === 'video' ? '/create/trim' : '/create/edit');
     } finally {
       setPublishing(false);
     }
@@ -232,7 +234,7 @@ export default function CreatePickerScreen() {
         return;
       }
       setPendingCreation({ assets: files, filter: null });
-      router.push('/create/edit');
+      router.push(files.length === 1 && files[0]?.kind === 'video' ? '/create/trim' : '/create/edit');
     } catch {
       Alert.alert(fr.social.createPublishErrorTitle, fr.social.createPublishError);
     } finally {

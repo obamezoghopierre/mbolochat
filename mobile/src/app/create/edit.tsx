@@ -207,9 +207,25 @@ export default function CreateEditScreen() {
   const [filterIntensity, setFilterIntensity] = useState(
     () => start.draft?.filterIntensity ?? creation?.filterIntensity ?? 100,
   );
-  const [edits, setEdits] = useState<EditedMedia[]>(
-    () => start.draft?.edits ?? assets.map((asset) => pristineMedia(asset.uri)),
-  );
+  const [edits, setEdits] = useState<EditedMedia[]>(() => {
+    if (start.draft) {
+      return start.draft.edits;
+    }
+    const pristine = assets.map((asset) => pristineMedia(asset.uri));
+    // Découpe choisie dans `/create/trim`, avant cet écran : elle ne
+    // s'applique qu'au média unique de ce lot (c'est la seule situation où
+    // cet écran est atteint).
+    if (creation?.videoTrim && pristine.length === 1) {
+      return [
+        {
+          ...pristine[0]!,
+          trimStartMs: creation.videoTrim.startMs,
+          trimEndMs: creation.videoTrim.endMs,
+        },
+      ];
+    }
+    return pristine;
+  });
   // Ordre des diapositives (médias + cartes texte) : le média n'est qu'une
   // référence par `uri`, la carte porte son contenu — jamais d'index croisé.
   const [slideOrder, setSlideOrder] = useState<SlideRef[]>(
@@ -1895,6 +1911,9 @@ export default function CreateEditScreen() {
           Une carte texte sélectionnée n'a pas d'outils média : ils sont
           désactivés, mais la barre reste — l'outil « Supprimer » doit rester
           accessible pour retirer la carte. */}
+      {/* Écart connu avec Instagram : l'outil « Découper » n'est pas encore
+          présent dans cette barre. Son branchement vers /create/trim relève
+          de l'étape 1.1 ; la caméra continue donc d'arriver directement ici. */}
       {tool === 'text' || tool === 'alt' ? null : (
       <View style={styles.bottomBar}>
         <ScrollView
