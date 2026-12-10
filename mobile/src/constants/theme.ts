@@ -141,6 +141,14 @@ export const Spacing = {
   soundTrimHandle: 4,
   /** Débord de la poignée au-dessus et au-dessous de la piste du sélecteur. */
   soundTrimHandleOverhang: 4,
+  /** Hauteur de la piste de découpe vidéo (deux poignées, zone de glissement). */
+  videoTrimTrack: 56,
+  /** Largeur d'une poignée de la découpe vidéo. */
+  videoTrimHandle: 4,
+  /** Débord d'une poignée au-dessus et au-dessous de la piste de découpe vidéo. */
+  videoTrimHandleOverhang: 4,
+  /** Zone tactile d'une poignée de découpe vidéo : la barre visible (4 px) est bien plus fine. */
+  videoTrimHandleTouchSize: 44,
 } as const;
 
 /** Marges latérales d'écran. */
@@ -315,6 +323,14 @@ export const FeedSurface = {
   soundTrimPlayed: "rgba(255,255,255,0.62)",
   /** Poignée du point de départ de l'extrait d'un son. */
   soundTrimHandle: "#FFFFFF",
+  /** Piste de la découpe vidéo : la vidéo entière, en retrait. */
+  videoTrimTrack: "rgba(255,255,255,0.22)",
+  /** Partie sélectionnée de la vidéo, entre les deux poignées. */
+  videoTrimSelected: "rgba(255,255,255,0.62)",
+  /** Poignée de la découpe vidéo (départ ou fin). */
+  videoTrimHandle: "#FFFFFF",
+  /** Voile sombre sur la partie de la vidéo exclue de la découpe. */
+  videoTrimDimmed: "rgba(0,0,0,0.55)",
   /** Disque de la page d'une piste : cercle sombre derrière la pochette, comme un vinyle. */
   soundDisc: "rgba(0,0,0,0.55)",
   glass: "rgba(255,255,255,0.16)",

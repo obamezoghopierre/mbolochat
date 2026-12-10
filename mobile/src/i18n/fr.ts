@@ -1384,6 +1384,12 @@ export const fr = {
     editMediaLabel: (index: number) => `Média ${index}`,
     /** Gestes de recadrage, lus par le lecteur d'écran. */
     editCropHint: 'Pince pour zoomer, glisse pour déplacer l’image.',
+    /** Outil de découpe vidéo (sélection d'une seule vidéo, avant l'éditeur). */
+    trimScreenTitle: 'Découper',
+    trimHint: 'Fais glisser les poignées pour choisir le début et la fin.',
+    trimStart: (time: string) => `Début : ${time}`,
+    trimEnd: (time: string) => `Fin : ${time}`,
+    trimNext: 'Suivant',
     /** Un média non pris en charge par l'éditeur. */
     editUnsupported: 'Ce média ne peut pas être modifié.',
     /** Miroir horizontal du média affiché. */
