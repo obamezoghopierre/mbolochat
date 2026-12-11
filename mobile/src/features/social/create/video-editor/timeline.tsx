@@ -42,18 +42,24 @@ interface TimelineProps {
 
 /** Rayon d'accroche d'une poignée, en points de part et d'autre du trait. */
 const HANDLE_REACH = 26;
+/** Part de la largeur où la tête de lecture reste centrée quand on zoome. */
+const FOCUS_EDGE = 0.5;
 
 type DragMode = 'scrub' | 'start' | 'end';
 
 /**
  * Timeline de l'éditeur : règle du temps, rushes, poignées de découpe, pistes
- * et tête de lecture, dans une seule surface gestuelle.
+ * et tête de lecture.
  *
  * Les rushes représentent le **rush entier** ; la fenêtre choisie est le
  * rectangle clair entre les deux poignées, le reste est assombri — comme
  * Instagram. Un seul geste sert à tout : près d'une poignée il découpe, ailleurs
- * il déplace la tête de lecture. La découpe n'est remontée à React qu'au
- * relâchement, pour ne pas reconstruire les vignettes à chaque image du geste.
+ * il déplace la tête de lecture. Le pincement zoome ; la vue suit alors ce
+ * qu'on manipule (tête de lecture ou poignée), sans geste de défilement
+ * séparé — c'est ce qui évite le conflit entre glisser et faire défiler.
+ *
+ * La découpe n'est remontée à React qu'au relâchement, pour ne pas reconstruire
+ * les vignettes à chaque image du geste.
  */
 export function Timeline({
   montage,
@@ -65,42 +71,69 @@ export function Timeline({
   onAddClip,
 }: TimelineProps) {
   const [width, setWidth] = useState(0);
+  /** Zoom relatif à « tout le rush tient dans la largeur » (1 → 8). */
+  const [zoom, setZoom] = useState(1);
   /** Fenêtre en cours de geste : l'affichage la suit, le montage l'ignore. */
   const [draft, setDraft] = useState<Trim | null>(null);
   const draftRef = useRef<Trim | null>(null);
   const baseTrim = useRef<Trim>({ startMs: 0, endMs: 0 });
   const mode = useRef<DragMode>('scrub');
+  const zoomBase = useRef(1);
+  const zoomLast = useRef(1);
+  /** Poignée en cours : la vue la suit pendant la découpe. */
+  const [activeHandle, setActiveHandle] = useState<'start' | 'end' | null>(null);
+  /**
+   * Vue figée pendant un glissement de la tête de lecture : sans cela, la vue
+   * se recentre sous le doigt et la lecture « court » après le geste.
+   */
+  const [frozenView, setFrozenView] = useState<number | null>(null);
 
   const placed = placedClips(montage)[0] ?? null;
   const clip = placed?.clip ?? null;
   const trackWidth = Math.max(0, width - VideoEditorMetrics.addButton - Spacing.two);
 
-  // Échelle : le rush entier tient dans la largeur, comme la timeline
-  // d'Instagram à son zoom par défaut. Le zoom viendra à l'étape suivante.
   const fullDurationMs = Math.max(clip?.durationMs ?? 0, placed?.trim.endMs ?? 0);
-  const pxPerSecond = fullDurationMs > 0 ? trackWidth / (fullDurationMs / 1000) : 0;
+  const viewDurationMs = fullDurationMs > 0 ? fullDurationMs / zoom : 0;
+  const pxPerSecond = viewDurationMs > 0 ? trackWidth / (viewDurationMs / 1000) : 0;
   const ticks = timelineTicks(fullDurationMs, pxPerSecond, VideoEditorMetrics.rulerLabelGap);
 
   const window = draft ?? placed?.trim ?? { startMs: 0, endMs: fullDurationMs };
   const windowDurationMs = Math.max(0, window.endMs - window.startMs);
+  const playheadMs = window.startMs + Math.min(timeMs, windowDurationMs);
+
+  // La vue suit la poignée en cours, sinon la tête de lecture : on reste
+  // toujours sur ce qu'on est en train de régler.
+  const focusMs =
+    activeHandle === 'start' && draft
+      ? draft.startMs
+      : activeHandle === 'end' && draft
+        ? draft.endMs
+        : playheadMs;
+  const maxViewStartMs = Math.max(0, fullDurationMs - viewDurationMs);
+  const viewStartMs = Math.min(
+    Math.max(focusMs - viewDurationMs * FOCUS_EDGE, 0),
+    maxViewStartMs,
+  );
+  const shownViewStartMs = frozenView ?? viewStartMs;
+  const offsetPx = msToPx(shownViewStartMs, pxPerSecond);
+  const contentWidth = Math.max(trackWidth, msToPx(fullDurationMs, pxPerSecond));
+
   const startX = msToPx(window.startMs, pxPerSecond);
   const endX = msToPx(window.endMs, pxPerSecond);
   const windowWidth = Math.max(0, endX - startX);
+  const playheadX = msToPx(playheadMs, pxPerSecond);
 
+  // Vignettes : un nombre fixe pour la largeur de la vue, étirées avec le zoom,
+  // afin de ne pas les redécoder à chaque pincement.
   const thumbCount = Math.max(3, Math.min(16, Math.round(trackWidth / 40)));
   const thumbs = useClipThumbnails(clip?.uri ?? null, fullDurationMs, thumbCount);
-
-  const playheadX = clampMs(
-    msToPx(window.startMs + Math.min(timeMs, windowDurationMs), pxPerSecond),
-    trackWidth,
-  );
 
   const beginAt = useCallback(
     (x: number) => {
       baseTrim.current = placed?.trim ?? { startMs: 0, endMs: fullDurationMs };
       if (pxPerSecond > 0) {
-        const handleStartX = msToPx(baseTrim.current.startMs, pxPerSecond);
-        const handleEndX = msToPx(baseTrim.current.endMs, pxPerSecond);
+        const handleStartX = msToPx(baseTrim.current.startMs, pxPerSecond) - offsetPx;
+        const handleEndX = msToPx(baseTrim.current.endMs, pxPerSecond) - offsetPx;
         if (Math.abs(x - handleStartX) <= HANDLE_REACH) {
           mode.current = 'start';
         } else if (Math.abs(x - handleEndX) <= HANDLE_REACH) {
@@ -111,17 +144,19 @@ export function Timeline({
       } else {
         mode.current = 'scrub';
       }
+      setActiveHandle(mode.current === 'scrub' ? null : mode.current);
+      setFrozenView(mode.current === 'scrub' ? viewStartMs : null);
       onScrubStart();
       if (mode.current !== 'scrub') {
         void Haptics.selectionAsync().catch(() => undefined);
       }
     },
-    [fullDurationMs, onScrubStart, placed, pxPerSecond],
+    [fullDurationMs, offsetPx, onScrubStart, placed, pxPerSecond, viewStartMs],
   );
 
   const updateAt = useCallback(
     (x: number) => {
-      const target = clampMs(pxToMs(x, pxPerSecond), fullDurationMs);
+      const target = clampMs(shownViewStartMs + pxToMs(x, pxPerSecond), fullDurationMs);
       if (mode.current === 'scrub') {
         const base = baseTrim.current;
         onScrub(Math.min(Math.max(target - base.startMs, 0), base.endMs - base.startMs));
@@ -131,11 +166,13 @@ export function Timeline({
       draftRef.current = next;
       setDraft(next);
     },
-    [fullDurationMs, onScrub, pxPerSecond],
+    [fullDurationMs, onScrub, pxPerSecond, shownViewStartMs],
   );
 
   const endAt = useCallback(() => {
     const next = draftRef.current;
+    setActiveHandle(null);
+    setFrozenView(null);
     if (next && mode.current !== 'scrub') {
       draftRef.current = null;
       setDraft(null);
@@ -146,7 +183,25 @@ export function Timeline({
     onScrubEnd();
   }, [onScrubEnd, onTrimChange]);
 
-  const gesture = Gesture.Pan()
+  const beginZoom = useCallback(() => {
+    zoomBase.current = zoom;
+  }, [zoom]);
+
+  const updateZoom = useCallback((scale: number) => {
+    const next = Math.min(
+      VideoEditorMetrics.timelineMaxZoom,
+      Math.max(1, zoomBase.current * scale),
+    );
+    // Un pincement émet des dizaines d'événements : on ne rend qu'au-delà d'un
+    // vingtième de zoom, ce qui reste fluide sans reconstruire la vue.
+    if (Math.abs(next - zoomLast.current) < 0.05) {
+      return;
+    }
+    zoomLast.current = next;
+    setZoom(next);
+  }, []);
+
+  const pan = Gesture.Pan()
     .minDistance(0)
     .onBegin((event) => {
       runOnJS(beginAt)(event.x);
@@ -157,6 +212,18 @@ export function Timeline({
     .onEnd(() => {
       runOnJS(endAt)();
     });
+
+  const pinch = Gesture.Pinch()
+    .onBegin(() => {
+      runOnJS(beginZoom)();
+    })
+    .onUpdate((event) => {
+      runOnJS(updateZoom)(event.scale);
+    });
+
+  // Le pincement a la priorité : à un doigt il échoue aussitôt et le glissement
+  // prend le relais, à deux doigts il zoome sans déplacer la tête de lecture.
+  const gesture = Gesture.Exclusive(pinch, pan);
 
   return (
     <View
@@ -175,8 +242,10 @@ export function Timeline({
       </View>
 
       <View style={styles.body}>
-        <GestureDetector gesture={gesture}>
-          <View style={[styles.area, { width: trackWidth }]} accessibilityLabel={fr.social.editsTrimHint}>
+        <View
+          style={[styles.viewport, { width: trackWidth }]}
+          accessibilityLabel={fr.social.editsTrimHint}>
+          <View style={{ width: contentWidth, transform: [{ translateX: -offsetPx }] }}>
             <View pointerEvents="none" style={styles.ruler} accessibilityLabel={fr.social.editsRuler}>
               {ticks.map((tick) => (
                 <View
@@ -224,9 +293,9 @@ export function Timeline({
               />
             </View>
 
-            <TrackRow icon={Volume2} label={fr.social.editsTrackOriginal} width={trackWidth} />
-            <TrackRow icon={Music2} label={fr.social.editsTrackMusic} width={trackWidth} />
-            <TrackRow icon={Type} label={fr.social.editsTrackText} width={trackWidth} />
+            <TrackRow icon={Volume2} label={fr.social.editsTrackOriginal} width={contentWidth} />
+            <TrackRow icon={Music2} label={fr.social.editsTrackMusic} width={contentWidth} />
+            <TrackRow icon={Type} label={fr.social.editsTrackText} width={contentWidth} />
 
             {/* Tête de lecture : le trait descend jusqu'à la dernière piste. */}
             <View
@@ -238,7 +307,12 @@ export function Timeline({
               <View style={styles.playheadHandle} />
             </View>
           </View>
-        </GestureDetector>
+
+          {/* Surface de geste : toute la vue, au-dessus du contenu défilant. */}
+          <GestureDetector gesture={gesture}>
+            <View style={StyleSheet.absoluteFill} />
+          </GestureDetector>
+        </View>
 
         <Pressable
           onPress={onAddClip}
@@ -301,9 +375,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: Spacing.two,
   },
-  area: {
-    position: 'relative',
-    gap: VideoEditorMetrics.trackGap,
+  // Fenêtre visible de la timeline : le contenu est plus large quand on zoome.
+  viewport: {
+    overflow: 'hidden',
   },
   ruler: {
     height: VideoEditorMetrics.rulerHeight,

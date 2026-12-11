@@ -164,9 +164,9 @@ réinventer, et remplace l'écran `/create/trim` qui n'existe pas encore.
 - [x] **Étape 0 bis** — branchement du contrat serveur : `trimStartMs`/`trimEndMs`/
       `coverAssetId` dans `PublicationMediaEdit`, lecture bornée à la fenêtre de
       découpe dans l'éditeur, envoi de la fenêtre dans `mediaEdits` au « Suivant » ;
-- [ ] **Étape 1** — timeline : zoom pincé, défilement, vignettes calées sur la
-      fenêtre ; lecture/pause, timecode et tête de lecture sont déjà branchés,
-      **annuler/rétablir restent inertes** ;
+- [x] **Étape 1** — timeline : pincement pour zoomer (×1 à ×8), vue qui suit la
+      tête de lecture ou la poignée en cours, figée pendant un glissement ;
+      lecture/pause et timecode branchés, **annuler/rétablir restent inertes** ;
 - [x] **Étape 2** — découpe réglable : poignées sur la bande de rushes (un seul
       geste : poignée ou tête de lecture), hors-fenêtre assombri, aimantation
       100 ms, bornes 500 ms / 3 min, durée de fenêtre au timecode ;

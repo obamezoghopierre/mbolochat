@@ -62,15 +62,17 @@ route n'est pas dans le dépôt).
 Chaque étape se termine par `tsc`, `expo lint`, `npm test` verts et un écran
 utilisable. On ne passe à la suivante qu'après vérification sur émulateur.
 
-### Étape 1 — Timeline : zoom, défilement, vignettes calées sur la fenêtre
+### Étape 1 — Timeline : zoom et suivi — **fait**
 
-- Zoom pincé (échelle px/s bornée), défilement horizontal synchronisé avec la
-  tête de lecture ; génération de vignettes limitée à la fenêtre de découpe
-  (`useClipThumbnails` prend déjà `uri` + durée).
-- **Fichiers** : `video-editor/timeline.tsx`, `use-clip-thumbnails.ts`,
-  `montage-time.ts` (échelle).
-- **Acceptation** : un rush de 3 min reste manipulable ; la tête suit le doigt
-  sans dépasser la fenêtre.
+- Pincement pour zoomer (×1 à ×8, sans reconstruire les vignettes), la vue suit
+  la poignée en cours de découpe, sinon la tête de lecture ; elle est figée
+  pendant un glissement de la tête pour que le geste ne « coure » pas après la
+  vue. Pas de geste de défilement séparé : c'est ce qui évite le conflit entre
+  glisser et faire défiler.
+- **Fichiers** : `video-editor/timeline.tsx`, `timelineMaxZoom` dans `theme.ts`.
+- **Acceptation** : un rush de 3 min reste manipulable, une seconde de rush
+  occupe assez de place pour poser une coupe précise, et le pincement ne
+  déplace jamais la tête de lecture.
 
 ### Étape 2 — Découpe réglable (remplace `/create/trim`) — **fait**
 
