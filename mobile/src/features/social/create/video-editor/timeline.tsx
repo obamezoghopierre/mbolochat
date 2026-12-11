@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     bottom: 0,
-    borderWidth: VideoEditorMetrics.cropBorderWidth,
+    borderWidth: VideoEditorMetrics.selectionBorder,
     borderColor: FeedSurface.videoEditorPlayhead,
     borderRadius: Radii.xs,
   },

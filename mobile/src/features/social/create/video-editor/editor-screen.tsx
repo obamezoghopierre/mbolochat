@@ -13,12 +13,13 @@ import { fr } from '@/i18n/fr';
 import { consumePendingCreation, setPendingCreation } from '@/lib/pending-creation';
 import type { PendingCreation } from '@/lib/pending-creation';
 
-import { demoClip, loadDemoClipUri } from './demo-clip';
+import { loadDemoClipUri } from './demo-clip';
 import { EditorTopBar } from './editor-top-bar';
 import {
   clipAspect,
   clipFromAttachment,
   createMontage,
+  demoClip,
   placedClips,
   playbackWindow,
   setClipDuration,

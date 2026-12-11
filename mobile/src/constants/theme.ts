@@ -787,6 +787,8 @@ export const VideoEditorMetrics = {
   playheadWidth: 2,
   playheadHandleWidth: 10,
   playheadHandleHeight: 18,
+  /** Épaisseur du liseré de la fenêtre de découpe. */
+  selectionBorder: 2,
   /** Zoom maximal de la timeline : au-delà, une seconde fait plus d'un écran. */
   timelineMaxZoom: 8,
   /** Dock d'outils : pastille carrée, libellé dessous, badge « NOUVEAU ». */

@@ -51,7 +51,7 @@ export function ToolDock({ insetBottom, onSelect }: ToolDockProps) {
             <View style={styles.tile}>
               <Icon icon={tool.icon} size={VideoEditorMetrics.toolIcon} color={FeedSurface.onMedia} />
             </View>
-            {tool.isNew ? (
+            {'isNew' in tool && tool.isNew ? (
               <View style={styles.badge}>
                 <ThemedText type="micro" style={styles.badgeText}>
                   {fr.social.editsNew}
