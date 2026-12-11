@@ -80,6 +80,53 @@ export const MEDIA_TEXT_STYLE_VALUES = [
   'shadow',
 ] as const;
 /**
+ * Animations du texte incrusté (panneau Animation de l'éditeur vidéo,
+ * migration `0082`) : les identifiants du catalogue, dans l'ordre du
+ * panneau. Le serveur vérifie seulement que l'animation existe.
+ */
+export const MEDIA_TEXT_ANIMATION_VALUES = [
+  'typewriter',
+  'pop',
+  'jump',
+  'step-by-step',
+  'step-fade',
+  'fade',
+  'zoom',
+  'float',
+  'hop',
+  'reveal',
+  'slide-right',
+  'flicker',
+  'karaoke-screen',
+  'emphasize',
+  'drift-up',
+  'loud',
+  'slide-left',
+  'fall',
+  'headline',
+  'slide-up',
+] as const;
+/**
+ * Effets du texte incrusté (panneau Effets, migration `0082`) : même
+ * contrat que les animations, autre catalogue.
+ */
+export const MEDIA_TEXT_EFFECT_VALUES = [
+  'hard-shadow',
+  'block-offset',
+  'neon',
+  'halo',
+  'shimmer',
+  'digital',
+  'dreamy',
+  'pixel',
+  'sparkle',
+  '3d-offset',
+  'black-offset',
+  'knockout',
+  'twinkle',
+  'stop-motion',
+] as const;
+/**
  * Alignements du texte incrusté : le même triplet que les posts texte et les
  * cartes texte de carrousel (`text_align` des uns, `align` des autres).
  * `center` vaut absence : c'est le rendu d'avant ce champ.
@@ -255,6 +302,24 @@ export class MediaEditDto {
     message: 'Le style du texte n’est pas un style connu.',
   })
   textStyle?: string | null;
+
+  /**
+   * Animation du texte incrusté (panneau Animation). Absente = immobile.
+   */
+  @IsOptional()
+  @IsIn(MEDIA_TEXT_ANIMATION_VALUES, {
+    message: 'L’animation du texte n’est pas une animation connue.',
+  })
+  textAnimation?: string | null;
+
+  /**
+   * Effet du texte incrusté (panneau Effets). Absent = aucun effet.
+   */
+  @IsOptional()
+  @IsIn(MEDIA_TEXT_EFFECT_VALUES, {
+    message: 'L’effet du texte n’est pas un effet connu.',
+  })
+  textEffect?: string | null;
 
   /**
    * Alignement du texte incrusté : `left`, `center` ou `right`. Absent =
@@ -455,6 +520,10 @@ export interface MediaEdit {
   textFont: string | null;
   textColor: string | null;
   textStyle: string | null;
+  /** Animation du texte incrusté ; `null` = immobile. */
+  textAnimation: string | null;
+  /** Effet du texte incrusté ; `null` = aucun effet. */
+  textEffect: string | null;
   /** Alignement du texte incrusté ; `null` = centré. */
   textAlign: string | null;
   /** Centre du texte en fractions du cadre ; `null` = centré. */
@@ -480,6 +549,8 @@ export function pristineMediaEdit(): MediaEdit {
     textFont: null,
     textColor: null,
     textStyle: null,
+    textAnimation: null,
+    textEffect: null,
     textAlign: null,
     textX: null,
     textY: null,
@@ -550,7 +621,10 @@ export function normalizeMediaTrim(
   ) {
     return { trimStartMs: null, trimEndMs: null };
   }
-  return { trimStartMs: Math.round(trimStartMs), trimEndMs: Math.round(trimEndMs) };
+  return {
+    trimStartMs: Math.round(trimStartMs),
+    trimEndMs: Math.round(trimEndMs),
+  };
 }
 
 /**
@@ -592,6 +666,8 @@ export function normalizeMediaEdit(
       textFont: normalizeMediaTextFont(edit.textFont, text),
       textColor: normalizeMediaTextColor(edit.textColor, text),
       textStyle: normalizeMediaTextStyle(edit.textStyle, text),
+      textAnimation: normalizeMediaTextAnimation(edit.textAnimation, text),
+      textEffect: normalizeMediaTextEffect(edit.textEffect, text),
       textAlign: normalizeMediaTextAlign(edit.textAlign, text),
       textX: normalizeMediaTextCenter(edit.textX, text),
       textY: normalizeMediaTextCenter(edit.textY, text),
@@ -641,6 +717,45 @@ export function normalizeMediaTextStyle(
   }
   const value = input.trim().toLowerCase();
   return (MEDIA_TEXT_STYLE_VALUES as readonly string[]).includes(value)
+    ? value
+    : null;
+}
+
+/**
+ * Normalise l'animation du texte incrusté : un des presets du panneau
+ * Animation. `null` (ou un preset inconnu) = immobile, le rendu d'origine.
+ *
+ * `null` aussi quand il n'y a pas de texte : une animation sans texte n'a
+ * pas de sens et ferait croire à une modification du média.
+ */
+export function normalizeMediaTextAnimation(
+  input: string | null | undefined,
+  text: string | null,
+): string | null {
+  if (text === null || typeof input !== 'string') {
+    return null;
+  }
+  const value = input.trim().toLowerCase();
+  return (MEDIA_TEXT_ANIMATION_VALUES as readonly string[]).includes(value)
+    ? value
+    : null;
+}
+
+/**
+ * Normalise l'effet du texte incrusté : un des presets du panneau Effets.
+ * `null` (ou un preset inconnu) = aucun effet, le rendu d'origine.
+ *
+ * `null` aussi quand il n'y a pas de texte, même raison que l'animation.
+ */
+export function normalizeMediaTextEffect(
+  input: string | null | undefined,
+  text: string | null,
+): string | null {
+  if (text === null || typeof input !== 'string') {
+    return null;
+  }
+  const value = input.trim().toLowerCase();
+  return (MEDIA_TEXT_EFFECT_VALUES as readonly string[]).includes(value)
     ? value
     : null;
 }

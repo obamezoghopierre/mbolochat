@@ -54,6 +54,10 @@ export interface PublicationMediaView {
   textColor: string | null;
   /** Style du texte incrusté (bouton « A »). `null` = texte nu. */
   textStyle: string | null;
+  /** Animation du texte incrusté. `null` = immobile. */
+  textAnimation: string | null;
+  /** Effet du texte incrusté. `null` = aucun effet. */
+  textEffect: string | null;
   /** Alignement du texte incrusté. `null` = centré. */
   textAlign: string | null;
   /**
@@ -176,7 +180,9 @@ async function resolveKeyUrl(
   if (!key) {
     return null;
   }
-  return access === 'public' ? resolver.publicUrl(key) : resolver.presignGet(key);
+  return access === 'public'
+    ? resolver.publicUrl(key)
+    : resolver.presignGet(key);
 }
 
 /**
@@ -286,6 +292,8 @@ export async function loadPublicationMedia(
       textFont: publicationMedia.textFont,
       textColor: publicationMedia.textColor,
       textStyle: publicationMedia.textStyle,
+      textAnimation: publicationMedia.textAnimation,
+      textEffect: publicationMedia.textEffect,
       textAlign: publicationMedia.textAlign,
       textX: publicationMedia.textX,
       textY: publicationMedia.textY,
@@ -331,7 +339,10 @@ export async function loadPublicationMedia(
       .select()
       .from(mediaAssets)
       .where(
-        and(inArray(mediaAssets.id, coverAssetIds), isNull(mediaAssets.deletedAt)),
+        and(
+          inArray(mediaAssets.id, coverAssetIds),
+          isNull(mediaAssets.deletedAt),
+        ),
       );
     for (const asset of coverAssets) {
       coverAssetsById.set(asset.id, asset);
@@ -377,6 +388,8 @@ export async function loadPublicationMedia(
       textFont: row.textFont ?? null,
       textColor: row.textColor ?? null,
       textStyle: row.textStyle ?? null,
+      textAnimation: row.textAnimation ?? null,
+      textEffect: row.textEffect ?? null,
       textAlign: row.textAlign ?? null,
       textX: row.textX ?? null,
       textY: row.textY ?? null,

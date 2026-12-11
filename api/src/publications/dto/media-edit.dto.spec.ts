@@ -37,6 +37,8 @@ describe('normalizeMediaEdit', () => {
         textFont: null,
         textColor: null,
         textStyle: null,
+        textAnimation: null,
+        textEffect: null,
         textAlign: null,
         textX: null,
         textY: null,
@@ -90,6 +92,35 @@ describe('normalizeMediaEdit', () => {
     expect(result.ok && result.value.text).toBe('Le cinéma gabonais\nest là');
   });
 
+  it('garde une animation et un effet connus avec le texte', () => {
+    const result = normalizeMediaEdit({
+      text: 'Salut',
+      textAnimation: 'pop',
+      textEffect: 'neon',
+    });
+    expect(result.ok && result.value.textAnimation).toBe('pop');
+    expect(result.ok && result.value.textEffect).toBe('neon');
+  });
+
+  it('ignore une animation ou un effet inconnu plutôt que de le stocker', () => {
+    const result = normalizeMediaEdit({
+      text: 'Salut',
+      textAnimation: 'explosion',
+      textEffect: 'arc-en-ciel',
+    });
+    expect(result.ok && result.value.textAnimation).toBeNull();
+    expect(result.ok && result.value.textEffect).toBeNull();
+  });
+
+  it('ignore animation et effet sans texte', () => {
+    expect(
+      normalizeMediaEdit({ textAnimation: 'fade', textEffect: 'halo' }),
+    ).toEqual({
+      ok: true,
+      value: pristineMediaEdit(),
+    });
+  });
+
   it('traite un texte incrusté vide ou fait de blancs comme absent', () => {
     expect(normalizeMediaEdit({ text: '' })).toEqual({
       ok: true,
@@ -140,7 +171,10 @@ describe('normalizeMediaEdit', () => {
   });
 
   it('ignore une police mal formée', () => {
-    const result = normalizeMediaEdit({ text: 'Titre', textFont: 'Comic Sans!' });
+    const result = normalizeMediaEdit({
+      text: 'Titre',
+      textFont: 'Comic Sans!',
+    });
     expect(result.ok && result.value.textFont).toBeNull();
   });
 

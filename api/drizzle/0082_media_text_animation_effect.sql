@@ -1,0 +1,4 @@
+ALTER TABLE "publication_media" ADD COLUMN "text_animation" text;--> statement-breakpoint
+ALTER TABLE "publication_media" ADD COLUMN "text_effect" text;--> statement-breakpoint
+ALTER TABLE "publication_media" ADD CONSTRAINT "publication_media_text_animation_check" CHECK ("publication_media"."text_animation" is null or "publication_media"."text_animation" in ('typewriter', 'pop', 'jump', 'step-by-step', 'step-fade', 'fade', 'zoom', 'float', 'hop', 'reveal', 'slide-right', 'flicker', 'karaoke-screen', 'emphasize', 'drift-up', 'loud', 'slide-left', 'fall', 'headline', 'slide-up'));--> statement-breakpoint
+ALTER TABLE "publication_media" ADD CONSTRAINT "publication_media_text_effect_check" CHECK ("publication_media"."text_effect" is null or "publication_media"."text_effect" in ('hard-shadow', 'block-offset', 'neon', 'halo', 'shimmer', 'digital', 'dreamy', 'pixel', 'sparkle', '3d-offset', 'black-offset', 'knockout', 'twinkle', 'stop-motion'));

@@ -550,6 +550,8 @@ export class PublicationsService {
         textFont: string | null;
         textColor: string | null;
         textStyle: string | null;
+        textAnimation: string | null;
+        textEffect: string | null;
         textAlign: string | null;
         textX: number | null;
         textY: number | null;
@@ -591,6 +593,8 @@ export class PublicationsService {
           textFont: publicationMedia.textFont,
           textColor: publicationMedia.textColor,
           textStyle: publicationMedia.textStyle,
+          textAnimation: publicationMedia.textAnimation,
+          textEffect: publicationMedia.textEffect,
           textAlign: publicationMedia.textAlign,
           textX: publicationMedia.textX,
           textY: publicationMedia.textY,
@@ -716,6 +720,8 @@ export class PublicationsService {
                   textFont: row.textFont,
                   textColor: row.textColor,
                   textStyle: row.textStyle,
+                  textAnimation: row.textAnimation,
+                  textEffect: row.textEffect,
                   textAlign: row.textAlign,
                   textX: row.textX,
                   textY: row.textY,
@@ -920,6 +926,8 @@ export class PublicationsService {
                   textFont: spec.edit.textFont ?? null,
                   textColor: spec.edit.textColor ?? null,
                   textStyle: spec.edit.textStyle ?? null,
+                  textAnimation: spec.edit.textAnimation ?? null,
+                  textEffect: spec.edit.textEffect ?? null,
                   textAlign: spec.edit.textAlign ?? null,
                   textX: spec.edit.textX ?? null,
                   textY: spec.edit.textY ?? null,
@@ -932,9 +940,13 @@ export class PublicationsService {
                   // Fenêtre de lecture : lecture seule, jamais un retraitement
                   // du fichier. Sans objet sur une image.
                   trimStartMs:
-                    spec.asset.kind === 'video' ? (spec.edit.trimStartMs ?? null) : null,
+                    spec.asset.kind === 'video'
+                      ? (spec.edit.trimStartMs ?? null)
+                      : null,
                   trimEndMs:
-                    spec.asset.kind === 'video' ? (spec.edit.trimEndMs ?? null) : null,
+                    spec.asset.kind === 'video'
+                      ? (spec.edit.trimEndMs ?? null)
+                      : null,
                   // Couverture personnalisée, déjà validée ci-dessus.
                   coverAssetId:
                     slideSpecs.length === 1 ? validatedCoverAssetId : null,
@@ -1325,6 +1337,8 @@ export class PublicationsService {
           textFont: string | null;
           textColor: string | null;
           textStyle: string | null;
+          textAnimation: string | null;
+          textEffect: string | null;
           textAlign: string | null;
           textX: number | null;
           textY: number | null;
@@ -1377,6 +1391,8 @@ export class PublicationsService {
           textFont: publicationMedia.textFont,
           textColor: publicationMedia.textColor,
           textStyle: publicationMedia.textStyle,
+          textAnimation: publicationMedia.textAnimation,
+          textEffect: publicationMedia.textEffect,
           textAlign: publicationMedia.textAlign,
           textX: publicationMedia.textX,
           textY: publicationMedia.textY,
@@ -1432,9 +1448,7 @@ export class PublicationsService {
           .filter((slide) => slide.slideKind === 'text' && slide.id)
           .map((slide) => slide.id!);
         if (new Set(requestedTextIds).size !== requestedTextIds.length) {
-          throw new BadRequestException(
-            'Diapositive texte fournie deux fois.',
-          );
+          throw new BadRequestException('Diapositive texte fournie deux fois.');
         }
         const byAssetId = new Map(
           current
@@ -1477,6 +1491,8 @@ export class PublicationsService {
               textFont: slide.textFont ?? existing?.textFont,
               textColor: slide.textColor ?? existing?.textColor,
               textStyle: slide.textStyle ?? existing?.textStyle,
+              textAnimation: slide.textAnimation ?? existing?.textAnimation,
+              textEffect: slide.textEffect ?? existing?.textEffect,
               textAlign: slide.textAlign ?? existing?.textAlign,
               textX: slide.textX ?? existing?.textX,
               textY: slide.textY ?? existing?.textY,
@@ -1559,6 +1575,8 @@ export class PublicationsService {
             textFont: byId.get(assetId)?.textFont ?? null,
             textColor: byId.get(assetId)?.textColor ?? null,
             textStyle: byId.get(assetId)?.textStyle ?? null,
+            textAnimation: byId.get(assetId)?.textAnimation ?? null,
+            textEffect: byId.get(assetId)?.textEffect ?? null,
             textAlign: byId.get(assetId)?.textAlign ?? null,
             textX: byId.get(assetId)?.textX ?? null,
             textY: byId.get(assetId)?.textY ?? null,
@@ -1633,6 +1651,8 @@ export class PublicationsService {
         textFont: string | null;
         textColor: string | null;
         textStyle: string | null;
+        textAnimation: string | null;
+        textEffect: string | null;
         textAlign: string | null;
         textX: number | null;
         textY: number | null;
@@ -1668,6 +1688,8 @@ export class PublicationsService {
               textFont: publicationMedia.textFont,
               textColor: publicationMedia.textColor,
               textStyle: publicationMedia.textStyle,
+              textAnimation: publicationMedia.textAnimation,
+              textEffect: publicationMedia.textEffect,
               textAlign: publicationMedia.textAlign,
               textX: publicationMedia.textX,
               textY: publicationMedia.textY,
@@ -1749,6 +1771,12 @@ export class PublicationsService {
                 textStyle: normalized?.ok
                   ? normalized.value.textStyle
                   : entry.textStyle,
+                textAnimation: normalized?.ok
+                  ? normalized.value.textAnimation
+                  : entry.textAnimation,
+                textEffect: normalized?.ok
+                  ? normalized.value.textEffect
+                  : entry.textEffect,
                 textAlign: normalized?.ok
                   ? normalized.value.textAlign
                   : entry.textAlign,
@@ -1780,9 +1808,12 @@ export class PublicationsService {
                 trimEndMs: normalized?.ok
                   ? normalized.value.trimEndMs
                   : entry.trimEndMs,
-                coverAssetId: finalCount === 1
-                  ? (normalized?.ok ? validatedCoverAssetId : entry.coverAssetId)
-                  : null,
+                coverAssetId:
+                  finalCount === 1
+                    ? normalized?.ok
+                      ? validatedCoverAssetId
+                      : entry.coverAssetId
+                    : null,
               },
             ],
           ];
@@ -1933,6 +1964,12 @@ export class PublicationsService {
                   textStyle:
                     mediaComposition?.get(entry.assetId)?.textStyle ??
                     entry.textStyle,
+                  textAnimation:
+                    mediaComposition?.get(entry.assetId)?.textAnimation ??
+                    entry.textAnimation,
+                  textEffect:
+                    mediaComposition?.get(entry.assetId)?.textEffect ??
+                    entry.textEffect,
                   textAlign:
                     mediaComposition?.get(entry.assetId)?.textAlign ??
                     entry.textAlign,

@@ -1674,6 +1674,19 @@ export const publicationMedia = pgTable(
      */
     textRotation: doublePrecision('text_rotation'),
     /**
+     * Animation du texte incrusté (panneau Animation de l'éditeur vidéo) :
+     * identifiant du catalogue (`typewriter`, `pop`, `fade`…). `null` =
+     * immobile, ce que portent les publications d'avant ce champ. Le serveur
+     * borne la liste (CHECK) ; le client retombe sur l'immobile si
+     * l'identifiant lui est inconnu.
+     */
+    textAnimation: text('text_animation'),
+    /**
+     * Effet du texte incrusté (panneau Effets : `hard-shadow`, `neon`,
+     * `halo`…). Même contrat que l'animation : `null` = aucun effet.
+     */
+    textEffect: text('text_effect'),
+    /**
      * Cadrage choisi dans l'éditeur, en fractions du média d'origine (0–1) :
      * la même valeur se rejoue à l'identique en aperçu et dans le fil, sans
      * jamais retraiter l'image. `null` = média entier, comportement historique.
@@ -1802,6 +1815,18 @@ export const publicationMedia = pgTable(
     check(
       'publication_media_text_rotation_check',
       sql`${table.textRotation} is null or ${table.textRotation} between -180 and 180`,
+    ),
+    // Animation du texte : un identifiant du catalogue de l'éditeur vidéo,
+    // rien d'autre — un preset retiré du catalogue laisserait une animation
+    // que personne ne sait rejouer, donc la contrainte tient la liste.
+    check(
+      'publication_media_text_animation_check',
+      sql`${table.textAnimation} is null or ${table.textAnimation} in ('typewriter', 'pop', 'jump', 'step-by-step', 'step-fade', 'fade', 'zoom', 'float', 'hop', 'reveal', 'slide-right', 'flicker', 'karaoke-screen', 'emphasize', 'drift-up', 'loud', 'slide-left', 'fall', 'headline', 'slide-up')`,
+    ),
+    // Effet du texte : même contrat que l'animation, autre catalogue.
+    check(
+      'publication_media_text_effect_check',
+      sql`${table.textEffect} is null or ${table.textEffect} in ('hard-shadow', 'block-offset', 'neon', 'halo', 'shimmer', 'digital', 'dreamy', 'pixel', 'sparkle', '3d-offset', 'black-offset', 'knockout', 'twinkle', 'stop-motion')`,
     ),
     // Réglages photo : chaque curseur reste dans son intervalle, et la vignette
     // ne peut pas être négative (elle n'ajoute pas de lumière).
