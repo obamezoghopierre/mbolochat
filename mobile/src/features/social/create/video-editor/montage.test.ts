@@ -203,7 +203,10 @@ describe('setMontageText', () => {
 
   it('garde les habillages déjà réglés', () => {
     const base = setMontageText(createMontage([clip('a', 1_000)], 'Essai'), 'Salut');
-    const dressed = { ...base, text: { ...base.text!, color: '#FFFC00', scale: 0.12 } };
+    const dressed = {
+      ...base,
+      text: { ...emptyMontageText(), text: 'Salut', color: '#FFFC00', scale: 0.12 },
+    };
     const next = setMontageText(dressed, 'Salut à tous');
     expect(next.text?.color).toBe('#FFFC00');
     expect(next.text?.scale).toBe(0.12);
