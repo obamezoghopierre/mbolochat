@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 
-import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { flushViewOutbox, recordView } from './view-outbox';
 
 /** En dessous, l'affichage n'est pas compté comme une vue (bruit de scroll). */
 export const MIN_TRACKED_WATCH_MS = 1_000;
@@ -40,6 +41,18 @@ export function FeedViewTracker({
     latest.current = { token, durationMs };
   }, [token, durationMs]);
 
+  // Vide la file des vues en attente au démarrage et à chaque retour au
+  // premier plan : les envois qui ont échoué (kill, coupure réseau) repartent.
+  useEffect(() => {
+    void flushViewOutbox();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        void flushViewOutbox();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
   useEffect(() => {
     if (!active) {
       return;
@@ -59,12 +72,10 @@ export function FeedViewTracker({
       }
       watchedMs.current = 0;
       const duration = current.durationMs;
-      void api
-        .recordView(current.token, publicationId, {
-          watchedMs: total,
-          completed: duration !== null && total >= duration * COMPLETION_RATIO,
-        })
-        .catch(() => undefined);
+      void recordView(current.token, publicationId, {
+        watchedMs: total,
+        completed: duration !== null && total >= duration * COMPLETION_RATIO,
+      });
     };
   }, [active, publicationId]);
 

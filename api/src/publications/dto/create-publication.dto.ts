@@ -13,7 +13,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { MediaEditDto } from './media-edit.dto.js';
+import {
+  MAX_CAROUSEL_SLIDES,
+  MediaEditDto,
+  MediaSlideDto,
+} from './media-edit.dto.js';
 
 /** Bornes nommées, alignées sur les futurs DTO mobiles. */
 /** Limite d'une publication texte, alignée sur les limites usuelles (~63 200 caractères). */
@@ -160,6 +164,14 @@ export class CreatePublicationDto {
   @ArrayMaxSize(10)
   @IsString({ each: true })
   assetIds?: string[];
+
+  /** Nouveau protocole unifié (média + texte) ; prioritaire sur assetIds/mediaEdits si fourni. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_CAROUSEL_SLIDES)
+  @ValidateNested({ each: true })
+  @Type(() => MediaSlideDto)
+  mediaSlides?: MediaSlideDto[];
 
   /**
    * Composition de chaque média (cadrage, rotation, texte alternatif),

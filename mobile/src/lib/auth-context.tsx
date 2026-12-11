@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { api } from './api';
 import { cache } from './cache';
 import { isTransientSessionError } from './auth-restore';
+import { refreshAccessToken } from './token-refresh';
 import { resetEmojiFavorites } from '@/features/emoji/useEmojiFavorites';
 import { resetRecentEmoji } from '@/features/emoji/useRecentEmoji';
 import { resetStickerLibrary } from '@/features/stickers/stickerLibrary';
@@ -160,12 +161,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               return;
             }
             try {
-              const refreshed = await api.refresh(rt);
-              await storeTokens(refreshed.accessToken, refreshed.refreshToken ?? rt);
-              const me = await api.me(refreshed.accessToken);
+              const refreshedAccessToken = await refreshAccessToken();
+              const me = await api.me(refreshedAccessToken);
               await storeCachedUser(me);
               if (!cancelled) {
-                setToken(refreshed.accessToken);
+                setToken(refreshedAccessToken);
                 setUser(me);
               }
             } catch (refreshError) {
@@ -178,7 +178,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 setUser(null);
               }
             }
-          })();
+          })().catch(() => {
+            // La session affichée depuis le cache reste valide. Une erreur de
+            // stockage ou d'initialisation en arrière-plan ne doit ni produire
+            // un rejet non géré, ni déconnecter silencieusement l'utilisateur.
+          });
           return;
         }
 
@@ -197,21 +201,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               setUser(me);
             }
           } catch (error) {
-            if (isTransientSessionError(error) && (await restoreOffline(stored, cachedUser))) {
+            // Sans profil local, on ne peut pas ouvrir l'interface hors ligne.
+            // On conserve néanmoins les jetons : une panne ne prouve pas que
+            // la session est invalide. Une prochaine tentative pourra restaurer
+            // le profil sans demander à l'utilisateur de se reconnecter.
+            if (isTransientSessionError(error)) {
               return;
             }
+
             const rt = await getStoredRefreshToken();
             if (!rt) {
-              if (isTransientSessionError(error) && (await restoreOffline(stored, cachedUser))) {
-                return;
-              }
               await clearStoredTokens();
               return;
             }
             try {
-              const refreshed = await api.refresh(rt);
-              await storeTokens(refreshed.accessToken, refreshed.refreshToken ?? rt);
-              const me = await api.me(refreshed.accessToken);
+              const refreshedAccessToken = await refreshAccessToken();
+              const me = await api.me(refreshedAccessToken);
               await storeCachedUser(me);
               if (!cancelled) {
                 await bindE2eeUser(me.id);
@@ -219,14 +224,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 await hydrateFeedSnapshots(me.id);
                 await hydrateDiscoverSnapshot(me.id);
                 await activateLocalStore(me.id).catch(() => undefined);
-                setToken(refreshed.accessToken);
+                setToken(refreshedAccessToken);
                 setUser(me);
               }
             } catch (refreshError) {
-              if (
-                isTransientSessionError(refreshError) &&
-                (await restoreOffline(stored, cachedUser))
-              ) {
+              if (isTransientSessionError(refreshError)) {
                 return;
               }
               await clearStoredTokens();
@@ -239,9 +241,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return;
           }
           try {
-            const refreshed = await api.refresh(rt);
-            await storeTokens(refreshed.accessToken, refreshed.refreshToken ?? rt);
-            const me = await api.me(refreshed.accessToken);
+            const refreshedAccessToken = await refreshAccessToken();
+            const me = await api.me(refreshedAccessToken);
             await storeCachedUser(me);
             if (!cancelled) {
               await bindE2eeUser(me.id);
@@ -249,7 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               await hydrateFeedSnapshots(me.id);
               await hydrateDiscoverSnapshot(me.id);
               await activateLocalStore(me.id).catch(() => undefined);
-              setToken(refreshed.accessToken);
+              setToken(refreshedAccessToken);
               setUser(me);
             }
           } catch (refreshError) {

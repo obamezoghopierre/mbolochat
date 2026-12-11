@@ -505,6 +505,76 @@
       "when": 1796260000000,
       "tag": "0071_media_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796290000000,
+      "tag": "0072_media_text",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796300000000,
+      "tag": "0073_media_text_scale",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796310000000,
+      "tag": "0074_media_text_font",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796320000000,
+      "tag": "0075_media_text_color",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796330000000,
+      "tag": "0076_media_text_style",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796330010000,
+      "tag": "0077_media_text_transform",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796356376106,
+      "tag": "0078_add_user_anonymized_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796421575633,
+      "tag": "0079_carousel_text_slides",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796479799364,
+      "tag": "0080_media_text_align",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1796513990683,
+      "tag": "0081_media_video_trim_cover",
+      "breakpoints": true
     }
   ]
 }

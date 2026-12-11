@@ -31,11 +31,13 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Image,
+  PixelRatio,
   Platform,
   Pressable,
   RefreshControl,
   Share,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import ReAnimated, {
@@ -259,11 +261,22 @@ export function FeedPager({
   // basse qualité (voir `planPrefetch`) : deux flux simultanés coûteraient trop
   // cher en données. Sur Wi-Fi : deux vidéos d'avance et la précédente.
   const network = useNetworkState();
+  const window = useWindowDimensions();
+  // Largeur physique de l'écran en pixels réels (pas la largeur logique) : au-delà de
+  // LOW_QUALITY_MAX_PHYSICAL_WIDTH, le rendu 1080 px (`mp4`) apporte un gain visuel réel ;
+  // en dessous, la variante basse qualité (`mp4-low`, 540 px) suffit déjà à remplir l'écran.
+  const screenPhysicalWidth = PixelRatio.getPixelSizeForLayoutSize(window.width);
+  // Point médian entre les deux variantes vidéo (540 px `mp4-low` / 1080 px `mp4`) : sous ce
+  // seuil, l'écran ne peut pas tirer un vrai bénéfice visuel du rendu 1080p.
+  const LOW_QUALITY_MAX_PHYSICAL_WIDTH = 810;
   const preloadNeighbors = network.type !== NetworkStateType.CELLULAR;
   const prefetchNetwork = network.type === NetworkStateType.CELLULAR ? 'cellular' : 'unmetered';
-  // En 3G/4G on préfère la variante basse qualité : moins de buffering, moins
-  // de données. Le Wi-Fi et l'Ethernet prennent le flux principal.
-  const preferLowQuality = network.type === NetworkStateType.CELLULAR;
+  // En 3G/4G on préfère la variante basse qualité : moins de buffering, moins de données.
+  // On la préfère aussi en Wi-Fi/Ethernet sur un petit écran : télécharger 1080 px pour un
+  // écran qui ne peut pas en afficher davantage gaspille de la bande passante sans gain visuel.
+  const preferLowQuality =
+    network.type === NetworkStateType.CELLULAR ||
+    screenPhysicalWidth <= LOW_QUALITY_MAX_PHYSICAL_WIDTH;
   const { user, token } = useAuth();
   const { scheme } = useThemePreference();
   const tones = useTextPostTones();
@@ -739,16 +752,17 @@ export function FeedPager({
         }
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewabilityConfig}
-        // 3 = la page active et ses deux voisines. Seule la page active monte
-        // une `VideoView` ; les voisines se contentent d'un poster ou d'un
-        // lecteur détaché (cache disque).
-        windowSize={flow ? 7 : 3}
-        initialNumToRender={flow ? 3 : 2}
-        maxToRenderPerBatch={3}
-        // Désactivé explicitement : sur Android c'est **actif par défaut**, et
-        // le détachement d'une `TextureVideoView` encore rattachée à un lecteur
-        // est précisément ce qui déclenche l'IllegalStateException au scroll.
-        removeClippedSubviews={false}
+        // Plein écran : page active + voisines immédiates. Fil libre : fenêtre
+        // plus courte qu'avant pour éviter de garder trop de cartes lourdes
+        // montées quand l'utilisateur scrolle vite.
+        windowSize={flow ? 5 : 3}
+        initialNumToRender={2}
+        maxToRenderPerBatch={flow ? 2 : 3}
+        updateCellsBatchingPeriod={flow ? 32 : 50}
+        // Android + expo-video : le détachement d'une TextureVideoView encore
+        // rattachée peut provoquer une IllegalStateException. On ne clippe donc
+        // qu'en fil libre iOS, où cela libère les cartes hors écran sans ce risque.
+        removeClippedSubviews={flow ? Platform.OS === 'ios' : false}
         onEndReached={onLoadMore}
         // Anticipe une page à l'avance : la requête part avant le dernier item.
         onEndReachedThreshold={1.5}
@@ -797,7 +811,6 @@ export function FeedPager({
             // 0 sur les autres pages : seule celle du post touché rejoue.
             burstKey: burst.id === item.id ? burst.key : 0,
             burstPoint: burst.id === item.id ? burst.point : null,
-            likeScale,
             hideOverlays,
             // Visionneuse photo : surcouches masquables au tap.
             // Vidéo et texte : toujours visibles, les deux visionneuses

@@ -982,8 +982,8 @@ export default function CreateTextScreen() {
       clientId.current = newClientId();
       clearTextDraft();
       invalidateFeedCache(token);
-      // Facebook montre d'abord la publication fraîche : elle prend la tête du
-      // fil « Pour toi » côté client (le fil de découverte ne la sert pas).
+      // Instagram montre d'abord la publication fraîche : elle prend la tête
+      // du fil « Abonnements » côté client (le fil de découverte ne la sert pas).
       if (created) {
         insertOwnPublication(created, token);
       }
@@ -1346,7 +1346,6 @@ export default function CreateTextScreen() {
                   isActive: true,
                   burstKey: 0,
                   burstPoint: null,
-                  likeScale: previewLikeScale,
                   hideOverlays: false,
                 }}
               />

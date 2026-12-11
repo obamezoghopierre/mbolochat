@@ -8,7 +8,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { ConversationsService } from '../src/conversations/conversations.service.js';
 import { DRIZZLE, type Database } from '../src/db/db.module.js';
-import { conversationInvites, users } from '../src/db/schema.js';
+import { conversationInvites, pushTokens, users } from '../src/db/schema.js';
 
 describe('MboloChat API (e2e)', () => {
   let app: INestApplication;
@@ -502,6 +502,118 @@ describe('MboloChat API (e2e)', () => {
       .post('/auth/reset-password')
       .send({ emailOrUsername: user.user.username, code: '123456', newPassword: 'whatever123' })
       .expect(400);
+  });
+
+  // -------------------------------------------------------------------------
+  // Auth : rotation du jeton de rafraîchissement
+  it('rotates a refresh token only once under concurrency', async () => {
+    const { body } = await register('Ada', 'Lovelace');
+    const refreshToken = body.refreshToken as string;
+
+    const [first, second] = await Promise.all([
+      request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken }),
+      request(app.getHttpServer())
+        .post('/auth/refresh')
+        .send({ refreshToken }),
+    ]);
+
+    // Une seule des deux rotations concurrentes peut aboutir : l'UPDATE
+    // conditionnel ne laisse qu'un seul appelant satisfaire revoked_at IS NULL.
+    const statuses = [first.status, second.status].sort((a, b) => a - b);
+    expect(statuses).toEqual([200, 401]);
+
+    const winner = first.status === 200 ? first : second;
+    expect(typeof winner.body.accessToken).toBe('string');
+    expect(typeof winner.body.refreshToken).toBe('string');
+    expect(winner.body.refreshToken).not.toBe(refreshToken);
+
+    // Le jeton d'origine est révoqué, même rejoué seul.
+    await request(app.getHttpServer())
+      .post('/auth/refresh')
+      .send({ refreshToken })
+      .expect(401);
+
+    // Le jeton du gagnant est utilisable, et tourne à son tour.
+    const rotated = await request(app.getHttpServer())
+      .post('/auth/refresh')
+      .send({ refreshToken: winner.body.refreshToken })
+      .expect(200);
+    expect(rotated.body.refreshToken).not.toBe(winner.body.refreshToken);
+
+    await request(app.getHttpServer())
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${rotated.body.accessToken}`)
+      .expect(200);
+  });
+
+  it('revokes sessions and push tokens when the password is reset', async () => {
+    const { body } = await register('Grace', 'Hopper');
+    const accessToken = body.accessToken as string;
+    const refreshToken = body.refreshToken as string;
+    const username = body.user.username as string;
+    const userId = body.user.id as string;
+
+    await request(app.getHttpServer())
+      .post('/users/me/push-token')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        token: `ExponentPushToken[e2e-reset-${suffix}]`,
+        platform: 'android',
+      })
+      .expect(201);
+
+    const db = app.get<Database>(DRIZZLE);
+    const before = await db
+      .select({ token: pushTokens.token })
+      .from(pushTokens)
+      .where(eq(pushTokens.userId, userId));
+    expect(before).toHaveLength(1);
+
+    const forgot = await request(app.getHttpServer())
+      .post('/auth/forgot-password')
+      .send({ emailOrUsername: username })
+      .expect(200);
+    expect(forgot.body.devCode).toMatch(/^\d{6}$/);
+
+    await request(app.getHttpServer())
+      .post('/auth/reset-password')
+      .send({
+        emailOrUsername: username,
+        code: forgot.body.devCode,
+        newPassword: 'motdepasse-neuf-123',
+      })
+      .expect(200);
+
+    // Une session volée ne peut plus être prolongée.
+    await request(app.getHttpServer())
+      .post('/auth/refresh')
+      .send({ refreshToken })
+      .expect(401);
+
+    // L'appareil de l'attaquant ne reçoit plus les notifications, dont
+    // l'aperçu du texte des messages.
+    const after = await db
+      .select({ token: pushTokens.token })
+      .from(pushTokens)
+      .where(eq(pushTokens.userId, userId));
+    expect(after).toHaveLength(0);
+
+    // Le code est consommé dans la transaction : il ne peut pas resservir.
+    await request(app.getHttpServer())
+      .post('/auth/reset-password')
+      .send({
+        emailOrUsername: username,
+        code: forgot.body.devCode,
+        newPassword: 'motdepasse-encore-123',
+      })
+      .expect(400);
+
+    await request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ emailOrUsername: username, password: 'motdepasse-neuf-123' })
+      .expect(200);
   });
 
   describe('group conversations', () => {

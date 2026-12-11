@@ -231,7 +231,7 @@ export default function SavedScreen() {
           renderItem={({ item }) => {
             const media = primaryMedia(item);
             const uri = resolveMediaUrl(
-              media?.kind === 'video' ? media.posterUrl : (media?.url ?? null),
+              media?.kind === 'video' ? media.posterUrl : (media?.thumbUrl ?? media?.url ?? null),
             );
             return (
               <Pressable

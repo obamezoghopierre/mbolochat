@@ -144,6 +144,8 @@ export const users = pgTable(
       .default(0),
     /** Suppression demandée : anonymisation après 30 jours, annulable avant. */
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    /** Anonymisation définitive effectuée après le délai de suppression. */
+    anonymizedAt: timestamp('anonymized_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1096,9 +1098,7 @@ export const suggestionDismissals = pgTable(
       .notNull()
       .defaultNow(),
   },
-  (table) => [
-    primaryKey({ columns: [table.viewerId, table.targetId] }),
-  ],
+  (table) => [primaryKey({ columns: [table.viewerId, table.targetId] })],
 );
 
 /** Variante générée d'un média social (vignette, poster, rendu plus léger). */
@@ -1291,7 +1291,11 @@ export const sounds = pgTable(
     uniqueIndex('sounds_asset_idx').on(table.assetId),
     // Tri « plus récent » de la bibliothèque : la pagination par curseur
     // compare `(created_at, id)`, d'où l'identifiant en second.
-    index('sounds_status_created_idx').on(table.status, table.createdAt, table.id),
+    index('sounds_status_created_idx').on(
+      table.status,
+      table.createdAt,
+      table.id,
+    ),
     // Recherche `ilike '%…%'` : sans trigramme, chaque frappe balaie la table.
     index('sounds_title_trgm_idx').using(
       'gin',
@@ -1340,6 +1344,21 @@ export interface TextPageStyle {
   /** Alignement propre à la page (`left`/`center`/`right`). */
   align?: string;
   /** Taille manuelle de la page (points), absente = auto-partagée. */
+  size?: number;
+}
+
+/**
+ * Contenu d'une diapositive texte d'un carrousel mixte : texte et style de la
+ * carte. `content` est le seul champ obligatoire ; les autres clés sont des
+ * clés de catalogue mobiles, absentes = rendu par défaut — même convention
+ * que `TextPageStyle`.
+ */
+export interface TextSlideContent {
+  content: string;
+  background?: string;
+  font?: string;
+  align?: string;
+  color?: string;
   size?: number;
 }
 
@@ -1581,13 +1600,79 @@ export const publicationMedia = pgTable(
     publicationId: text('publication_id')
       .notNull()
       .references(() => publications.id, { onDelete: 'cascade' }),
-    assetId: text('asset_id')
+    assetId: text('asset_id').references(() => mediaAssets.id, {
+      onDelete: 'restrict',
+    }),
+    /**
+     * Nature de la diapositive : `media` (un `assetId` la porte) ou `text`
+     * (une carte texte, `text_slide` la décrit, sans objet stocké). La
+     * contrainte `publication_media_slide_kind_check` garantit la cohérence.
+     */
+    slideKind: text('slide_kind')
+      .$type<'media' | 'text'>()
       .notNull()
-      .references(() => mediaAssets.id, { onDelete: 'restrict' }),
+      .default('media'),
+    /**
+     * Contenu d'une diapositive `slide_kind = 'text'` : texte et style de la
+     * carte, sur le modèle de `text_pages`/`text_page_styles` des posts texte.
+     * `null` pour toute diapositive média.
+     */
+    textSlide: jsonb('text_slide').$type<TextSlideContent | null>(),
     /** Position dans le carrousel, à partir de 0. */
     position: integer('position').notNull().default(0),
     /** Texte alternatif saisi par l'auteur (accessibilité). */
     altText: text('alt_text'),
+    /**
+     * Texte incrusté sur le média, saisi dans l'éditeur (outil « Texte »).
+     * Il n'est jamais gravé dans le fichier : l'aperçu, le fil et la grille le
+     * dessinent par-dessus le média, centré, à la même échelle relative. Une
+     * retouche du texte n'impose donc aucun retraitement d'image.
+     */
+    text: text('text'),
+    /**
+     * Taille du texte incrusté, en fraction de la largeur du média (0,02–0,30).
+     * C'est une échelle, pas des points : le même texte garde ses proportions
+     * à l'aperçu, dans le fil et sur une vignette. `null` = taille par défaut
+     * de l'éditeur, ce que portent les publications d'avant cette colonne.
+     */
+    textScale: doublePrecision('text_scale'),
+    /**
+     * Police du texte incrusté : identifiant du catalogue de l'éditeur
+     * (`classic`, `signature`, `poster`…). `null` = police par défaut, ce que
+     * portent les publications d'avant le catalogue. Le serveur ne connaît pas
+     * la liste : il borne la forme, le client retombe sur le défaut si
+     * l'identifiant lui est inconnu.
+     */
+    textFont: text('text_font'),
+    /**
+     * Couleur du texte incrusté, en `#rrggbb` minuscules. `null` = blanc, le
+     * rendu d'avant le sélecteur de couleur.
+     */
+    textColor: text('text_color'),
+    /**
+     * Style du texte incrusté (bouton « A ») : `background`, `background-soft`,
+     * `outline` ou `shadow`. `null` = texte nu, ce que portent les publications
+     * d'avant le cycle des styles.
+     */
+    textStyle: text('text_style'),
+    /**
+     * Alignement du texte incrusté : `left`, `center` ou `right`. `null` =
+     * centré, le rendu d'avant ce champ.
+     */
+    textAlign: text('text_align'),
+    /**
+     * Centre du texte sur le média, en fractions du cadre : `text_x` sur la
+     * largeur, `text_y` sur la hauteur, 0,5 = centré. Les deux vont ensemble :
+     * l'un sans l'autre retombe au centre. `null` = centré, la composition
+     * d'origine — un texte que l'auteur n'a pas déplacé n'a rien à stocker.
+     */
+    textX: doublePrecision('text_x'),
+    textY: doublePrecision('text_y'),
+    /**
+     * Rotation du texte incrusté, en degrés (−180 à 180), au dixième. `null` =
+     * droit, le rendu d'origine.
+     */
+    textRotation: doublePrecision('text_rotation'),
     /**
      * Cadrage choisi dans l'éditeur, en fractions du média d'origine (0–1) :
      * la même valeur se rejoue à l'identique en aperçu et dans le fil, sans
@@ -1611,6 +1696,24 @@ export const publicationMedia = pgTable(
      * `null` = poster automatique du worker. Le média n'est jamais retraité.
      */
     posterKey: text('poster_key'),
+    /**
+     * Fenêtre de lecture d'une vidéo (début/fin, en millisecondes dans le
+     * fichier d'origine) : même contrat que `publications.soundStartMs`, le
+     * fichier n'est jamais retraité, seule la lecture est bornée. Les deux
+     * colonnes vont ensemble ; `null` sur les deux = vidéo entière.
+     */
+    trimStartMs: integer('trim_start_ms'),
+    trimEndMs: integer('trim_end_ms'),
+    /**
+     * Couverture personnalisée d'une vidéo : image téléversée par l'auteur
+     * (frame extraite côté client), stockée comme un `media_assets` de type
+     * image ordinaire. Prioritaire sur `posterKey` et sur le poster
+     * automatique du worker. `set null` : la suppression de l'image ne doit
+     * pas bloquer ni emporter la publication.
+     */
+    coverAssetId: text('cover_asset_id').references(() => mediaAssets.id, {
+      onDelete: 'set null',
+    }),
     createdAt: timestamp('created_at', { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -1650,6 +1753,56 @@ export const publicationMedia = pgTable(
       'publication_media_rotation_check',
       sql`${table.rotation} in (0, 90, 180, 270)`,
     ),
+    // Texte incrusté : jamais une chaîne vide (l'absence vaut `null`) et pas
+    // plus de 300 caractères, la borne que l'éditeur impose déjà.
+    check(
+      'publication_media_text_check',
+      sql`${table.text} is null or char_length(${table.text}) between 1 and 300`,
+    ),
+    // Taille du texte incrusté : une fraction de la largeur du média. En dehors
+    // de ces bornes, le texte tient sur trois lettres ou déborde du média.
+    check(
+      'publication_media_text_scale_check',
+      sql`${table.textScale} is null or ${table.textScale} between 0.02 and 0.30`,
+    ),
+    // Police du texte : un identifiant court, en minuscules et tirets
+    // (`classic`, `modern-bold`). Rien d'autre n'a de sens, et cela empêche
+    // qu'un client y déverse du texte libre.
+    check(
+      'publication_media_text_font_check',
+      sql`${table.textFont} is null or ${table.textFont} ~ '^[a-z0-9-]{1,24}$'`,
+    ),
+    // Couleur du texte : un hexadécimal à six chiffres, rien d'autre. Le client
+    // envoie toujours la forme complète, normalisée en minuscules.
+    check(
+      'publication_media_text_color_check',
+      sql`${table.textColor} is null or ${table.textColor} ~ '^#[0-9a-f]{6}$'`,
+    ),
+    // Style du texte : une valeur du cycle du bouton « A », rien d'autre. Une
+    // valeur retirée du catalogue laisserait un style que personne ne sait
+    // dessiner → le texte serait publié nu, donc la contrainte tient la liste.
+    check(
+      'publication_media_text_style_check',
+      sql`${table.textStyle} is null or ${table.textStyle} in ('background', 'background-soft', 'outline', 'shadow')`,
+    ),
+    // Alignement du texte : une valeur du triplet des alignements du projet,
+    // `null` = centré comme avant le champ.
+    check(
+      'publication_media_text_align_check',
+      sql`${table.textAlign} is null or ${table.textAlign} in ('left', 'center', 'right')`,
+    ),
+    // Centre du texte : une fraction du cadre, sur chaque axe, et les deux
+    // ensemble — une position à moitié écrite ne se rejoue pas.
+    check(
+      'publication_media_text_center_check',
+      sql`(${table.textX} is null and ${table.textY} is null)
+        or (${table.textX} between 0 and 1 and ${table.textY} between 0 and 1)`,
+    ),
+    // Rotation du texte : bornée à un demi-tour, au-delà c'est le même cadrage.
+    check(
+      'publication_media_text_rotation_check',
+      sql`${table.textRotation} is null or ${table.textRotation} between -180 and 180`,
+    ),
     // Réglages photo : chaque curseur reste dans son intervalle, et la vignette
     // ne peut pas être négative (elle n'ajoute pas de lumière).
     check(
@@ -1675,6 +1828,24 @@ export const publicationMedia = pgTable(
     check(
       'publication_media_adjustments_vignette_check',
       sql`${table.adjustments} is null or ((${table.adjustments}->>'vignette')::numeric between 0 and 100)`,
+    ),
+    // Fenêtre de lecture vidéo : les deux bornes vont ensemble, sinon rien.
+    check(
+      'publication_media_trim_check',
+      sql`(${table.trimStartMs} is null and ${table.trimEndMs} is null) or (${table.trimStartMs} >= 0 and ${table.trimEndMs} > ${table.trimStartMs})`,
+    ),
+    // Nature de la diapositive : seules deux valeurs ont un sens.
+    check(
+      'publication_media_slide_kind_values_check',
+      sql`${table.slideKind} in ('media', 'text')`,
+    ),
+    // Cohérence diapositive : une diapositive `media` porte un asset et aucun
+    // contenu texte ; une diapositive `text` est l'inverse — pas d'objet
+    // stocké, un contenu obligatoire.
+    check(
+      'publication_media_slide_kind_check',
+      sql`(${table.slideKind} = 'media' and ${table.assetId} is not null and ${table.textSlide} is null)
+        or (${table.slideKind} = 'text' and ${table.assetId} is null and ${table.textSlide} is not null)`,
     ),
   ],
 );

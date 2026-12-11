@@ -7,6 +7,7 @@ import {
   Animated,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,7 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, Radii, Spacing } from '@/constants/theme';
-import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments-overlay';
+import { MediaTextOverlay } from '@/features/media/media-text-overlay';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { useFeedSoundTrack } from '@/features/sound/use-feed-sound-track';
 import { fr } from '@/i18n/fr';
@@ -28,7 +30,14 @@ import { OverlayScrim } from './overlay-scrim';
 import { ProgressBar } from './progress-bar';
 import { usePlayerStatus } from './use-player-status';
 
-/** Décor commun fourni par le pager (hauteur, activité, cœur, échelle du like). */
+/**
+ * Décor commun fourni par le pager : géométrie et état des surcouches.
+ *
+ * Volontairement **sans** valeur animée : cet objet traverse les worklets des
+ * gestes (pager, pincement, tap), et worklets ne sait pas copier un
+ * `Animated.Value` — il le signale à chaque rendu (« Cannot copy value of type
+ * AnimatedValue »). L'échelle du cœur reste donc une prop dédiée par page.
+ */
 export interface FeedPageChrome {
   height: number;
   /** Hauteur de la barre du bas : les overlays remontent d'autant. */
@@ -48,7 +57,6 @@ export interface FeedPageChrome {
   burstKey: number;
   /** Point du double-tap, pour faire naître le cœur sous le doigt. */
   burstPoint: { x: number; y: number } | null;
-  likeScale: Animated.Value;
   /** Feuille de commentaires ouverte : le média s'affiche sans contrôles. */
   hideOverlays: boolean;
   /**
@@ -144,6 +152,8 @@ export function VideoPage({
   const url = videoSourceUrl(post, preferLowQuality);
   const posterUrl = videoPosterUrl(post);
   const insets = useSafeAreaInsets();
+  // Largeur de référence du texte incrusté : la page couvre toute la largeur.
+  const { width: screenWidth } = useWindowDimensions();
   // Cadrage façon Reels : une vidéo portrait (9:16, 3:4, 4:5) ou carrée remplit
   // l'écran (`cover`), rognée sur les bords — c'est ce que fait Instagram. Seule
   // une vidéo paysage est montrée entière (`contain`), centrée sur fond noir.
@@ -508,6 +518,20 @@ export function VideoPage({
       <MediaFilterOverlay
         filterKey={post.mediaFilter}
         intensity={post.mediaFilterIntensity ?? 100}
+      />
+      {/* Texte incrusté : au-dessus du filtre, à la même échelle relative que
+          dans l'éditeur (la page couvre la largeur de l'écran). */}
+      <MediaTextOverlay
+        text={media?.text}
+        width={screenWidth}
+        scale={media?.textScale}
+        font={media?.textFont}
+        color={media?.textColor}
+        textStyle={media?.textStyle}
+        textAlign={media?.textAlign}
+        x={media?.textX}
+        y={media?.textY}
+        rotation={media?.textRotation}
       />
 
       {loading ? (

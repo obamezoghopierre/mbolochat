@@ -4,6 +4,7 @@ import {
   isPageActive,
   planPrefetch,
   PREFETCH_POSTER_AHEAD,
+  PREFETCH_POSTER_AHEAD_CELLULAR,
   videoPageMode,
 } from './preload';
 
@@ -65,10 +66,16 @@ describe('planPrefetch', () => {
     }
   });
 
-  it('précharge les posters plus loin que les vidéos, même sur réseau mobile', () => {
-    const plan = planPrefetch(0, 20, 'cellular', allVideos);
+  it('précharge les posters plus loin que les vidéos sur Wi-Fi', () => {
+    const plan = planPrefetch(0, 20, 'unmetered', allVideos);
     expect(plan.posters).toHaveLength(PREFETCH_POSTER_AHEAD);
     expect(plan.posters).toEqual([1, 2, 3, 4]);
+  });
+
+  it('réduit les posters préchargés sur réseau mobile', () => {
+    const plan = planPrefetch(0, 20, 'cellular', allVideos);
+    expect(plan.posters).toHaveLength(PREFETCH_POSTER_AHEAD_CELLULAR);
+    expect(plan.posters).toEqual([1, 2]);
   });
 
   it('respecte les bornes de la liste', () => {

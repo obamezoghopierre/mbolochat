@@ -13,7 +13,8 @@ import {
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, Radii, Spacing } from '@/constants/theme';
-import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments-overlay';
+import { MediaTextOverlay } from '@/features/media/media-text-overlay';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
 import { CroppedImage } from '@/features/social/create/cropped-media';
 import { mediaAspect } from '@/features/social/create/edit-crop';
@@ -144,6 +145,20 @@ export function PostMediaCarousel({ post }: { post: FeedPost }) {
                 <MediaFilterOverlay
                   filterKey={post.mediaFilter}
                   intensity={post.mediaFilterIntensity ?? 100}
+                />
+                {/* Texte incrusté : au-dessus du filtre, même échelle qu'à
+                    l'édition. */}
+                <MediaTextOverlay
+                  text={entry.text}
+                  width={width}
+                  scale={entry.textScale}
+                  font={entry.textFont}
+                  color={entry.textColor}
+                  textStyle={entry.textStyle}
+                  textAlign={entry.textAlign}
+                  x={entry.textX}
+                  y={entry.textY}
+                  rotation={entry.textRotation}
                 />
                 {entry.kind === 'video' && slide !== index ? (
                   <View pointerEvents="none" style={styles.playBadge}>

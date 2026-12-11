@@ -130,7 +130,7 @@ Les rôles `moderator`/`admin` sont attribués avec `node api/scripts/promote-ro
 | `npm run start:dev` | api | API en mode watch |
 | `npm run worker:media` | api | File média + recalcul périodique de `hot_score` |
 | `npm run db:generate` | api | Générer une migration après modif du schéma |
-| `npm run db:push` | api | Appliquer le schéma directement (dev) |
+| `npm run db:migrate` | api | Appliquer les migrations versionnées (dev/CI) |
 | `npm run test:e2e` | api | Tests e2e REST (DB requise) |
 | `npm run smoke` | api | Test WebSocket de bout en bout (API requise) |
 | `npm run push:smoke` | api | Test des notifications push (API requise, token FCM) |

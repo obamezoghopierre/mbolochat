@@ -11,8 +11,17 @@ import { JwtService } from '@nestjs/jwt';
 import bcrypt from 'bcryptjs';
 import { and, desc, eq, gt, isNull, lt } from 'drizzle-orm';
 import { DRIZZLE, type Database } from '../db/db.module.js';
-import { passwordResetTokens, pushTokens, refreshTokens, users } from '../db/schema.js';
-import { toPublicUser, UsersService, type PublicUser } from '../users/users.service.js';
+import {
+  passwordResetTokens,
+  pushTokens,
+  refreshTokens,
+  users,
+} from '../db/schema.js';
+import {
+  toPublicUser,
+  UsersService,
+  type PublicUser,
+} from '../users/users.service.js';
 import { isMinor } from '../users/age.js';
 import type { ForgotPasswordDto } from './dto/forgot-password.dto.js';
 import type { LoginDto } from './dto/login.dto.js';
@@ -39,7 +48,11 @@ const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const DELETION_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type DeviceInfo = { name?: string | null; platform?: string | null };
-const GENERIC_RESET_MESSAGE = 'Si ce compte existe, un code de réinitialisation a été envoyé.';
+
+type AuthTransaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
+const GENERIC_RESET_MESSAGE =
+  'Si ce compte existe, un code de réinitialisation a été envoyé.';
 
 /**
  * Le code de réinitialisation n'est renvoyé au client (et écrit dans les journaux)
@@ -90,7 +103,7 @@ export class AuthService {
     const displayName = `${dto.firstName} ${dto.lastName}`.trim().slice(0, 48);
 
     const genderCustom =
-      dto.gender === 'CUSTOM' ? (dto.genderCustom?.trim() || null) : null;
+      dto.gender === 'CUSTOM' ? dto.genderCustom?.trim() || null : null;
 
     const user = await this.usersService.create({
       email: dto.email,
@@ -104,11 +117,18 @@ export class AuthService {
     if (isMinor(dto.birthday)) {
       await this.usersService.applyMinorDefaults(user.id);
     }
-    return this.buildAuthResult(user.id, user.username, toPublicUser(user), device);
+    return this.buildAuthResult(
+      user.id,
+      user.username,
+      toPublicUser(user),
+      device,
+    );
   }
 
   async login(dto: LoginDto, device?: DeviceInfo): Promise<AuthResult> {
-    const user = await this.usersService.findByEmailOrUsername(dto.emailOrUsername);
+    const user = await this.usersService.findByEmailOrUsername(
+      dto.emailOrUsername,
+    );
     if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
       throw new UnauthorizedException(
         'Email (ou nom d’utilisateur) ou mot de passe incorrect.',
@@ -119,18 +139,30 @@ export class AuthService {
         throw new UnauthorizedException('Ce compte a été supprimé.');
       }
       // Revenir dans les 30 jours annule la suppression.
-      await this.db.update(users).set({ deletedAt: null }).where(eq(users.id, user.id));
+      await this.db
+        .update(users)
+        .set({ deletedAt: null })
+        .where(eq(users.id, user.id));
     }
-    return this.buildAuthResult(user.id, user.username, toPublicUser(user), device);
+    return this.buildAuthResult(
+      user.id,
+      user.username,
+      toPublicUser(user),
+      device,
+    );
   }
 
   async forgotPassword(dto: ForgotPasswordDto): Promise<ForgotPasswordResult> {
-    const user = await this.usersService.findByEmailOrUsername(dto.emailOrUsername.trim());
+    const user = await this.usersService.findByEmailOrUsername(
+      dto.emailOrUsername.trim(),
+    );
     if (!user) {
       return { message: GENERIC_RESET_MESSAGE };
     }
 
-    await this.db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
+    await this.db
+      .delete(passwordResetTokens)
+      .where(eq(passwordResetTokens.userId, user.id));
 
     const code = randomInt(100000, 1000000).toString();
     await this.db.insert(passwordResetTokens).values({
@@ -144,12 +176,16 @@ export class AuthService {
     }
     // Hors production, le code est écrit et renvoyé : c'est ce qui tient lieu
     // d'envoi de mail tant qu'il n'existe pas.
-    this.logger.log(`Code de réinitialisation pour ${user.username} : ${code} (valable 15 min)`);
+    this.logger.log(
+      `Code de réinitialisation pour ${user.username} : ${code} (valable 15 min)`,
+    );
     return { message: GENERIC_RESET_MESSAGE, devCode: code };
   }
 
   async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
-    const user = await this.usersService.findByEmailOrUsername(dto.emailOrUsername.trim());
+    const user = await this.usersService.findByEmailOrUsername(
+      dto.emailOrUsername.trim(),
+    );
     const [token] = user
       ? await this.db
           .select()
@@ -160,25 +196,55 @@ export class AuthService {
       : [];
 
     if (!user || !token || token.expiresAt.getTime() < Date.now()) {
-      throw new BadRequestException('Code invalide ou expiré. Demande un nouveau code.');
+      throw new BadRequestException(
+        'Code invalide ou expiré. Demande un nouveau code.',
+      );
     }
+
     if (token.attempts >= MAX_RESET_ATTEMPTS) {
-      await this.db.delete(passwordResetTokens).where(eq(passwordResetTokens.id, token.id));
-      throw new BadRequestException('Trop de tentatives. Demande un nouveau code.');
+      await this.db
+        .delete(passwordResetTokens)
+        .where(eq(passwordResetTokens.id, token.id));
+      throw new BadRequestException(
+        'Trop de tentatives. Demande un nouveau code.',
+      );
     }
+
     if (!(await bcrypt.compare(dto.code, token.codeHash))) {
       await this.db
         .update(passwordResetTokens)
         .set({ attempts: token.attempts + 1 })
         .where(eq(passwordResetTokens.id, token.id));
-      throw new BadRequestException('Code invalide ou expiré. Demande un nouveau code.');
+      throw new BadRequestException(
+        'Code invalide ou expiré. Demande un nouveau code.',
+      );
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
-    await this.usersService.updatePassword(user.id, passwordHash);
-    await this.db.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id));
 
-    return { message: 'Mot de passe modifié. Tu peux te connecter.' };
+    await this.db.transaction(async (transaction) => {
+      const [consumedToken] = await transaction
+        .delete(passwordResetTokens)
+        .where(eq(passwordResetTokens.id, token.id))
+        .returning({ id: passwordResetTokens.id });
+
+      if (!consumedToken) {
+        throw new BadRequestException(
+          'Code invalide ou expiré. Demande un nouveau code.',
+        );
+      }
+
+      await transaction
+        .update(users)
+        .set({ passwordHash })
+        .where(eq(users.id, user.id));
+
+      await this.revokeAllSessionsInTransaction(user.id, transaction);
+    });
+
+    return {
+      message: 'Mot de passe modifié. Tu peux te connecter.',
+    };
   }
 
   /**
@@ -190,8 +256,14 @@ export class AuthService {
     return bcrypt.hash(code, 10);
   }
 
-  private async generateUsername(firstName: string, lastName: string): Promise<string> {
-    let base = `${usernamePart(firstName)}.${usernamePart(lastName)}`.replace(/^\.+|\.+$/g, '');
+  private async generateUsername(
+    firstName: string,
+    lastName: string,
+  ): Promise<string> {
+    let base = `${usernamePart(firstName)}.${usernamePart(lastName)}`.replace(
+      /^\.+|\.+$/g,
+      '',
+    );
     if (base.length < 3) {
       base = `${base}${Math.floor(1000 + Math.random() * 9000)}`;
     }
@@ -216,7 +288,10 @@ export class AuthService {
     const now = new Date();
     let age = now.getUTCFullYear() - birthday.getUTCFullYear();
     const monthDiff = now.getUTCMonth() - birthday.getUTCMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < birthday.getUTCDate())) {
+    if (
+      monthDiff < 0 ||
+      (monthDiff === 0 && now.getUTCDate() < birthday.getUTCDate())
+    ) {
       age -= 1;
     }
     return age;
@@ -228,13 +303,19 @@ export class AuthService {
     user: PublicUser,
     device?: DeviceInfo,
     existingDeviceId?: string,
+    transaction?: AuthTransaction,
   ): Promise<AuthResult> {
     const deviceId = existingDeviceId ?? randomBytes(16).toString('hex');
-    const payload: JwtPayload = { sub: userId, username, deviceId, type: 'access' };
+    const payload: JwtPayload = {
+      sub: userId,
+      username,
+      deviceId,
+      type: 'access',
+    };
     const accessToken = await this.jwtService.signAsync(payload);
     const rawRefresh = randomBytes(32).toString('hex');
     const tokenHash = this.hashRefreshToken(rawRefresh);
-    await this.db.insert(refreshTokens).values({
+    const refreshTokenValues: typeof refreshTokens.$inferInsert = {
       userId,
       tokenHash,
       deviceName: device?.name?.slice(0, 80) || null,
@@ -242,7 +323,14 @@ export class AuthService {
       deviceId,
       lastUsedAt: new Date(),
       expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
-    });
+    };
+
+    if (transaction) {
+      await transaction.insert(refreshTokens).values(refreshTokenValues);
+    } else {
+      await this.db.insert(refreshTokens).values(refreshTokenValues);
+    }
+
     return { accessToken, refreshToken: rawRefresh, user };
   }
 
@@ -250,32 +338,50 @@ export class AuthService {
     if (!rawRefreshToken) {
       throw new UnauthorizedException('Missing refresh token');
     }
+
     const tokenHash = this.hashRefreshToken(rawRefreshToken);
-    const [stored] = await this.db
-      .select()
-      .from(refreshTokens)
-      .where(eq(refreshTokens.tokenHash, tokenHash))
-      .limit(1);
 
-    if (!stored || stored.revokedAt || stored.expiresAt.getTime() < Date.now()) {
-      throw new UnauthorizedException('Invalid or expired refresh token');
-    }
+    return this.db.transaction(async (transaction) => {
+      const now = new Date();
+      const [stored] = await transaction
+        .update(refreshTokens)
+        .set({
+          revokedAt: now,
+          lastUsedAt: now,
+        })
+        .where(
+          and(
+            eq(refreshTokens.tokenHash, tokenHash),
+            isNull(refreshTokens.revokedAt),
+            gt(refreshTokens.expiresAt, now),
+          ),
+        )
+        .returning({
+          userId: refreshTokens.userId,
+          deviceName: refreshTokens.deviceName,
+          platform: refreshTokens.platform,
+          deviceId: refreshTokens.deviceId,
+        });
 
-    // rotation : revoke the old one
-    await this.db
-      .update(refreshTokens)
-      .set({ revokedAt: new Date() })
-      .where(eq(refreshTokens.id, stored.id));
+      if (!stored) {
+        throw new UnauthorizedException('Invalid or expired refresh token');
+      }
 
-    const user = await this.usersService.getByIdOrThrow(stored.userId);
-    const publicUser = toPublicUser(user);
-    return this.buildAuthResult(
-      user.id,
-      user.username,
-      publicUser,
-      { name: stored.deviceName, platform: stored.platform },
-      stored.deviceId ?? undefined,
-    );
+      const user = await this.usersService.getByIdOrThrow(stored.userId);
+      const publicUser = toPublicUser(user);
+
+      return this.buildAuthResult(
+        user.id,
+        user.username,
+        publicUser,
+        {
+          name: stored.deviceName,
+          platform: stored.platform,
+        },
+        stored.deviceId ?? undefined,
+        transaction,
+      );
+    });
   }
 
   async logout(rawRefreshToken?: string, deviceId?: string): Promise<void> {
@@ -291,7 +397,10 @@ export class AuthService {
       .set({ revokedAt: new Date() })
       .where(eq(refreshTokens.tokenHash, tokenHash));
     if (stored && deviceId) {
-      await this.usersService.deletePushTokensForDevice(stored.userId, deviceId);
+      await this.usersService.deletePushTokensForDevice(
+        stored.userId,
+        deviceId,
+      );
     }
   }
 
@@ -319,19 +428,37 @@ export class AuthService {
   }
 
   /** Révoque une session précise, uniquement si elle appartient au compte. */
-  async revokeSession(userId: string, sessionId: string): Promise<{ revoked: boolean }> {
+  async revokeSession(
+    userId: string,
+    sessionId: string,
+  ): Promise<{ revoked: boolean }> {
     await this.db
       .update(refreshTokens)
       .set({ revokedAt: new Date() })
-      .where(and(eq(refreshTokens.id, sessionId), eq(refreshTokens.userId, userId)));
+      .where(
+        and(eq(refreshTokens.id, sessionId), eq(refreshTokens.userId, userId)),
+      );
     return { revoked: true };
   }
 
-  private async revokeAllSessions(userId: string): Promise<void> {
-    await this.db
+  private async revokeAllSessionsInTransaction(
+    userId: string,
+    transaction: AuthTransaction,
+  ): Promise<void> {
+    await transaction
       .update(refreshTokens)
       .set({ revokedAt: new Date() })
-      .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+      .where(
+        and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)),
+      );
+
+    await transaction.delete(pushTokens).where(eq(pushTokens.userId, userId));
+  }
+
+  private async revokeAllSessions(userId: string): Promise<void> {
+    await this.db.transaction(async (transaction) => {
+      await this.revokeAllSessionsInTransaction(userId, transaction);
+    });
   }
 
   /** Changement de mot de passe : toutes les sessions sont déconnectées. */
@@ -340,8 +467,14 @@ export class AuthService {
     currentPassword: string,
     newPassword: string,
   ): Promise<{ changed: boolean; signedOut: boolean }> {
-    if (typeof newPassword !== 'string' || newPassword.length < 8 || newPassword.length > 72) {
-      throw new BadRequestException('Le nouveau mot de passe doit faire 8 à 72 caractères.');
+    if (
+      typeof newPassword !== 'string' ||
+      newPassword.length < 8 ||
+      newPassword.length > 72
+    ) {
+      throw new BadRequestException(
+        'Le nouveau mot de passe doit faire 8 à 72 caractères.',
+      );
     }
     const user = await this.usersService.getByIdOrThrow(userId);
     if (
@@ -350,7 +483,10 @@ export class AuthService {
     ) {
       throw new UnauthorizedException('Mot de passe actuel incorrect.');
     }
-    await this.usersService.updatePassword(user.id, await bcrypt.hash(newPassword, 10));
+    await this.usersService.updatePassword(
+      user.id,
+      await bcrypt.hash(newPassword, 10),
+    );
     await this.revokeAllSessions(user.id);
     return { changed: true, signedOut: true };
   }
@@ -361,13 +497,19 @@ export class AuthService {
     password: string,
   ): Promise<{ scheduled: true; deleteAt: Date }> {
     const user = await this.usersService.getByIdOrThrow(userId);
-    if (typeof password !== 'string' || !(await bcrypt.compare(password, user.passwordHash))) {
+    if (
+      typeof password !== 'string' ||
+      !(await bcrypt.compare(password, user.passwordHash))
+    ) {
       throw new UnauthorizedException('Mot de passe incorrect.');
     }
     const deletedAt = new Date();
     await this.db.update(users).set({ deletedAt }).where(eq(users.id, user.id));
     await this.revokeAllSessions(user.id);
-    return { scheduled: true, deleteAt: new Date(deletedAt.getTime() + DELETION_GRACE_MS) };
+    return {
+      scheduled: true,
+      deleteAt: new Date(deletedAt.getTime() + DELETION_GRACE_MS),
+    };
   }
 
   /** Anonymisation des comptes dont le délai de 30 jours est écoulé. */
@@ -376,32 +518,58 @@ export class AuthService {
     const expired = await this.db
       .select({ id: users.id })
       .from(users)
-      .where(and(lt(users.deletedAt, threshold)));
+      .where(and(lt(users.deletedAt, threshold), isNull(users.anonymizedAt)));
+
+    let anonymizedCount = 0;
+
     for (const row of expired) {
       const suffix = row.id.replace(/-/g, '').slice(0, 12);
-      await this.db
-        .update(users)
-        .set({
-          email: `deleted_${row.id}@deleted.invalid`,
-          username: `deleted_${suffix}`,
-          displayName: 'Compte supprimé',
-          bio: null,
-          avatarUrl: null,
-          gender: null,
-          birthday: null,
-          city: null,
-          country: null,
-          cityUpdatedAt: null,
-          cityVisible: false,
-          passwordHash: await bcrypt.hash(randomBytes(24).toString('hex'), 10),
-          notificationsEnabled: false,
-          notificationSound: false,
-          notificationPreview: false,
-        })
-        .where(eq(users.id, row.id));
-      await this.db.delete(pushTokens).where(eq(pushTokens.userId, row.id));
+      const passwordHash = await bcrypt.hash(
+        randomBytes(24).toString('hex'),
+        10,
+      );
+
+      const anonymized = await this.db.transaction(async (transaction) => {
+        const [claimed] = await transaction
+          .update(users)
+          .set({
+            email: `deleted_${row.id}@deleted.invalid`,
+            username: `deleted_${suffix}`,
+            displayName: 'Compte supprimé',
+            bio: null,
+            avatarUrl: null,
+            gender: null,
+            birthday: null,
+            city: null,
+            country: null,
+            cityUpdatedAt: null,
+            cityVisible: false,
+            passwordHash,
+            notificationsEnabled: false,
+            notificationSound: false,
+            notificationPreview: false,
+            anonymizedAt: now,
+          })
+          .where(and(eq(users.id, row.id), isNull(users.anonymizedAt)))
+          .returning({ id: users.id });
+
+        if (!claimed) {
+          return false;
+        }
+
+        await transaction
+          .delete(pushTokens)
+          .where(eq(pushTokens.userId, row.id));
+
+        return true;
+      });
+
+      if (anonymized) {
+        anonymizedCount += 1;
+      }
     }
-    return expired.length;
+
+    return anonymizedCount;
   }
 
   private hashRefreshToken(raw: string): string {

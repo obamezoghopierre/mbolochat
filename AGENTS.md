@@ -210,7 +210,7 @@ Ces règles complètent la règle **UI** ci-dessus et s'appliquent à toute modi
 
 - **Machine aux ressources limitées** : ne jamais lancer `expo prebuild` ni build lourd localement. Si un build est nécessaire, `npm run build:android` dans Waydroid (déjà en marche sur la machine), ou demander à l'utilisateur de lancer un build EAS de son côté.
 - `mobile/android/` et `mobile/ios/` sont **générés et ignorés par Git**. Ne jamais les éditer à la main. Après `app.json`, `plugins/` ou une dépendance native : `npx expo prebuild --platform android --no-install`, puis reconstruire l'APK. Les plugins `mobile/plugins/with*` injectent le service de notifications et `CallActionsReceiver`.
-- **Drizzle** : modifier `schema.ts` → `npm run db:generate` → relire le SQL → committer la migration et `meta/_journal.json`. Ne jamais modifier une migration déjà appliquée. Les fichiers `.down.sql` sont manuels et ne sont pas exécutés automatiquement. `npm run db:push` est un raccourci de dev, pas une migration versionnée.
+- **Drizzle** : modifier `schema.ts` → `npm run db:generate` → relire le SQL → committer la migration et `meta/_journal.json`. Ne jamais modifier une migration déjà appliquée. Les fichiers `.down.sql` sont manuels et ne sont pas exécutés automatiquement. `npm run db:migrate` applique les migrations versionnées (le démarrage de l'API les rejoue aussi).
 - Une modification Rust impose de reconstruire les `.so` avec `bash crypto/scripts/build-android.sh` (NDK Android requis) et de committer les deux ABI. Une modification JS seule ne l'impose pas.
 - Une modification de `crypto/` doit passer `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --features jni` et le contrôle de licences.
 - Le bundle web (`mobile/dist`) est servi par l'API si présent ; l'origine web doit figurer dans `CORS_ORIGINS`.
@@ -222,6 +222,7 @@ Ces règles complètent la règle **UI** ci-dessus et s'appliquent à toute modi
 - Le lint mobile peut déjà échouer sur des fichiers non liés (`chats.tsx`, `swipeable-row.tsx`, compositeur…). Comparer au bruit existant et ne pas corriger hors sujet.
 - Les tests mobiles Vitest ne montent pas de composants React Native ; l'UI se valide par `tsc`, `expo lint` et un test sur appareil.
 - **Waydroid/appareil** : ne jamais piloter l'appareil (adb, taps, captures, uiautomator) sans l'accord explicite de l'utilisateur pour cette action. Préférer `tsc` + `expo lint` et signaler ce qui reste à vérifier manuellement.
+- **Captures d'écran** : une capture servie à `look_at_image` est supprimée dans la même foulée. Ne jamais accumuler de PNG dans `tmp-shots/` : la mémoire de la machine est limitée et un dossier de captures oublié suffit à la saturer.
 
 ## Références
 

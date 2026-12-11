@@ -94,7 +94,7 @@ export default function QuoteScreen() {
       // d'Instagram, avant de revenir au fil.
       setDone(true);
       invalidateFeedCache(token);
-      // Facebook montre d'abord la publication fraîche (cf. insertOwnPublication).
+      // Instagram montre d'abord la publication fraîche dans « Abonnements » (cf. insertOwnPublication).
       insertOwnPublication(created, token);
       markSocialChanged();
       setTimeout(() => router.back(), 900);

@@ -150,7 +150,7 @@ function retainFeedRoom(token: string, publicationId: string): () => void {
   };
 }
 
-function emitFeedChange(
+export function emitFeedChange(
   token: string,
   change: FeedChange,
   tab: FeedTab | null = null,
@@ -168,19 +168,20 @@ function emitFeedChange(
 }
 
 /**
- * Publication fraîchement créée : elle prend la tête du fil « Pour toi » de
- * son auteur, comme Facebook qui montre d'abord ce que tu viens de publier.
- * Le serveur n'expose pas ses propres posts dans « Pour toi » (fil de
- * découverte) : l'insertion est donc locale — fil monté (mise à jour live),
- * cache, et snapshot (survit à la fermeture de l'app).
+ * Publication fraîchement créée : elle prend la tête du fil « Abonnements »
+ * de son auteur, comme Instagram qui montre d'abord ce que tu viens de
+ * publier dans ton fil principal — jamais dans la découverte. Le serveur
+ * n'expose pas ses propres posts dans « Pour toi » (fil de découverte) :
+ * l'insertion est donc locale — fil monté (mise à jour live), cache, et
+ * snapshot (survit à la fermeture de l'app).
  */
 export function insertOwnPublication(post: FeedPost, token: string): void {
-  prependFeedSnapshot(post);
+  prependFeedSnapshot(post, 'following');
   emitFeedChange(
     token,
     (items) =>
       items.some((item) => item.id === post.id) ? items : [post, ...items],
-    'for-you',
+    'following',
   );
 }
 

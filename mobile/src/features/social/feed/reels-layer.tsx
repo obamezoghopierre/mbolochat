@@ -59,6 +59,11 @@ export function ReelsLayer({
   onClose: () => void;
 }) {
   const videos = useFeed(tab, { format: 'video' });
+  const fallback = useFeed('for-you', {
+    format: 'video',
+    prefetch: tab !== 'for-you',
+  });
+  const usingFallback = tab !== 'for-you' && videos.status === 'ready' && !videos.hasMore;
   // La séquence de départ est figée à l'ouverture : la liste ne saute pas
   // sous le doigt si la source se recharge pendant le visionnage.
   const [seedIds] = useState(() => seed.map((post) => post.id));
@@ -68,15 +73,37 @@ export function ReelsLayer({
       .map((id) => homeById.get(id))
       .filter((post): post is FeedPost => Boolean(post));
     const taken = new Set(head.map((post) => post.id));
-    const more = videos.items.filter((post) => isPlayableVideo(post) && !taken.has(post.id));
-    return [...head, ...more];
-  }, [homeById, seedIds, videos.items]);
+    const primaryMore = videos.items.filter(
+      (post) => isPlayableVideo(post) && !taken.has(post.id),
+    );
+    primaryMore.forEach((post) => taken.add(post.id));
+    const result = [...head, ...primaryMore];
+    if (usingFallback) {
+      const fallbackMore = fallback.items.filter(
+        (post) => isPlayableVideo(post) && !taken.has(post.id),
+      );
+      result.push(...fallbackMore);
+    }
+    return result;
+  }, [homeById, seedIds, videos.items, usingFallback, fallback.items]);
   const loadMoreVideos = videos.loadMore;
+  const loadMoreFallback = fallback.loadMore;
   useEffect(() => {
     if (items.length === 0 && videos.status === 'ready' && videos.hasMore && !videos.loadingMore) {
       loadMoreVideos();
     }
   }, [items.length, videos.hasMore, videos.loadingMore, videos.status, loadMoreVideos]);
+  useEffect(() => {
+    if (
+      usingFallback &&
+      fallback.status === 'ready' &&
+      fallback.hasMore &&
+      !fallback.loadingMore &&
+      items.length < 3
+    ) {
+      loadMoreFallback();
+    }
+  }, [usingFallback, fallback.status, fallback.hasMore, fallback.loadingMore, items.length, loadMoreFallback]);
 
   // Une action part vers la source qui détient la publication : la séquence
   // de départ pour les vignettes, le fil vidéo pour la suite.
@@ -115,9 +142,9 @@ export function ReelsLayer({
         forceFullScreen={forceFullScreen}
         playbackActive={playbackActive}
         refreshing={false}
-        hasMore={videos.hasMore || videos.status === 'loading'}
+        hasMore={usingFallback ? fallback.hasMore : videos.hasMore || videos.status === 'loading'}
         hideOverlays={hideOverlays}
-        onLoadMore={videos.loadMore}
+        onLoadMore={usingFallback ? fallback.loadMore : videos.loadMore}
         onRefresh={() => undefined}
         actions={actions}
       />
@@ -128,7 +155,7 @@ export function ReelsLayer({
             styles.reelsEmpty,
             { paddingBottom: barInset },
           ]}>
-          {renderReelsEmpty(videos)}
+          {renderReelsEmpty(usingFallback ? fallback : videos)}
         </View>
       ) : null}
       {items.length > 0 && videos.loadingMore ? (

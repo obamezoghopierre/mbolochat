@@ -10,6 +10,7 @@ import Reanimated, {
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import {
   Animated,
+  type GestureResponderEvent,
   Image,
   Linking,
   Platform,
@@ -94,7 +95,7 @@ const PAGE_BADGE_VISIBLE_MS = 2500;
  */
 const MULTIPAGE_BODY_ESTIMATE_CHARS = 480;
 /** Lignes visibles par page : borne le bloc comme le fait le fit. */
-const MULTIPAGE_BODY_MAX_LINES = 12;
+export const MULTIPAGE_BODY_MAX_LINES = 12;
 
 /** Posts déjà animés à l'entrée, bornés pour ne pas grossir sans fin. */
 const seenTextPosts = new Set<string>();
@@ -140,8 +141,8 @@ export function TextPage({
   actions?: FeedActions;
   state?: FeedActionState;
   likeScale?: Animated.Value;
-  /** Double-tap sur la carte : like + cœur animé, comme sur les pages média. */
-  onDoubleTapLike?: () => void;
+  /** Double-tap sur la carte : like + cœur animé au point du tap. */
+  onDoubleTapLike?: (point: { x: number; y: number } | null) => void;
   /**
    * Aperçu du compositeur : rendu identique au fil (en-tête, visuel, barre
    * d'actions), mais rien n'est actionnable — pas de navigation, de like,
@@ -310,12 +311,13 @@ export function TextPage({
   // actions, « Voir plus ») sont des Pressable enfants : elles captent leur
   // propre toucher, seul le reste du visuel arrive ici.
   const lastTapAt = useRef(0);
-  const handleCardPress = () => {
+  const handleCardPress = (event: GestureResponderEvent) => {
     const now = Date.now();
     if (now - lastTapAt.current < DOUBLE_TAP_MS) {
       lastTapAt.current = 0;
       if (linksEnabled) {
-        onDoubleTapLike?.();
+        const { locationX, locationY } = event.nativeEvent;
+        onDoubleTapLike?.({ x: locationX, y: locationY });
       }
       return;
     }
@@ -727,7 +729,7 @@ function TextPages({
   baseAlign?: string | null;
   baseColor?: string | null;
   baseSize?: number | null;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
   /** Hashtags et mentions cliquables (désactivé sous les overlays masqués). */
   interactive?: boolean;
   /** Page affichée (contrôlée par la carte, partagée avec le lecteur). */

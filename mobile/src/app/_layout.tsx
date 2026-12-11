@@ -15,6 +15,7 @@ import { Colors } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 import { useTheme } from '@/hooks/use-theme';
 import { loadAppPreferences } from '@/lib/app-preferences';
+import { useAppTextFonts } from '@/lib/app-fonts';
 import { TextScaleProvider } from '@/lib/text-scale';
 import { ThemePreferenceProvider, useThemePreference } from '@/lib/theme-preference';
 import { AuthProvider, useAuth } from '@/lib/auth-context';
@@ -55,6 +56,10 @@ export default function RootLayout() {
 
 function RootLayoutBody() {
   const { scheme } = useThemePreference();
+  // Polices de l'outil Texte : chargées à la racine pour que le fil et les
+  // vignettes dessinent le texte publié avec la bonne police, pas seulement
+  // l'éditeur.
+  useAppTextFonts();
 
   // Configuré après le montage : charger expo-notifications pendant
   // l'évaluation du bundle casse le démarrage (globalThis.expo pas encore

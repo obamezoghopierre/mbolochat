@@ -508,9 +508,11 @@ export type ReportReason =
 export type SocialVisibility = 'public' | 'followers' | 'private';
 
 export interface PublicationMedia {
-  assetId: string;
-  kind: 'image' | 'video' | 'audio';
-  mime: string;
+  /** Identifiant de la ligne `publication_media` (stable, média ou texte). */
+  id: string;
+  assetId: string | null;
+  kind: 'image' | 'video' | 'audio' | 'text';
+  mime: string | null;
   position: number;
   width: number | null;
   height: number | null;
@@ -519,7 +521,47 @@ export interface PublicationMedia {
   /** Variante basse qualité d'une vidéo (flux mobile). `null` si absente. */
   lowUrl?: string | null;
   posterUrl: string | null;
+  /** Vignette légère (320 px) pour les grilles — images uniquement. */
+  thumbUrl?: string | null;
   altText: string | null;
+  /**
+   * Texte incrusté sur le média (outil « Texte » de l'éditeur), dessiné
+   * par-dessus à l'aperçu, dans le fil et sur les vignettes. `null` = aucun.
+   */
+  text?: string | null;
+  /**
+   * Taille du texte incrusté, en fraction de la largeur du média. `null` ou
+   * absent = taille par défaut de l'éditeur.
+   */
+  textScale?: number | null;
+  /**
+   * Police du texte incrusté, identifiant du catalogue de l'éditeur. `null` ou
+   * absent = police par défaut.
+   */
+  textFont?: string | null;
+  /**
+   * Couleur du texte incrusté, en `#rrggbb`. `null` ou absent = blanc, le rendu
+   * d'avant le sélecteur de couleur.
+   */
+  textColor?: string | null;
+  /**
+   * Style du texte incrusté (bouton « A ») : `background`, `background-soft`,
+   * `outline` ou `shadow`. `null` ou absent = texte nu.
+   */
+  textStyle?: string | null;
+  /**
+   * Alignement du texte incrusté : `left`, `center` ou `right`.
+   * `null` ou absent = centré, le rendu d'avant ce champ.
+   */
+  textAlign?: string | null;
+  /**
+   * Centre du texte sur le média, en fractions du cadre (0–1 sur chaque axe).
+   * `null` ou absent = texte centré.
+   */
+  textX?: number | null;
+  textY?: number | null;
+  /** Rotation du texte en degrés (−180 à 180). `null` ou absent = droit. */
+  textRotation?: number | null;
   /**
    * Cadrage choisi dans l'éditeur, en fractions du média d'origine (0–1).
    * `null` = média entier. Le fil et l'aperçu de création rejouent la même
@@ -532,6 +574,23 @@ export interface PublicationMedia {
   adjustments?: MediaAdjustments | null;
   /** Miroir horizontal, appliqué après la rotation. */
   mirrored?: boolean;
+  /** Nature de la diapositive : `media` (asset) ou `text` (carte sans objet). */
+  slideKind: 'media' | 'text';
+  /** Contenu d'une diapositive `slideKind = 'text'`, `null` sinon. */
+  textSlide: TextSlideContent | null;
+}
+
+/**
+ * Contenu d'une diapositive texte d'un carrousel mixte : texte et style de la
+ * carte, sur le modèle des styles par page des posts texte (`TextPageStyle`).
+ */
+export interface TextSlideContent {
+  content: string;
+  background?: string | null;
+  font?: string | null;
+  align?: string | null;
+  color?: string | null;
+  size?: number | null;
 }
 
 /** Fenêtre de cadrage d'un média, en fractions de ses dimensions d'origine. */

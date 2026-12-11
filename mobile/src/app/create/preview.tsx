@@ -20,18 +20,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
 import { FeedSurface, MediaSurface, Radii, Spacing, Type } from '@/constants/theme';
-import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments';
+import { MediaAdjustmentsOverlay } from '@/features/media/media-adjustments-overlay';
 import { MediaFilterOverlay } from '@/features/media/media-filter';
+import { MediaTextOverlay } from '@/features/media/media-text-overlay';
 import { formatSoundTime, SoundTrimSheet } from '@/features/sound/sound-trim-sheet';
 import { CroppedImage } from '@/features/social/create/cropped-media';
+import { TextCarouselSlide } from '@/features/social/feed/pager/text-carousel-slide';
+import { TEXT_CARD_ASPECT } from '@/features/social/create/text-card';
 import { mediaAspect } from '@/features/social/create/edit-crop';
 import { FilterStrip } from '@/features/social/create/filter-strip';
 import { MediaFrame } from '@/features/social/create/media-frame';
 import { fr } from '@/i18n/fr';
-import { api, type PublicationMediaEdit } from '@/lib/api';
+import { api, type PublicationMediaEdit, type PublicationMediaSlide } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
 import { newClientId } from '@/lib/client-id';
-import { consumePendingCreation, type PendingCreation } from '@/lib/pending-creation';
+import { consumePendingCreation, type PendingCreation, type SlideRef } from '@/lib/pending-creation';
 import { takePendingSound } from '@/lib/pending-sound';
 import type { SocialVisibility, Sound, MediaAdjustments } from '@/lib/types';
 import {
@@ -112,16 +115,43 @@ export default function CreatePreviewScreen() {
     }
   }, [creation]);
 
-  const singleVideo = assets.length === 1 && assets[0].kind === 'video' ? assets[0] : null;
-  // Carrousel (photos et vidéos mélangées, dans l'ordre choisi). Une seule
-  // vidéo lue à la fois : celle de la page visible, les autres en vignette.
+  /**
+   * Ordre réel des diapositives (médias + cartes texte) : `slides` de la
+   * création quand le carrousel en contient, sinon les médias dans l'ordre.
+   * Partagé par l'aperçu et par `publish`.
+   */
+  const slideRefs = useMemo<SlideRef[]>(
+    () =>
+      creation?.slides ??
+      assets.map((asset) => ({ kind: 'media' as const, uri: asset.uri })),
+    [creation, assets],
+  );
+  const singleVideo =
+    assets.length === 1 &&
+    assets[0].kind === 'video' &&
+    slideRefs.every((ref) => ref.kind !== 'text')
+      ? assets[0]
+      : null;
+  // Carrousel dans l'ordre de `slideRefs` : une entrée par diapositive, média
+  // résolu ou carte texte. Une seule vidéo lue à la fois : celle de la page
+  // visible, les autres en vignette.
   const slides = useMemo(
-    () => assets.filter((asset) => asset.kind === 'image' || asset.kind === 'video'),
-    [assets],
+    () =>
+      slideRefs
+        .map((ref) =>
+          ref.kind === 'text'
+            ? { kind: 'text' as const, id: ref.id, textSlide: ref.content }
+            : (() => {
+                const asset = assets.find((entry) => entry.uri === ref.uri);
+                return asset ? { kind: 'asset' as const, asset } : null;
+              })(),
+        )
+        .filter((slide): slide is NonNullable<typeof slide> => slide !== null),
+    [slideRefs, assets],
   );
   /**
    * Composition de chaque média, retrouvée par son URI. `mediaEdits` est
-   * aligné sur `assets` (pas sur `slides`, qui exclut les fichiers) : la carte
+   * aligné sur `assets` (pas sur `slides`, qui est dans l'ordre d'affichage) : la carte
    * évite un décalage quand un média non affichable précède une photo.
    */
   const editsByUri = useMemo(() => {
@@ -146,17 +176,23 @@ export default function CreatePreviewScreen() {
   const [area, setArea] = useState({ width: 0, height: 0 });
   const frame = useMemo(() => {
     const first = slides[0];
-    const firstEdit = first ? editsByUri.get(first.uri) : undefined;
+    // Une carte texte n'a pas de dimensions source : son ratio est la carte
+    // 4:5 du fil, comme `TextCarouselSlide`.
+    const firstEdit =
+      first?.kind === 'asset' ? editsByUri.get(first.asset.uri) : undefined;
     // Le cadre suit le ratio **composé** du premier média (rotation puis
     // cadrage), borné comme Instagram : un carré recadré reste carré.
-    const composed = first
-      ? mediaAspect(
-          firstEdit?.crop ?? null,
-          firstEdit?.rotation ?? 0,
-          first.width ?? 0,
-          first.height ?? 0,
-        )
-      : null;
+    const composed =
+      first?.kind === 'asset'
+        ? mediaAspect(
+            firstEdit?.crop ?? null,
+            firstEdit?.rotation ?? 0,
+            first.asset.width ?? 0,
+            first.asset.height ?? 0,
+          )
+        : first?.kind === 'text'
+          ? TEXT_CARD_ASPECT
+          : null;
     const raw = composed ?? FEED_MIN_ASPECT;
     const aspect = Math.min(FEED_MAX_ASPECT, Math.max(FEED_MIN_ASPECT, raw));
     if (area.width <= 0 || area.height <= 0) {
@@ -193,9 +229,25 @@ export default function CreatePreviewScreen() {
     setPublishing(true);
     setError(null);
     try {
-      const assetIds: string[] = [];
-      for (const [index, asset] of assets.entries()) {
-        setProgress(fr.social.createUploading(index + 1, assets.length));
+      // `slideRefs` (déclaré plus haut) porte l'ordre réel : médias et cartes
+      // texte. `hasTextSlides` choisit le protocole `mediaSlides` ou le
+      // `assetIds`/`mediaEdits` historique.
+      const hasTextSlides = slideRefs.some((slide) => slide.kind === 'text');
+      const totalMediaSlides = slideRefs.filter((slide) => slide.kind === 'media').length;
+      const mediaSlides: PublicationMediaSlide[] = [];
+      const uploadedAssetIds: string[] = [];
+      let uploadedCount = 0;
+      for (const slide of slideRefs) {
+        if (slide.kind === 'text') {
+          mediaSlides.push({ slideKind: 'text', textSlide: slide.content });
+          continue;
+        }
+        const asset = assets.find((entry) => entry.uri === slide.uri);
+        if (!asset) {
+          continue;
+        }
+        uploadedCount += 1;
+        setProgress(fr.social.createUploading(uploadedCount, totalMediaSlides));
         const uploaded = await api.uploadSocialMedia(token, {
           uri: asset.uri,
           kind: asset.kind as 'image' | 'video',
@@ -203,23 +255,33 @@ export default function CreatePreviewScreen() {
           durationMs: asset.durationMs,
           sizeBytes: asset.size ?? undefined,
         });
-        setProgress(fr.social.createProcessing(index + 1, assets.length));
+        setProgress(fr.social.createProcessing(uploadedCount, totalMediaSlides));
         await waitUntilReady(uploaded.id);
-        assetIds.push(uploaded.id);
+        uploadedAssetIds.push(uploaded.id);
+        const edit = editsByUri.get(asset.uri);
+        mediaSlides.push({
+          slideKind: 'media',
+          assetId: uploaded.id,
+          ...(edit ?? {}),
+        });
       }
       setProgress(fr.social.createPublishing);
       const created = await api.createPublication(token, {
         clientId: clientId.current,
         caption: caption.trim() || undefined,
-        assetIds,
+        // Protocole `mediaSlides` seulement s'il y a une carte texte ; sinon
+        // `assetIds`/`mediaEdits`, alignés sur les uploads comme avant.
+        ...(hasTextSlides
+          ? { mediaSlides }
+          : {
+              assetIds: uploadedAssetIds,
+              ...(mediaEdits && mediaEdits.length > 0 ? { mediaEdits } : {}),
+            }),
         visibility,
         mediaFilter: filter ?? undefined,
         // Intensité du filtre : sans filtre, elle n'a pas d'objet et le serveur
         // la remet à 100 de toute façon.
         ...(filter ? { mediaFilterIntensity: filterIntensity } : {}),
-        // Composition réglée dans l'éditeur, alignée sur `assetIds`. Absente
-        // quand rien n'a été modifié : le serveur garde alors le rendu brut.
-        ...(mediaEdits && mediaEdits.length > 0 ? { mediaEdits } : {}),
         ...(sound
           ? { soundId: sound.id, soundStartMs }
           : {}),
@@ -228,7 +290,7 @@ export default function CreatePreviewScreen() {
         ...(hideLikeCount ? { hideLikeCount: true } : {}),
       });
       invalidateFeedCache(token);
-      // Facebook montre d'abord la publication fraîche (cf. insertOwnPublication).
+      // Instagram montre d'abord la publication fraîche dans « Abonnements » (cf. insertOwnPublication).
       insertOwnPublication(created, token);
       markSocialChanged();
       setProgress(null);
@@ -240,7 +302,7 @@ export default function CreatePreviewScreen() {
       setProgress(null);
       setError(fr.social.createPublishError);
     }
-  }, [assets, caption, commentsDisabled, filter, filterIntensity, hideLikeCount, location, mediaEdits, publishing, sound, soundStartMs, token, visibility, waitUntilReady]);
+  }, [assets, caption, commentsDisabled, editsByUri, filter, filterIntensity, hideLikeCount, location, mediaEdits, publishing, slideRefs, sound, soundStartMs, token, visibility, waitUntilReady]);
 
   // Pré-écoute : la piste choisie joue en boucle depuis le début de l’extrait,
   // à la place du son de la vidéo. Elle suit `soundStartMs` : valider un
@@ -365,7 +427,22 @@ export default function CreatePreviewScreen() {
                     ),
                   )
                 }>
-                {slides.map((asset, index) => {
+                {slides.map((slide, index) => {
+                  if (slide.kind === 'text') {
+                    // Carte texte : même rendu que le fil et l'éditeur.
+                    return (
+                      <View
+                        key={slide.id}
+                        style={{ width: frame.width, height: frame.height }}>
+                        <TextCarouselSlide
+                          textSlide={slide.textSlide}
+                          width={frame.width}
+                          height={frame.height}
+                        />
+                      </View>
+                    );
+                  }
+                  const asset = slide.asset;
                   const edit = editsByUri.get(asset.uri);
                   return (
                     <View key={asset.uri} style={{ width: frame.width, height: frame.height }}>
@@ -414,6 +491,20 @@ export default function CreatePreviewScreen() {
                           )}
                           <MediaAdjustmentsOverlay adjustments={edit?.adjustments} />
                           <MediaFilterOverlay filterKey={filter} intensity={filterIntensity} />
+                          {/* Texte incrusté : ce que verra le fil, au même
+                              endroit et à la même échelle. */}
+                          <MediaTextOverlay
+                            text={edit?.text}
+                            width={frame.width}
+                            scale={edit?.textScale}
+                            font={edit?.textFont}
+                            color={edit?.textColor}
+                            textStyle={edit?.textStyle}
+                            textAlign={edit?.textAlign}
+                            x={edit?.textX}
+                            y={edit?.textY}
+                            rotation={edit?.textRotation}
+                          />
                         </>
                       )}
                     </View>
@@ -421,6 +512,20 @@ export default function CreatePreviewScreen() {
                 })}
               </ScrollView>
             </View>
+          ) : null}
+          {singleVideo ? (
+            <MediaTextOverlay
+              text={singleEdit?.text}
+              width={area.width}
+              scale={singleEdit?.textScale}
+              font={singleEdit?.textFont}
+              color={singleEdit?.textColor}
+              textStyle={singleEdit?.textStyle}
+              textAlign={singleEdit?.textAlign}
+              x={singleEdit?.textX}
+              y={singleEdit?.textY}
+              rotation={singleEdit?.textRotation}
+            />
           ) : null}
           {slides.length > 1 ? (
             <View style={styles.counterPill} pointerEvents="none">

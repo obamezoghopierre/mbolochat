@@ -55,6 +55,8 @@ import { ApiError, api, type GifResult } from '@/lib/api';
 import { CommentGifPanel } from './comment-gif-panel';
 import { useAuth } from '@/lib/auth-context';
 import { newClientId } from '@/lib/client-id';
+import { applyCommentCountDelta } from '../feed-model';
+import { emitFeedChange } from '../use-feed';
 import type {
   CommentReactionKind,
   CommentSort,
@@ -711,9 +713,12 @@ export function CommentsSheet({
         ...value,
         counters: { ...value.counters, comments: value.counters.comments + 1 },
       }));
+      if (token) {
+        emitFeedChange(token, (items) => applyCommentCountDelta(items, current.id, 1));
+      }
     },
     // `scrollY` est une SharedValue stable : `.value` est lu au moment de l'événement.
-    [scrollY, sort, user?.id],
+    [scrollY, sort, user?.id, token, current.id],
   );
 
   /** Score, réactions, épinglage ou compteur modifiés ailleurs. */
@@ -751,8 +756,13 @@ export function CommentsSheet({
           comments: Math.max(0, value.counters.comments - removed),
         },
       }));
+      if (token) {
+        emitFeedChange(token, (items) =>
+          applyCommentCountDelta(items, current.id, -removed),
+        );
+      }
     }
-  }, []);
+  }, [token, current.id]);
 
   useCommentLiveEvents({
     token,
@@ -964,12 +974,17 @@ export function CommentsSheet({
             comments: Math.max(0, value.counters.comments - removed),
           },
         }));
+        if (token) {
+          emitFeedChange(token, (items) =>
+            applyCommentCountDelta(items, current.id, -removed),
+          );
+        }
         setNotice(fr.social.commentDeleted);
       } catch {
         setNotice(fr.social.commentDeleteError);
       }
     },
-    [comments, pinned, token],
+    [comments, pinned, token, current.id],
   );
 
   return (

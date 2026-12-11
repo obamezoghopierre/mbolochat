@@ -11,7 +11,10 @@ let refreshInFlight: Promise<string> | null = null;
 
 /** Échec de rafraîchissement explicite, sans jamais inclure un jeton. */
 export class TokenRefreshError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
     super(message);
     this.name = 'TokenRefreshError';
   }
@@ -29,7 +32,10 @@ async function doRefresh(refreshToken: string, epoch: number): Promise<string> {
     credentials: 'include',
   });
   if (!response.ok) {
-    throw new TokenRefreshError(`Refresh failed (${response.status})`);
+    throw new TokenRefreshError(
+      `Refresh failed (${response.status})`,
+      response.status,
+    );
   }
   const data = (await response.json()) as { accessToken: string; refreshToken?: string };
   const currentRefresh = await storage.getStoredRefreshToken();

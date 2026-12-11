@@ -307,6 +307,45 @@ describe('Confidentialité du profil (e2e)', () => {
     expect(row.username.startsWith('deleted_')).toBe(true);
   });
 
+  it("n'anonymise qu'une seule fois un compte déjà traité", async () => {
+    const auth = app.get(AuthService);
+    const database = app.get<Database>(DRIZZLE);
+    const user = await register('Idempotent');
+    const deletedAt = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+
+    await database
+      .update(users)
+      .set({ deletedAt })
+      .where(eq(users.id, user.id));
+
+    expect(await auth.purgeExpiredDeletions()).toBe(1);
+
+    const [afterFirst] = await database
+      .select()
+      .from(users)
+      .where(eq(users.id, user.id));
+
+    expect(afterFirst?.anonymizedAt).toBeInstanceOf(Date);
+    // deletedAt reste la date de la demande : c'est elle qui documente
+    // la suppression, anonymizedAt ne la remplace pas.
+    expect(afterFirst?.deletedAt?.getTime()).toBe(deletedAt.getTime());
+
+    // Deuxième passage de la maintenance horaire : plus rien à faire.
+    expect(await auth.purgeExpiredDeletions()).toBe(0);
+
+    const [afterSecond] = await database
+      .select()
+      .from(users)
+      .where(eq(users.id, user.id));
+
+    expect(afterSecond?.anonymizedAt?.getTime()).toBe(
+      afterFirst?.anonymizedAt?.getTime(),
+    );
+    expect(afterSecond?.passwordHash).toBe(afterFirst?.passwordHash);
+    expect(afterSecond?.username).toBe(afterFirst?.username);
+    expect(afterSecond?.deletedAt?.getTime()).toBe(deletedAt.getTime());
+  });
+
   it('coupe typing et accusés de lecture côté serveur', async () => {
     const alice = await register('Fanny');
     const bob = await register('Gaston');

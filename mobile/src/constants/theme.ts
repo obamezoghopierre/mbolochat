@@ -275,6 +275,28 @@ export const FeedSurface = {
   onMedia: "#FFFFFF",
   onMediaSoft: "rgba(255,255,255,0.86)",
   onMediaFaint: "rgba(255,255,255,0.62)",
+  /**
+   * Ombre portée du texte incrusté sur un média : le blanc du texte doit rester
+   * lisible sur une photo claire (plage, ciel, mur blanc).
+   */
+  mediaTextShadow: "rgba(0,0,0,0.55)",
+  /** Ombre du style « Ombre » : plus dense, elle doit se voir sur une photo claire. */
+  mediaTextShadowStrong: "rgba(0,0,0,0.85)",
+  /**
+   * Trait de la barre de redimensionnement du texte : blanc translucide pour
+   * se voir sur une photo claire comme sur une photo sombre.
+   */
+  textSizeBar: "rgba(255,255,255,0.45)",
+  /**
+   * Coin de la barre de taille : un peu plus dense que le curseur pour que la
+   * pente (large en haut, fine en bas) se lise à contre-jour d'une photo claire.
+   */
+  textSizeBarFill: "rgba(255,255,255,0.6)",
+  /**
+   * Tuile du catalogue de polices : gris plus clair que le panneau, pour que le
+   * nom se lise dans la police qu'il désigne.
+   */
+  editorFontTile: "rgba(255,255,255,0.10)",
   scrimTop: "rgba(0,0,0,0.38)",
   /**
    * Noir des dégradés de lisibilité (dégradé haut du fil) : la couleur de
@@ -318,6 +340,43 @@ export const FeedSurface = {
   editorCropHandle: "#FFFFFF",
   /** Ombre portée sous la bandelette de vignettes, pour la détacher du média. */
   editorStripShadow: "rgba(0,0,0,0.5)",
+  /**
+   * Panneau « Texte » : le tiroir gris foncé qui remonte sur le clavier, comme
+   * la feuille de texte d'Instagram (#262626).
+   */
+  editorTextPanel: "#262626",
+  /** Poignée du tiroir : deux tons au-dessus du panneau, pour rester lisible. */
+  editorTextHandle: "rgba(255,255,255,0.38)",
+  /**
+   * Voile sur le média pendant la saisie du texte : l'image reste visible pour
+   * placer son texte, mais ne concurrence plus les contrôles.
+   */
+  editorTextDim: "rgba(0,0,0,0.38)",
+  /** Fond de l'action « Clavier », sélectionnée par défaut dans le panneau Texte. */
+  editorTextAction: "rgba(255,255,255,0.18)",
+  /**
+   * Guides d'alignement du texte sélectionné : deux lignes bleues, une verticale
+   * et une horizontale, qui traversent la zone média et aident à centrer. Le bleu
+   * est l'accent de texte de la marque, lisible sur photo claire comme sombre.
+   */
+  editorTextGuide: "#3C87F7",
+  /**
+   * Bordure du texte sélectionné : un liseré blanc fin qui détache le texte de la
+   * photo sans la masquer, comme le cadre d'IG.
+   */
+  editorTextSelection: "rgba(255,255,255,0.92)",
+  /**
+   * Corbeille de suppression : un carré noir translucide au bas du média, qui
+   * passe à l'accent quand le texte arrive dessus. Le blanc porte l'icône.
+   */
+  editorTextTrash: "rgba(0,0,0,0.55)",
+  editorTextTrashActive: "#FF3B5C",
+  /**
+   * Quartiers de la pastille « palette » du panneau Texte : quatre teintes de la
+   * marque, pour que l'icône se lise comme une roue de couleurs, sans dégradé
+   * conique (absent de React Native).
+   */
+  editorPaletteQuarters: ["#FFFC00", "#FF3B5C", "#3C87F7", "#3FE0A0"],
   /** Éditeur vidéo : piste au repos. */
   videoEditorTrack: "rgba(255,255,255,0.10)",
   /** Règle du temps : graduations et libellés. */
@@ -474,28 +533,181 @@ export const SoundPageMetrics = {
 export const EditorMetrics = {
   /** Hauteur de la barre de navigation haute de l'éditeur. */
   topBarHeight: 48,
-  /** Côté d'une vignette du carrousel, sous le média. */
-  stripThumbSize: 64,
+  /**
+   * Côté d'une vignette du carrousel, sous la barre d'outils : la taille
+   * d'Instagram dans l'éditeur (~44 pt), assez petite pour laisser le média
+   * dominer l'écran.
+   */
+  stripThumbSize: 44,
   /** Écart entre deux vignettes du carrousel. */
-  stripGap: 6,
+  stripGap: 4,
   /** Marge verticale de la bandelette de vignettes. */
   stripPadding: 8,
-  /**
-   * Part de la hauteur libre réservée au média. Le reste accueille la
-   * bandelette et la barre d'onglets ; 0.84 laisse toujours voir le média
-   * entier sans qu'il touche les contrôles.
-   */
-  mediaAreaRatio: 0.84,
-  /** Hauteur de la barre d'onglets basse (Éditer / Filtrer). */
-  tabBarHeight: 52,
-  /** Hauteur d'un onglet, pour rester une cible tactile. */
-  tabHeight: 48,
-  /** Largeur minimale d'un onglet (deux onglets partagent la largeur). */
-  tabMinWidth: 96,
+  /** Hauteur de la barre d'outils du bas (icônes + libellés + « Suivant »). */
+  bottomBarHeight: 64,
+  /** Hauteur d'une cible tactile de la barre basse (outil, « Suivant »). */
+  bottomBarTarget: 48,
+  /** Largeur d'un outil de la barre du bas : cible tactile pleine largeur. */
+  toolWidth: 52,
+  /** Écart entre deux outils : l'espacement léger d'Instagram. */
+  toolGap: 8,
   /** Côté des icônes de la barre d'outils supérieure. */
   iconSize: 22,
+  /** Diamètre de la pastille « + » de l'outil Audio. */
+  toolBadgeSize: 14,
+  /** Glyphe « + » à l'intérieur de la pastille : 10 tient dans 14. */
+  toolBadgeGlyph: 10,
+  /**
+   * Texte incrusté sur le média : la taille d'Instagram dans l'aperçu (~28 pt),
+   * assez grande pour se lire par-dessus une photo.
+   */
+  textOverlaySize: 28,
+  /**
+   * Taille du texte incrusté en fraction de la largeur du média. C'est elle qui
+   * rend le même rendu à l'aperçu (média large) et sur une vignette : le texte
+   * grandit avec le média au lieu d'être figé en points.
+   */
+  textOverlayRatio: 0.07,
+  /** Bornes de la taille calculée : jamais illisible, jamais plus grand que ça. */
+  textOverlayMinSize: 11,
+  /**
+   * Bornes de la barre de redimensionnement, en fraction de la largeur du
+   * média : 3 % tient sur une vignette, 28 % remplit la photo sans en sortir.
+   * Ce sont les mêmes bornes que la contrainte `CHECK` de la base.
+   */
+  textScaleMin: 0.02,
+  textScaleMax: 0.28,
+  /**
+   * Chrome de sélection du texte : bordure du cadre (le texte sélectionné doit se
+   * voir sans masquer la photo) et épaisseur des deux guides d'alignement.
+   */
+  textSelectionBorderWidth: 1,
+  /** Marge entre le liseré de sélection et les glyphes : le cadre ne les touche pas. */
+  textSelectionPaddingH: 10,
+  textSelectionPaddingV: 4,
+  textGuideWidth: 1,
+  /**
+   * Corbeille du bas de l'image : cible tactile carrée, marge au-dessus du bord
+   * bas du média, et rayon d'aimantation. Approcher le texte suffit à allumer la
+   * corbeille — un pouce ne vise pas au pixel près.
+   */
+  textTrashSize: 64,
+  textTrashBottomInset: 28,
+  textTrashSnapRatio: 1.6,
+  /** Diamètre de l'icône de corbeille, et échelle quand le texte la survole. */
+  textTrashIconSize: 26,
+  textTrashActiveScale: 1.12,
+  /**
+   * Échelle du texte pendant qu'il chevauche la corbeille : il rétrécit
+   * franchement pour dire « lâche ici et je disparais ». À 0,72 le bloc gardait
+   * presque sa taille d'image et le signal ne se lisait pas ; à 0,42 il tient
+   * dans la corbeille, comme un objet qu'on s'apprête à lâcher.
+   */
+  textTrashDragScale: 0.42,
+  /**
+   * Échelle du texte au moment où l'auteur relâche sur la corbeille : il finit
+   * de se ranger dedans. Presque zéro, mais jamais nul : un bloc de taille nulle
+   * ne se dessine plus, et l'engloutissement ne se lirait pas.
+   */
+  textTrashDropScale: 0.06,
+  /** Durée de l'engloutissement dans la corbeille (ms) : court, l'action est déjà faite. */
+  textTrashDropDuration: 130,
+  /**
+   * Opacité du texte pendant qu'il survole la corbeille : il s'efface un peu,
+   * comme s'il quittait déjà l'image.
+   */
+  textTrashDragOpacity: 0.72,
+  /** Hauteur du libellé « Faites glisser pour supprimer » et son écart au cadre. */
+  textTrashLabelGap: 8,
+  /** Largeur du trait vertical de la barre de taille et diamètre du curseur. */
+  textSizeBarWidth: 2,
+  /**
+   * Épaisseur du trait en haut et en bas : la barre est un coin — large en haut,
+   * fine en bas — pour dire d'un coup d'œil « vers le haut ça grandit ».
+   */
+  textSizeBarTopWidth: 6,
+  textSizeBarBottomWidth: 1.5,
+  textSizeKnobSize: 18,
+  /**
+   * Hauteur de la course de la barre, en fraction de la hauteur du média : assez
+   * longue pour un réglage fin au pouce, sans traverser toute l'image.
+   */
+  textSizeBarHeightRatio: 0.5,
+  /** Marge entre le trait et le bord gauche de la zone média, barre sortie. */
+  textSizeBarInset: 6,
+  /**
+   * Combien de points de la barre restent hors de l'écran quand elle est
+   * rangée : elle affleure la bordure gauche au lieu de la traverser.
+   */
+  textSizeBarTuck: 11,
+  /** Délai sans contact avant que la barre se range contre la bordure. */
+  textSizeBarHideDelay: 2600,
+  /** Durée de sortie et de rangement de la barre (ms). */
+  textSizeBarSlideDuration: 170,
+  /** Agrandissement du curseur pendant le glissement (retour visuel). */
+  textSizeKnobActiveScale: 1.25,
+  /** Interligne du texte incrusté, en multiple de sa taille (IG : ~1,25). */
+  textOverlayLineHeightRatio: 1.25,
+  /** Lignes affichées au plus : au-delà, le texte dépasserait le média. */
+  textOverlayMaxLines: 6,
+  /** Décalage et flou de l'ombre du texte incrusté (lisibilité sur photo claire). */
+  textOverlayShadowOffset: 1,
+  textOverlayShadowRadius: 4,
+  /**
+   * Styles du texte (bouton « A ») : le bloc de fond colle au texte, le contour
+   * se dessine par copies décalées (React Native n'a pas de contour de glyphe).
+   */
+  textStyleBlockPaddingH: 12,
+  textStyleBlockPaddingV: 4,
+  /** Opacité du fond translucide : l'image reste devinable derrière. */
+  textStyleSoftAlpha: 0.72,
+  /** Épaisseur du contour, en fraction de la taille du texte. */
+  textStyleOutlineRatio: 0.075,
+  /** Ombre du style « ombre » : plus marquée que celle du texte nu. */
+  textStyleShadowOffset: 4,
+  textStyleShadowRadius: 10,
+  /** Poignée du tiroir « Texte » : largeur et épaisseur, comme un grabber iOS. */
+  textPanelHandleWidth: 36,
+  textPanelHandleHeight: 4,
+  /** Cible tactile d'une action du panneau Texte (clavier, Aa, palette…). */
+  textPanelActionSize: 44,
+  /** Écart entre deux actions du panneau Texte. */
+  textPanelActionGap: 12,
+  /**
+   * Catalogue de polices : deux colonnes, une tuile par police, le nom écrit
+   * dans la police elle-même. La grille défile au-delà de sa hauteur maximale.
+   */
+  fontGridColumns: 2,
+  fontTileHeight: 44,
+  fontTileGap: 8,
+  /** Bordure blanche du choix retenu, comme la sélection d'Instagram. */
+  fontTileBorderWidth: 2,
+  /** Taille du nom dans une tuile : assez pour juger le dessin de la police. */
+  fontTileSampleSize: 18,
+  /** Hauteur visible de la grille : le média reste visible au-dessus. */
+  fontGridMaxHeight: 200,
+  /**
+   * Sélecteur de couleur : pastilles prêtes à l'emploi puis trois curseurs
+   * (teinte, saturation, luminosité). La piste est plus épaisse que celle des
+   * réglages photo — c'est le dégradé qui porte l'information.
+   */
+  colorSwatchSize: 30,
+  colorSwatchGap: 10,
+  /** Anneau blanc de la pastille retenue. */
+  colorSwatchBorderWidth: 2,
+  hslTrackHeight: 14,
+  hslThumbSize: 22,
+  /** Hauteur d'une ligne « libellé + curseur ». */
+  hslRowHeight: 44,
+  /** Colonne des libellés (Teinte, Saturation, Luminosité). */
+  hslLabelWidth: 88,
   /** Zone tactile minimale d'un bouton de l'éditeur. */
   touchTarget: 44,
+  /**
+   * Hauteur maximale du panneau d'outil. Au-delà il défile : le média garde
+   * toujours de la place au-dessus, jamais recouvert par son propre panneau.
+   */
+  panelMaxHeight: 240,
   /** Épaisseur du trait de la grille des tiers et des poignées de recadrage. */
   cropBorderWidth: 2,
   /** Longueur d'un segment de poignée d'angle. */
@@ -518,6 +730,8 @@ export const EditorMetrics = {
   dismissVelocity: 800,
   /** Opacité de l'aperçu d'un média non sélectionné dans la bandelette. */
   stripThumbIdleOpacity: 0.55,
+  /** Opacité d'une action de l'éditeur momentanément indisponible (attente). */
+  disabledOpacity: 0.45,
   /** Taille de l'indicateur « X / N » posé sur le média. */
   counterBadgeMinWidth: 44,
   counterBadgeHeight: 24,

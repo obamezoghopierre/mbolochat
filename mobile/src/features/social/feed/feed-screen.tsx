@@ -61,14 +61,13 @@ import { DiscoverView } from "../discover/discover-view";
 import { ReelsLayer } from "./reels-layer";
 import { FeedLoadingLine } from "./feed-loading-line";
 
-/** Onglets du haut : Local, Découvrir (grille Explorer), puis les fils chronologiques. */
+/** Onglets du haut du fil : ordre TikTok/Instagram, sans doublon avec Découvrir. */
 type TopTab = FeedTab | "discover";
 
 const TABS: { id: TopTab; label: string }[] = [
-  { id: "local", label: fr.social.feedTabs.local },
-  { id: "discover", label: fr.social.feedTabs.discover },
   { id: "for-you", label: fr.social.feedTabs.forYou },
   { id: "following", label: fr.social.feedTabs.following },
+  { id: "local", label: fr.social.feedTabs.local },
 ];
 
 const DEFAULT_TAB: FeedTab = "for-you";
@@ -211,7 +210,7 @@ export function FeedScreen() {
   }, []);
 
   /**
-   * Les trois fils sont montés côte à côte dans un pager horizontal natif :
+   * Les fils du haut sont montés côte à côte dans un pager horizontal :
    * ils gardent leur liste, leur curseur et leur position de scroll. Changer
    * d'onglet ne fait que glisser le pager — aucune requête, aucun démontage.
    */
