@@ -4,6 +4,7 @@ import {
   clampTrim,
   clipAspect,
   createMontage,
+  emptyMontageText,
   MAX_TRIM_WINDOW_MS,
   MIN_TRIM_MS,
   montageDurationMs,
@@ -11,7 +12,9 @@ import {
   playbackWindow,
   renameMontage,
   setClipDuration,
+  setMontageText,
   setTrim,
+  toMediaTextEdit,
   toMediaTrimEdit,
   trimFromHandle,
   trimOf,
@@ -183,5 +186,65 @@ describe('trimFromHandle', () => {
   it('ne dépasse jamais le rush', () => {
     const trim = trimFromHandle({ startMs: 0, endMs: 8_000 }, 'end', 20_000, 8_000);
     expect(trim.endMs).toBe(8_000);
+  });
+});
+
+
+
+describe('setMontageText', () => {
+  it('pose le texte, puis le retire quand la saisie est vidée', () => {
+    const base = createMontage([clip('a', 1_000)], 'Essai');
+    expect(base.text).toBeNull();
+    const withText = setMontageText(base, 'Bonjour');
+    expect(withText.text).toEqual({ ...emptyMontageText(), text: 'Bonjour' });
+    // Un texte vide vaut « aucun texte » : c'est l'état que le serveur stocke.
+    expect(setMontageText(withText, '').text).toBeNull();
+  });
+
+  it('garde les habillages déjà réglés', () => {
+    const base = setMontageText(createMontage([clip('a', 1_000)], 'Essai'), 'Salut');
+    const dressed = { ...base, text: { ...base.text!, color: '#FFFC00', scale: 0.12 } };
+    const next = setMontageText(dressed, 'Salut à tous');
+    expect(next.text?.color).toBe('#FFFC00');
+    expect(next.text?.scale).toBe(0.12);
+    expect(next.text?.text).toBe('Salut à tous');
+  });
+
+  it('ne rend pas un nouveau montage pour le même texte', () => {
+    const base = setMontageText(createMontage([clip('a', 1_000)], 'Essai'), 'Bonjour');
+    expect(setMontageText(base, 'Bonjour')).toBe(base);
+  });
+});
+
+describe('toMediaTextEdit', () => {
+  it('n’envoie rien sans texte', () => {
+    expect(toMediaTextEdit(null)).toEqual({});
+    expect(toMediaTextEdit(emptyMontageText())).toEqual({});
+    expect(toMediaTextEdit({ ...emptyMontageText(), text: '   ' })).toEqual({});
+  });
+
+  it('envoie le texte seul, nettoyé', () => {
+    expect(toMediaTextEdit({ ...emptyMontageText(), text: '  Bonjour  ' })).toEqual({
+      text: 'Bonjour',
+    });
+  });
+
+  it('ajoute les habillages réglés', () => {
+    expect(
+      toMediaTextEdit({
+        ...emptyMontageText(),
+        text: 'Salut',
+        scale: 0.12,
+        color: '#FFFC00',
+        x: 0.5,
+        y: 0.25,
+      }),
+    ).toEqual({ text: 'Salut', textScale: 0.12, textColor: '#FFFC00', textX: 0.5, textY: 0.25 });
+  });
+
+  it('n’envoie jamais une position incomplète', () => {
+    expect(toMediaTextEdit({ ...emptyMontageText(), text: 'Salut', x: 0.5 })).toEqual({
+      text: 'Salut',
+    });
   });
 });

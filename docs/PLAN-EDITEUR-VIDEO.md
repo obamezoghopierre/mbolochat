@@ -97,13 +97,20 @@ utilisable. On ne passe à la suivante qu'après vérification sur émulateur.
   `create/preview.tsx` (envoi), `edit-state.ts` (`coverLocalUri`,
   `coverTimeMs` locaux).
 
-### Étape 4 — Texte incrusté (réutilisation, pas réécriture)
+### Étape 4 — Texte incrusté (réutilisation, pas réécriture) — **en cours**
 
-- Le bouton « Texte » ouvre le panneau existant (`text-font-grid`,
-  `text-size-bar`, `text-color-panel`, `media-text-overlay`) appliqué au média
-  de l'éditeur ; la scène rend le texte avec `MediaTextOverlay`, exactement
-  comme le fil.
-- Écrit les champs `text*` de `mediaEdits` via les helpers d'`edit-state.ts`.
+- **Fait** : la scène rend le texte avec `MediaTextOverlay` (même composant que le
+  fil et l'aperçu de publication), l'outil « Texte » ouvre une feuille de saisie
+  (multiligne, `MAX_OVERLAY_TEXT`), un bouton retire le texte, et le « Suivant »
+  écrit les champs `text*` de `mediaEdits` (`toMediaTextEdit`). Un texte vide ne
+  part pas ; les habillages déjà réglés sont conservés quand le texte change.
+- **Reste** : les panneaux police / couleur / taille / position / style de
+  l'éditeur de publication (`text-font-grid`, `text-size-bar`,
+  `text-color-panel`) appliqués au texte du montage, plus le déplacement et la
+  rotation au doigt sur la scène.
+- **Fichiers** : `video-editor/preview-stage.tsx`, `video-editor/editor-screen.tsx`
+  (`EditorSheet`, feuille Texte), `video-editor/montage.ts`
+  (`setMontageText`, `toMediaTextEdit`, testés).
 - **Acceptation** : un texte posé dans l'éditeur vidéo apparaît à l'identique
   dans l'aperçu puis dans le fil.
 

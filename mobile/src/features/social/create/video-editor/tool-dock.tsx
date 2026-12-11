@@ -15,7 +15,8 @@ import { fr } from '@/i18n/fr';
 
 interface ToolDockProps {
   insetBottom: number;
-  onSelect: (title: string) => void;
+  /** Outil choisi : sa clé décide de la feuille à ouvrir, son libellé la nomme. */
+  onSelect: (tool: { key: ToolKey; label: string }) => void;
 }
 
 /**
@@ -33,6 +34,9 @@ const TOOLS = [
   { key: 'overlay', icon: Layers, label: fr.social.editsToolOverlay },
 ] as const;
 
+/** Clés des outils du dock : l'écran s'en sert pour router vers la bonne feuille. */
+export type ToolKey = (typeof TOOLS)[number]['key'];
+
 export function ToolDock({ insetBottom, onSelect }: ToolDockProps) {
   return (
     <View style={[styles.dock, { paddingBottom: Math.max(insetBottom, Spacing.two) }]}>
@@ -44,7 +48,7 @@ export function ToolDock({ insetBottom, onSelect }: ToolDockProps) {
         {TOOLS.map((tool) => (
           <Pressable
             key={tool.key}
-            onPress={() => onSelect(tool.label)}
+            onPress={() => onSelect({ key: tool.key, label: tool.label })}
             accessibilityRole="button"
             accessibilityLabel={tool.label}
             style={({ pressed }) => [styles.tool, pressed && styles.pressed]}>

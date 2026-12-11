@@ -171,8 +171,11 @@ réinventer, et remplace l'écran `/create/trim` qui n'existe pas encore.
       geste : poignée ou tête de lecture), hors-fenêtre assombri, aimantation
       100 ms, bornes 500 ms / 3 min, durée de fenêtre au timecode ;
 - [ ] **Étape 3** — couverture personnalisée (`coverAssetId`, feuille de vignettes) ;
-- [ ] **Étape 4** — texte incrusté, en réutilisant `media-text-overlay` et le
-      panneau Texte existants ;
+- [ ] **Étape 4** — texte incrusté : rendu dans la scène par
+      `media-text-overlay`, feuille de saisie de l'outil « Texte », retrait du
+      texte et envoi des champs `text*` dans `mediaEdits` **faits** ; restent
+      les panneaux police / couleur / taille / position et le déplacement au
+      doigt ;
 - [ ] **Étape 5** — audio, en réutilisant la bibliothèque `/sounds` ;
 - [ ] **Étape 6** — finitions (haptique, états limites, accessibilité, petits écrans) ;
 - [ ] **Étape 7** — lecture bornée partout (fil, Réels, carrousel, aperçu), et

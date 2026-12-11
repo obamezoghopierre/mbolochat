@@ -5,7 +5,10 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { FeedSurface, Radii, Spacing, VideoEditorMetrics } from '@/constants/theme';
+import { MediaTextOverlay } from '@/features/media/media-text-overlay';
 import { fr } from '@/i18n/fr';
+
+import type { MontageText } from './montage';
 
 interface PreviewStageProps {
   player: VideoPlayer;
@@ -13,6 +16,8 @@ interface PreviewStageProps {
   aspect: number;
   playing: boolean;
   loading: boolean;
+  /** Texte incrusté du montage ; `null` = aucun texte. */
+  text: MontageText | null;
   onTogglePlay: () => void;
 }
 
@@ -23,7 +28,14 @@ interface PreviewStageProps {
  * la hauteur disponible qui décide de la largeur, jamais l'inverse — sur un
  * petit écran la vidéo rétrécit, les contrôles restent atteignables.
  */
-export function PreviewStage({ player, aspect, playing, loading, onTogglePlay }: PreviewStageProps) {
+export function PreviewStage({
+  player,
+  aspect,
+  playing,
+  loading,
+  text,
+  onTogglePlay,
+}: PreviewStageProps) {
   const [area, setArea] = useState({ width: 0, height: 0 });
 
   const maxWidth = Math.max(0, area.width - VideoEditorMetrics.stageGutter * 2);
@@ -57,6 +69,20 @@ export function PreviewStage({ player, aspect, playing, loading, onTogglePlay }:
             surfaceType="textureView"
             nativeControls={false}
             pointerEvents="none"
+          />
+          {/* Le texte incrusté est redessiné ici, jamais gravé dans le fichier :
+              c'est le même rendu que le fil et l'aperçu de publication. */}
+          <MediaTextOverlay
+            text={text?.text}
+            width={width}
+            scale={text?.scale}
+            font={text?.font}
+            color={text?.color}
+            textStyle={text?.style}
+            textAlign={text?.align}
+            x={text?.x}
+            y={text?.y}
+            rotation={text?.rotation}
           />
           <Pressable
             onPress={onTogglePlay}

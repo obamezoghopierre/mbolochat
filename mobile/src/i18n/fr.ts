@@ -1293,6 +1293,12 @@ export const fr = {
     editsNew: 'NOUVEAU',
     /** Outil pas encore branché : dit ce qui manque plutôt que de ne rien faire. */
     editsSoon: 'Cette piste arrive à l’étape suivante du chantier.',
+    /** Outil Texte : feuille de saisie du texte incrusté du montage. */
+    editsTextTitle: 'Texte',
+    editsTextHint:
+      'Le texte est incrusté sur la vidéo : il reste modifiable et retirable sans la retraiter.',
+    editsTextPlaceholder: 'Écris ton texte',
+    editsTextClear: 'Retirer le texte',
     editsDemo: 'Démo',
     editsDemoError: 'Le rush de démonstration n’a pas pu être chargé.',
     /** Éditeur de publication (étape 2, façon Instagram). */
