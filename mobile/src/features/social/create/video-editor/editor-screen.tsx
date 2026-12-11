@@ -13,26 +13,35 @@ import { fr } from '@/i18n/fr';
 import { consumePendingCreation, setPendingCreation } from '@/lib/pending-creation';
 import type { PendingCreation } from '@/lib/pending-creation';
 
-import { demoClip, loadDemoClipUri } from './demo-clip';
+import { loadDemoClipUri } from './demo-clip';
 import { EditorTopBar } from './editor-top-bar';
 import {
   clipAspect,
   clipFromAttachment,
   createMontage,
+  demoClip,
+  dressMontageText,
   placedClips,
   playbackWindow,
   setClipDuration,
+  setMontageText,
   setTrim,
+  toMediaTextEdit,
   toMediaTrimEdit,
   trimOf,
   type Montage,
+  type MontageTextDressing,
   type Trim,
   type VideoClip,
 } from './montage';
 import { PreviewStage } from './preview-stage';
+import { TextSheet } from './text-sheet';
 import { Timeline } from './timeline';
-import { ToolDock } from './tool-dock';
+import { ToolDock, type ToolKey } from './tool-dock';
 import { TransportBar } from './transport-bar';
+
+/** Feuille ouverte en bas de l'éditeur : un outil branché, ou l'annonce d'un autre. */
+type EditorSheet = { kind: 'text' } | { kind: 'soon'; title: string };
 
 /**
  * Éditeur vidéo façon « Edits » d'Instagram (étapes 0-1 du plan
@@ -121,7 +130,7 @@ function EditorBody({
   const [timeMs, setTimeMs] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [scrubbing, setScrubbing] = useState(false);
-  const [sheet, setSheet] = useState<{ title: string; body: string } | null>(null);
+  const [sheet, setSheet] = useState<EditorSheet | null>(null);
 
   // Position choisie pendant le scrub : lue au relâchement, sans attendre un
   // rendu de React entre le geste et le seek.
@@ -234,8 +243,28 @@ function EditorBody({
     [clip.id, player],
   );
 
-  const openSheet = useCallback((title: string) => {
-    setSheet({ title, body: fr.social.editsSoon });
+  const openSoon = useCallback((title: string) => {
+    setSheet({ kind: 'soon', title });
+  }, []);
+
+  // Seul l'outil Texte est branché : les autres annoncent leur étape au lieu de
+  // ne rien faire (pas de bouton mort).
+  const openTool = useCallback((tool: { key: ToolKey; label: string }) => {
+    setSheet(tool.key === 'text' ? { kind: 'text' } : { kind: 'soon', title: tool.label });
+  }, []);
+
+  const onTextChange = useCallback((value: string) => {
+    setMontage((current) => setMontageText(current, value));
+  }, []);
+
+  // Les habillages (police, couleur, style, alignement, taille) passent par le
+  // même point : une seule règle, donc un seul rendu possible.
+  const dressText = useCallback((patch: MontageTextDressing) => {
+    setMontage((current) => dressMontageText(current, patch));
+  }, []);
+
+  const clearText = useCallback(() => {
+    setMontage((current) => setMontageText(current, ''));
   }, []);
 
   // Une seule bascule, partagée par la scène et le transport : les deux boutons
@@ -249,12 +278,13 @@ function EditorBody({
       return;
     }
     if (creation) {
-      // La découpe choisie part dans `mediaEdits`, le contrat du serveur ; les
-      // compositions déjà réglées (texte, réglages) sont conservées telles
-      // quelles, sur le média de tête puis sur les suivants.
+      // La découpe et le texte partent dans `mediaEdits`, le contrat du serveur ;
+      // les compositions déjà réglées (cadrage, réglages, texte alternatif) sont
+      // conservées telles quelles, sur le média de tête puis sur les suivants.
       const trimEdit = toMediaTrimEdit(trimOf(montage, clip.id), durationMs);
+      const textEdit = toMediaTextEdit(montage.text);
       const existing = creation.mediaEdits ?? [];
-      const first = { ...(existing[0] ?? {}), ...trimEdit };
+      const first = { ...(existing[0] ?? {}), ...trimEdit, ...textEdit };
       const mediaEdits =
         Object.keys(first).length > 0 || existing.length > 1
           ? [first, ...existing.slice(1)]
@@ -272,6 +302,15 @@ function EditorBody({
     4 * VideoEditorMetrics.trackGap +
     Spacing.two;
 
+  const sheetTitle =
+    sheet === null ? undefined : sheet.kind === 'text' ? fr.social.editsTextTitle : sheet.title;
+  const sheetSubtitle =
+    sheet === null
+      ? undefined
+      : sheet.kind === 'text'
+        ? fr.social.editsTextHint
+        : fr.social.editsSoon;
+
   return (
     <View style={styles.screen}>
       <EditorTopBar
@@ -287,6 +326,7 @@ function EditorBody({
         aspect={clipAspect(size.width, size.height)}
         playing={playing}
         loading={status === 'loading'}
+        text={montage.text}
         onTogglePlay={togglePlay}
       />
 
@@ -295,7 +335,7 @@ function EditorBody({
         timeMs={timeMs}
         totalMs={clipWindow.durationMs}
         onTogglePlay={togglePlay}
-        onEffect={() => openSheet(fr.social.editsEffect)}
+        onEffect={() => openSoon(fr.social.editsEffect)}
         // Pas encore d'historique : les deux boutons existent pour la place
         // qu'ils occupent dans la barre, et restent grisés (étape 3).
         onUndo={() => undefined}
@@ -312,18 +352,27 @@ function EditorBody({
           onScrub={onScrub}
           onScrubEnd={onScrubEnd}
           onTrimChange={onTrimChange}
-          onAddClip={() => openSheet(fr.social.editsAddClip)}
+          onAddClip={() => openSoon(fr.social.editsAddClip)}
         />
       </View>
 
-      <ToolDock insetBottom={insets.bottom} onSelect={openSheet} />
+      <ToolDock insetBottom={insets.bottom} onSelect={openTool} />
 
       <BottomSheet
         visible={sheet !== null}
         onClose={() => setSheet(null)}
-        title={sheet?.title}
-        subtitle={sheet?.body}>
-        <View style={styles.sheetBody} />
+        title={sheetTitle}
+        subtitle={sheetSubtitle}>
+        {sheet?.kind === 'text' ? (
+          <TextSheet
+            text={montage.text}
+            onTextChange={onTextChange}
+            onDress={dressText}
+            onClear={clearText}
+          />
+        ) : (
+          <View style={styles.sheetBody} />
+        )}
       </BottomSheet>
     </View>
   );

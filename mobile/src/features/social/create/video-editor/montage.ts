@@ -33,6 +33,43 @@ export interface Montage {
   name: string;
   clips: VideoClip[];
   trims: Record<string, Trim>;
+  /**
+   * Texte incrusté sur le montage. Un seul, comme le contrat serveur : le média
+   * porte `text`/`text*` (migrations `0072`–`0080`), pas une liste de calques.
+   */
+  text: MontageText | null;
+}
+
+/**
+ * Texte incrusté : mêmes champs que `EditedMedia`, pour que l'éditeur vidéo et
+ * l'éditeur de publication parlent au serveur avec la même composition.
+ */
+export interface MontageText {
+  text: string;
+  /** Taille en fraction de la largeur du média ; `null` = défaut du thème. */
+  scale: number | null;
+  font: string | null;
+  color: string | null;
+  style: string | null;
+  align: string | null;
+  /** Centre du texte en fractions du cadre ; `null` = centré. */
+  x: number | null;
+  y: number | null;
+  rotation: number | null;
+}
+
+export function emptyMontageText(): MontageText {
+  return {
+    text: "",
+    scale: null,
+    font: null,
+    color: null,
+    style: null,
+    align: null,
+    x: null,
+    y: null,
+    rotation: null,
+  };
 }
 
 /** Un extrait placé sur la timeline : sa coupe et sa position. */
@@ -67,7 +104,7 @@ export function createMontage(clips: readonly VideoClip[], name: string): Montag
   for (const clip of clips) {
     trims[clip.id] = { startMs: 0, endMs: Math.max(clip.durationMs, MIN_TRIM_MS) };
   }
-  return { name, clips: [...clips], trims };
+  return { name, clips: [...clips], trims, text: null };
 }
 
 /** Coupe d'un rush ; un rush sans entrée est montré en entier. */
@@ -252,4 +289,87 @@ export function trimFromHandle(
   );
   const endMs = Math.min(Math.max(trim.startMs + MIN_TRIM_MS, snapped), maxEndMs);
   return clampTrim({ startMs: trim.startMs, endMs }, clipDurationMs);
+}
+
+
+/**
+ * Pose ou retire le texte incrusté du montage. Un texte vide retire la
+ * composition : c'est l'état « aucun texte », que le serveur stocke `null`.
+ */
+export function setMontageText(montage: Montage, text: string): Montage {
+  if (text.length === 0) {
+    return montage.text === null ? montage : { ...montage, text: null };
+  }
+  const base = montage.text ?? emptyMontageText();
+  if (base.text === text) {
+    return montage;
+  }
+  return { ...montage, text: { ...base, text } };
+}
+
+/**
+ * Champs `text*` envoyés dans `mediaEdits`. Un texte fait d'espaces ne part
+ * pas ; les habillages (taille, police, couleur, style, alignement, position,
+ * rotation) ne partent qu'avec un texte, comme dans l'éditeur de publication.
+ */
+export function toMediaTextEdit(text: MontageText | null): {
+  text?: string;
+  textScale?: number;
+  textFont?: string;
+  textColor?: string;
+  textStyle?: string;
+  textAlign?: string;
+  textX?: number;
+  textY?: number;
+  textRotation?: number;
+} {
+  const value = text?.text.trim();
+  if (!text || !value) {
+    return {};
+  }
+  const edit: ReturnType<typeof toMediaTextEdit> = { text: value };
+  if (text.scale !== null) {
+    edit.textScale = text.scale;
+  }
+  if (text.font !== null) {
+    edit.textFont = text.font;
+  }
+  if (text.color !== null) {
+    edit.textColor = text.color;
+  }
+  if (text.style !== null) {
+    edit.textStyle = text.style;
+  }
+  if (text.align !== null) {
+    edit.textAlign = text.align;
+  }
+  if (text.x !== null && text.y !== null) {
+    edit.textX = text.x;
+    edit.textY = text.y;
+  }
+  if (text.rotation !== null) {
+    edit.textRotation = text.rotation;
+  }
+  return edit;
+}
+
+/** Habillage du texte : tout ce qui n'est pas le texte lui-même. */
+export type MontageTextDressing = Partial<Omit<MontageText, 'text'>>;
+
+/**
+ * Applique un habillage au texte du montage — police, couleur, style,
+ * alignement, taille, position, rotation — sans toucher au texte.
+ *
+ * Sans texte encore posé, l'habillage crée la composition vide : l'auteur peut
+ * régler la police ou la couleur avant d'écrire, et son choix l'attend. Une
+ * valeur identique à celle déjà en place ne rend pas un nouveau montage.
+ */
+export function dressMontageText(
+  montage: Montage,
+  patch: MontageTextDressing,
+): Montage {
+  const base = montage.text ?? emptyMontageText();
+  const keys = Object.keys(patch) as (keyof MontageTextDressing)[];
+  const unchanged = keys.every((key) => base[key] === patch[key]);
+  return unchanged ? montage : { ...montage, text: { ...base, ...patch } };
 }
