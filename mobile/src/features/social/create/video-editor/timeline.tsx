@@ -1,6 +1,7 @@
+import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { Music2, Plus, Type, Volume2, type LucideIcon } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
@@ -16,7 +17,7 @@ import {
 } from '@/constants/theme';
 import { fr } from '@/i18n/fr';
 
-import { montageDurationMs, placedClips, type Montage } from './montage';
+import { placedClips, trimFromHandle, type Montage, type Trim } from './montage';
 import {
   clampMs,
   formatSecondsShort,
@@ -29,21 +30,30 @@ import { useClipThumbnails } from './use-clip-thumbnails';
 
 interface TimelineProps {
   montage: Montage;
-  /** Position de la tête de lecture, en millisecondes. */
+  /** Position de la tête de lecture, relative à la fenêtre de découpe. */
   timeMs: number;
   onScrubStart: () => void;
   onScrub: (ms: number) => void;
   onScrubEnd: () => void;
+  /** Nouvelle fenêtre de découpe, à la fin du geste sur une poignée. */
+  onTrimChange: (trim: Trim) => void;
   onAddClip: () => void;
 }
 
+/** Rayon d'accroche d'une poignée, en points de part et d'autre du trait. */
+const HANDLE_REACH = 26;
+
+type DragMode = 'scrub' | 'start' | 'end';
+
 /**
- * Timeline de l'éditeur : règle du temps, bande de rushes, pistes et tête de
- * lecture, dans une seule surface gestuelle.
+ * Timeline de l'éditeur : règle du temps, rushes, poignées de découpe, pistes
+ * et tête de lecture, dans une seule surface gestuelle.
  *
- * Un seul `Pan` couvre tout : un appui place la tête de lecture, un glissement
- * la promène. Il n'y a pas de défilement horizontal à cette étape — le montage
- * entier tient dans la largeur, comme la timeline d'Instagram avant le zoom.
+ * Les rushes représentent le **rush entier** ; la fenêtre choisie est le
+ * rectangle clair entre les deux poignées, le reste est assombri — comme
+ * Instagram. Un seul geste sert à tout : près d'une poignée il découpe, ailleurs
+ * il déplace la tête de lecture. La découpe n'est remontée à React qu'au
+ * relâchement, pour ne pas reconstruire les vignettes à chaque image du geste.
  */
 export function Timeline({
   montage,
@@ -51,41 +61,101 @@ export function Timeline({
   onScrubStart,
   onScrub,
   onScrubEnd,
+  onTrimChange,
   onAddClip,
 }: TimelineProps) {
   const [width, setWidth] = useState(0);
+  /** Fenêtre en cours de geste : l'affichage la suit, le montage l'ignore. */
+  const [draft, setDraft] = useState<Trim | null>(null);
+  const draftRef = useRef<Trim | null>(null);
+  const baseTrim = useRef<Trim>({ startMs: 0, endMs: 0 });
+  const mode = useRef<DragMode>('scrub');
 
-  const totalMs = montageDurationMs(montage);
+  const placed = placedClips(montage)[0] ?? null;
+  const clip = placed?.clip ?? null;
   const trackWidth = Math.max(0, width - VideoEditorMetrics.addButton - Spacing.two);
-  const pxPerSecond = totalMs > 0 ? trackWidth / (totalMs / 1000) : 0;
-  const ticks = timelineTicks(totalMs, pxPerSecond, VideoEditorMetrics.rulerLabelGap);
 
-  const first = placedClips(montage)[0] ?? null;
-  const clipDurationMs = first ? first.trim.endMs - first.trim.startMs : 0;
-  // Une vignette par ~40 pt : assez pour lire le contenu, assez peu pour que le
-  // décodage reste instantané quand on ouvre l'éditeur.
-  const thumbCount = Math.max(3, Math.min(12, Math.round(trackWidth / 40)));
-  const thumbs = useClipThumbnails(first?.clip.uri ?? null, clipDurationMs, thumbCount);
+  // Échelle : le rush entier tient dans la largeur, comme la timeline
+  // d'Instagram à son zoom par défaut. Le zoom viendra à l'étape suivante.
+  const fullDurationMs = Math.max(clip?.durationMs ?? 0, placed?.trim.endMs ?? 0);
+  const pxPerSecond = fullDurationMs > 0 ? trackWidth / (fullDurationMs / 1000) : 0;
+  const ticks = timelineTicks(fullDurationMs, pxPerSecond, VideoEditorMetrics.rulerLabelGap);
 
-  const playheadX = clampMs(msToPx(timeMs, pxPerSecond), trackWidth);
+  const window = draft ?? placed?.trim ?? { startMs: 0, endMs: fullDurationMs };
+  const windowDurationMs = Math.max(0, window.endMs - window.startMs);
+  const startX = msToPx(window.startMs, pxPerSecond);
+  const endX = msToPx(window.endMs, pxPerSecond);
+  const windowWidth = Math.max(0, endX - startX);
 
-  const seek = useCallback(
-    (x: number) => {
-      onScrub(clampMs(pxToMs(x, pxPerSecond), totalMs));
-    },
-    [onScrub, pxPerSecond, totalMs],
+  const thumbCount = Math.max(3, Math.min(16, Math.round(trackWidth / 40)));
+  const thumbs = useClipThumbnails(clip?.uri ?? null, fullDurationMs, thumbCount);
+
+  const playheadX = clampMs(
+    msToPx(window.startMs + Math.min(timeMs, windowDurationMs), pxPerSecond),
+    trackWidth,
   );
+
+  const beginAt = useCallback(
+    (x: number) => {
+      baseTrim.current = placed?.trim ?? { startMs: 0, endMs: fullDurationMs };
+      if (pxPerSecond > 0) {
+        const handleStartX = msToPx(baseTrim.current.startMs, pxPerSecond);
+        const handleEndX = msToPx(baseTrim.current.endMs, pxPerSecond);
+        if (Math.abs(x - handleStartX) <= HANDLE_REACH) {
+          mode.current = 'start';
+        } else if (Math.abs(x - handleEndX) <= HANDLE_REACH) {
+          mode.current = 'end';
+        } else {
+          mode.current = 'scrub';
+        }
+      } else {
+        mode.current = 'scrub';
+      }
+      onScrubStart();
+      if (mode.current !== 'scrub') {
+        void Haptics.selectionAsync().catch(() => undefined);
+      }
+    },
+    [fullDurationMs, onScrubStart, placed, pxPerSecond],
+  );
+
+  const updateAt = useCallback(
+    (x: number) => {
+      const target = clampMs(pxToMs(x, pxPerSecond), fullDurationMs);
+      if (mode.current === 'scrub') {
+        const base = baseTrim.current;
+        onScrub(Math.min(Math.max(target - base.startMs, 0), base.endMs - base.startMs));
+        return;
+      }
+      const next = trimFromHandle(baseTrim.current, mode.current, target, fullDurationMs);
+      draftRef.current = next;
+      setDraft(next);
+    },
+    [fullDurationMs, onScrub, pxPerSecond],
+  );
+
+  const endAt = useCallback(() => {
+    const next = draftRef.current;
+    if (next && mode.current !== 'scrub') {
+      draftRef.current = null;
+      setDraft(null);
+      // La découpe reprend la lecture elle-même, au début du nouvel extrait.
+      onTrimChange(next);
+      return;
+    }
+    onScrubEnd();
+  }, [onScrubEnd, onTrimChange]);
 
   const gesture = Gesture.Pan()
     .minDistance(0)
-    .onBegin(() => {
-      runOnJS(onScrubStart)();
+    .onBegin((event) => {
+      runOnJS(beginAt)(event.x);
     })
     .onUpdate((event) => {
-      runOnJS(seek)(event.x);
+      runOnJS(updateAt)(event.x);
     })
     .onEnd(() => {
-      runOnJS(onScrubEnd)();
+      runOnJS(endAt)();
     });
 
   return (
@@ -96,17 +166,17 @@ export function Timeline({
         const measured = event.nativeEvent.layout.width - VideoEditorMetrics.timelinePaddingH * 2;
         setWidth((previous) => (previous === measured ? previous : measured));
       }}>
-      {/* En-tête : la durée de l'extrait sélectionné, comme le « 5s » d'Instagram. */}
+      {/* En-tête : la durée de l'extrait choisi, comme le « 5s » d'Instagram. */}
       <View style={styles.summary}>
         <View style={styles.summaryDot} />
         <ThemedText type="micro" style={styles.summaryValue}>
-          {formatSecondsShort(clipDurationMs)}
+          {formatSecondsShort(windowDurationMs)}
         </ThemedText>
       </View>
 
       <View style={styles.body}>
         <GestureDetector gesture={gesture}>
-          <View style={[styles.area, { width: trackWidth }]}>
+          <View style={[styles.area, { width: trackWidth }]} accessibilityLabel={fr.social.editsTrimHint}>
             <View pointerEvents="none" style={styles.ruler} accessibilityLabel={fr.social.editsRuler}>
               {ticks.map((tick) => (
                 <View
@@ -126,7 +196,7 @@ export function Timeline({
                 ))}
             </View>
 
-            {/* Bande de rushes : une vignette par case, poignées de découpe aux bords. */}
+            {/* Bande de rushes : le rush entier, la fenêtre choisie en clair. */}
             <View style={styles.clip}>
               {thumbs.length === 0 ? <View style={styles.clipEmpty} /> : null}
               {thumbs.map((uri, index) => (
@@ -134,16 +204,31 @@ export function Timeline({
                   <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
                 </View>
               ))}
-              <View style={[styles.handle, styles.handleStart]} pointerEvents="none" />
-              <View style={[styles.handle, styles.handleEnd]} pointerEvents="none" />
+
+              {/* Hors fenêtre : assombri, pour montrer ce qui ne sera pas publié. */}
+              <View pointerEvents="none" style={[styles.shade, { left: 0, width: startX }]} />
+              <View pointerEvents="none" style={[styles.shade, { left: endX, right: 0 }]} />
+
+              {/* Fenêtre : liseré blanc et deux poignées. */}
+              <View
+                pointerEvents="none"
+                style={[styles.selection, { left: startX, width: windowWidth }]}
+              />
+              <View
+                pointerEvents="none"
+                style={[styles.handle, { left: startX - VideoEditorMetrics.trimHandleWidth / 2 }]}
+              />
+              <View
+                pointerEvents="none"
+                style={[styles.handle, { left: endX - VideoEditorMetrics.trimHandleWidth / 2 }]}
+              />
             </View>
 
             <TrackRow icon={Volume2} label={fr.social.editsTrackOriginal} width={trackWidth} />
             <TrackRow icon={Music2} label={fr.social.editsTrackMusic} width={trackWidth} />
             <TrackRow icon={Type} label={fr.social.editsTrackText} width={trackWidth} />
 
-            {/* Tête de lecture : le trait descend jusqu'à la dernière piste, la
-                poignée déborde au-dessus de la règle. */}
+            {/* Tête de lecture : le trait descend jusqu'à la dernière piste. */}
             <View
               pointerEvents="none"
               style={[
@@ -251,6 +336,20 @@ const styles = StyleSheet.create({
   },
   clipEmpty: { flex: 1 },
   thumbCell: { flex: 1, overflow: 'hidden' },
+  shade: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    backgroundColor: FeedSurface.editorCropShade,
+  },
+  selection: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    borderWidth: VideoEditorMetrics.cropBorderWidth,
+    borderColor: FeedSurface.videoEditorPlayhead,
+    borderRadius: Radii.xs,
+  },
   handle: {
     position: 'absolute',
     top: 0,
@@ -259,8 +358,6 @@ const styles = StyleSheet.create({
     borderRadius: Radii.xs,
     backgroundColor: FeedSurface.videoEditorPlayhead,
   },
-  handleStart: { left: 0 },
-  handleEnd: { right: 0 },
   track: {
     height: VideoEditorMetrics.trackHeight,
     flexDirection: 'row',

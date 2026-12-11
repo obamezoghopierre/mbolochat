@@ -104,6 +104,19 @@ export interface PublicationMediaEdit {
   adjustments?: Partial<MediaAdjustments> | null;
   /** Miroir horizontal, appliqué après la rotation. */
   mirrored?: boolean;
+  /**
+   * Début de la fenêtre de lecture d'une vidéo, en millisecondes dans le
+   * fichier d'origine. Va avec `trimEndMs` ; une paire incohérente est ignorée
+   * par le serveur, qui retombe sur « vidéo entière ».
+   */
+  trimStartMs?: number | null;
+  /** Fin de la fenêtre de lecture d'une vidéo, en millisecondes. */
+  trimEndMs?: number | null;
+  /**
+   * Couverture personnalisée d'une vidéo : identifiant d'un `media_assets`
+   * image déjà téléversé par l'auteur. Absent = poster automatique.
+   */
+  coverAssetId?: string | null;
 }
 
 /**

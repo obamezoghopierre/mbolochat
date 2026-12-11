@@ -48,6 +48,16 @@ export interface PlacedClip {
 /** En dessous, un extrait n'a plus de sens : on ne peut plus le voir ni le couper. */
 export const MIN_TRIM_MS = 500;
 
+/**
+ * Plafond de publication d'une vidéo (3 min), comme le contrôle serveur
+ * (`MAX_VIDEO_DURATION_MS`). La fenêtre ne peut pas dépasser cette durée, même
+ * si le rush est plus long : c'est ce qui sera publié, pas le fichier.
+ */
+export const MAX_TRIM_WINDOW_MS = 180_000;
+
+/** Pas d'aimantation des poignées : 100 ms, la précision d'un montage. */
+export const TRIM_SNAP_MS = 100;
+
 /** Bornes un peu larges : la scène s'adapte au rush, pas l'inverse. */
 export const MIN_CLIP_ASPECT = 9 / 16;
 export const MAX_CLIP_ASPECT = 1.91;
@@ -177,4 +187,69 @@ export function clipFromAttachment(asset: PickedAttachment): VideoClip | null {
 /** Rush de démonstration, sans métadonnées connues avant le chargement. */
 export function demoClip(uri: string): VideoClip {
   return { id: uri, uri, durationMs: 0, width: 0, height: 0 };
+}
+
+
+/**
+ * Fenêtre de lecture d'un extrait, en millisecondes dans le fichier.
+ *
+ * C'est le contrat de la découpe vidéo du serveur (`trimStartMs`/`trimEndMs`,
+ * migration `0081`) : la lecture commence à `startMs`, s'arrête à `endMs` et
+ * boucle. Aucun lecteur ne doit montrer une image hors de cette fenêtre.
+ */
+export interface PlaybackWindow {
+  startMs: number;
+  endMs: number;
+  durationMs: number;
+}
+
+export function playbackWindow(placed: PlacedClip): PlaybackWindow {
+  const startMs = Math.max(0, placed.trim.startMs);
+  const endMs = Math.max(startMs, placed.trim.endMs);
+  return { startMs, endMs, durationMs: endMs - startMs };
+}
+
+/**
+ * Champs de découpe envoyés dans `mediaEdits`, tels que le DTO serveur les
+ * attend (`trimStartMs`/`trimEndMs`, entiers en millisecondes). Une fenêtre qui
+ * couvre tout le rush n'est pas envoyée : c'est le rendu brut du serveur.
+ */
+export function toMediaTrimEdit(
+  trim: Trim,
+  durationMs: number,
+): { trimStartMs?: number; trimEndMs?: number } {
+  const startMs = Math.max(0, Math.round(trim.startMs));
+  const endMs = Math.max(startMs, Math.round(trim.endMs));
+  if (endMs - startMs <= 0) {
+    return {};
+  }
+  const coversWholeClip = startMs === 0 && (durationMs <= 0 || endMs >= durationMs);
+  return coversWholeClip ? {} : { trimStartMs: startMs, trimEndMs: endMs };
+}
+
+
+/**
+ * Nouvelle fenêtre quand l'auteur déplace une poignée.
+ *
+ * Fonction pure : la timeline ne fait que convertir des pixels en millisecondes
+ * et appeler ceci, ce qui rend les bornes testables — poignée qui ne franchit
+ * pas l'autre, durée minimale, plafond de publication.
+ */
+export function trimFromHandle(
+  trim: Trim,
+  handle: 'start' | 'end',
+  targetMs: number,
+  clipDurationMs: number,
+): Trim {
+  const snapped = Math.round(targetMs / TRIM_SNAP_MS) * TRIM_SNAP_MS;
+  if (handle === 'start') {
+    const startMs = Math.min(Math.max(0, snapped), trim.endMs - MIN_TRIM_MS);
+    return clampTrim({ startMs, endMs: trim.endMs }, clipDurationMs);
+  }
+  const maxEndMs = Math.min(
+    Math.max(clipDurationMs, MIN_TRIM_MS),
+    trim.startMs + MAX_TRIM_WINDOW_MS,
+  );
+  const endMs = Math.min(Math.max(trim.startMs + MIN_TRIM_MS, snapped), maxEndMs);
+  return clampTrim({ startMs: trim.startMs, endMs }, clipDurationMs);
 }

@@ -19,8 +19,14 @@ import {
   clipAspect,
   clipFromAttachment,
   createMontage,
+  placedClips,
+  playbackWindow,
   setClipDuration,
+  setTrim,
+  toMediaTrimEdit,
+  trimOf,
   type Montage,
+  type Trim,
   type VideoClip,
 } from './montage';
 import { PreviewStage } from './preview-stage';
@@ -29,12 +35,13 @@ import { ToolDock } from './tool-dock';
 import { TransportBar } from './transport-bar';
 
 /**
- * Éditeur vidéo façon « Edits » d'Instagram (étape 0-1 du plan
+ * Éditeur vidéo façon « Edits » d'Instagram (étapes 0-1 du plan
  * `docs/PLAN-EDITEUR-VIDEO.md`).
  *
  * La vidéo choisie occupe la scène, la timeline la suit au millimètre et les
- * outils attendent leur étape. Rien n'est envoyé au serveur : à la sortie, la
- * création en attente repart intacte vers l'aperçu de publication, comme avant.
+ * outils attendent leur étape. La lecture est déjà bornée à la fenêtre de
+ * découpe (`trimStartMs`/`trimEndMs`, le contrat du serveur) : une image hors
+ * de la fenêtre ne s'affiche jamais, même quand la découpe devient réglable.
  */
 export function VideoEditorScreen({ demo = false }: { demo?: boolean }) {
   // La création en attente est relue une seule fois, comme dans l'éditeur photo.
@@ -147,9 +154,42 @@ function EditorBody({
     setMontage((current) => setClipDuration(current, clip.id, durationMs));
   }
 
+  // Fenêtre de lecture : la découpe du montage, en millisecondes du fichier.
+  // La timeline parle en temps relatif à cette fenêtre ; le lecteur, lui, ne
+  // sort jamais de `[startMs, endMs]`.
+  const placed = placedClips(montage)[0];
+  const clipWindow = placed
+    ? playbackWindow(placed)
+    : { startMs: 0, endMs: durationMs, durationMs };
+
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
-    if (!scrubbing) {
-      setTimeMs(Math.round(currentTime * 1000));
+    if (scrubbing) {
+      return;
+    }
+    const positionMs = currentTime * 1000;
+    // Fin de la fenêtre : retour au début, comme Instagram sur un extrait.
+    if (clipWindow.endMs > clipWindow.startMs && positionMs >= clipWindow.endMs) {
+      seekExactly(player, clipWindow.startMs);
+      setTimeMs(0);
+      return;
+    }
+    const relative = Math.min(
+      Math.max(Math.round(positionMs) - clipWindow.startMs, 0),
+      clipWindow.durationMs,
+    );
+    setTimeMs(relative);
+  });
+
+  // Démarrage dans la fenêtre : un extrait qui commence à 5 s ne montre jamais
+  // les cinq premières secondes du fichier, même à la première lecture.
+  const startedInWindow = useRef(false);
+  useEventListener(player, 'statusChange', ({ status: next }) => {
+    if (next !== 'readyToPlay' || startedInWindow.current) {
+      return;
+    }
+    startedInWindow.current = true;
+    if (clipWindow.startMs > 0) {
+      seekExactly(player, clipWindow.startMs);
     }
   });
 
@@ -174,12 +214,25 @@ function EditorBody({
   }, []);
 
   const onScrubEnd = useCallback(() => {
-    const ms = scrubMs.current;
-    seekExactly(player, ms);
+    const ms = Math.min(Math.max(scrubMs.current, 0), clipWindow.durationMs);
+    seekExactly(player, clipWindow.startMs + ms);
     setTimeMs(ms);
     setScrubbing(false);
     setPlaying(true);
-  }, [player]);
+  }, [clipWindow.durationMs, clipWindow.startMs, player]);
+
+  // Découpe : la fenêtre est validée au relâchement de la poignée, puis la
+  // lecture reprend au début de la nouvelle fenêtre.
+  const onTrimChange = useCallback(
+    (next: Trim) => {
+      setMontage((current) => setTrim(current, clip.id, next));
+      seekExactly(player, next.startMs);
+      setTimeMs(0);
+      setScrubbing(false);
+      setPlaying(true);
+    },
+    [clip.id, player],
+  );
 
   const openSheet = useCallback((title: string) => {
     setSheet({ title, body: fr.social.editsSoon });
@@ -196,10 +249,20 @@ function EditorBody({
       return;
     }
     if (creation) {
-      setPendingCreation(creation);
+      // La découpe choisie part dans `mediaEdits`, le contrat du serveur ; les
+      // compositions déjà réglées (texte, réglages) sont conservées telles
+      // quelles, sur le média de tête puis sur les suivants.
+      const trimEdit = toMediaTrimEdit(trimOf(montage, clip.id), durationMs);
+      const existing = creation.mediaEdits ?? [];
+      const first = { ...(existing[0] ?? {}), ...trimEdit };
+      const mediaEdits =
+        Object.keys(first).length > 0 || existing.length > 1
+          ? [first, ...existing.slice(1)]
+          : undefined;
+      setPendingCreation({ ...creation, ...(mediaEdits ? { mediaEdits } : {}) });
     }
     router.push('/create/preview');
-  }, [creation, demo]);
+  }, [creation, demo, durationMs, montage]);
 
   const timelineHeight =
     VideoEditorMetrics.summaryHeight +
@@ -230,7 +293,7 @@ function EditorBody({
       <TransportBar
         playing={playing}
         timeMs={timeMs}
-        totalMs={durationMs}
+        totalMs={clipWindow.durationMs}
         onTogglePlay={togglePlay}
         onEffect={() => openSheet(fr.social.editsEffect)}
         // Pas encore d'historique : les deux boutons existent pour la place
@@ -248,6 +311,7 @@ function EditorBody({
           onScrubStart={onScrubStart}
           onScrub={onScrub}
           onScrubEnd={onScrubEnd}
+          onTrimChange={onTrimChange}
           onAddClip={() => openSheet(fr.social.editsAddClip)}
         />
       </View>

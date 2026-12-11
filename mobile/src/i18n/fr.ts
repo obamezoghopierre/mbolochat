@@ -1277,6 +1277,8 @@ export const fr = {
     /** Timeline : règle, rushes, pistes. */
     editsTimeline: 'Montage',
     editsRuler: 'Règle du temps',
+    editsTrimHint:
+      'Glisse une poignée pour choisir l’extrait ; touche la timeline pour déplacer la lecture.',
     editsAddClip: 'Ajouter un extrait',
     editsTrackOriginal: 'Son original',
     editsTrackMusic: 'Appuyez pour ajouter un son',

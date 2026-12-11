@@ -4,12 +4,16 @@ import {
   clampTrim,
   clipAspect,
   createMontage,
+  MAX_TRIM_WINDOW_MS,
   MIN_TRIM_MS,
   montageDurationMs,
   placedClips,
+  playbackWindow,
   renameMontage,
   setClipDuration,
   setTrim,
+  toMediaTrimEdit,
+  trimFromHandle,
   trimOf,
   type VideoClip,
 } from './montage';
@@ -122,5 +126,62 @@ describe('clipAspect', () => {
     expect(clipAspect(1920, 1080)).toBeCloseTo(16 / 9, 5);
     expect(clipAspect(3000, 1000)).toBe(1.91);
     expect(clipAspect(0, 0)).toBeCloseTo(9 / 16, 5);
+  });
+});
+
+
+describe('playbackWindow', () => {
+  it('rend la fenêtre découpée du rush', () => {
+    let montage = createMontage([clip('a', 10_000)], 'Essai');
+    montage = setTrim(montage, 'a', { startMs: 2_000, endMs: 7_000 });
+    const window = playbackWindow(placedClips(montage)[0]);
+    expect(window).toEqual({ startMs: 2_000, endMs: 7_000, durationMs: 5_000 });
+  });
+});
+
+describe('toMediaTrimEdit', () => {
+  it('n’envoie rien pour une vidéo entière', () => {
+    expect(toMediaTrimEdit({ startMs: 0, endMs: 10_000 }, 10_000)).toEqual({});
+  });
+
+  it('envoie la fenêtre choisie, en millisecondes entières', () => {
+    expect(toMediaTrimEdit({ startMs: 2_400, endMs: 7_600 }, 10_000)).toEqual({
+      trimStartMs: 2_400,
+      trimEndMs: 7_600,
+    });
+  });
+
+  it('n’envoie rien pour une fenêtre vide', () => {
+    expect(toMediaTrimEdit({ startMs: 5_000, endMs: 5_000 }, 10_000)).toEqual({});
+  });
+});
+
+
+describe('trimFromHandle', () => {
+  it('déplace le début avec aimantation à 100 ms', () => {
+    expect(trimFromHandle({ startMs: 0, endMs: 10_000 }, 'start', 2_449, 10_000)).toEqual({
+      startMs: 2_400,
+      endMs: 10_000,
+    });
+  });
+
+  it('ne laisse pas le début franchir la fin', () => {
+    const trim = trimFromHandle({ startMs: 0, endMs: 10_000 }, 'start', 9_900, 10_000);
+    expect(trim.endMs - trim.startMs).toBe(MIN_TRIM_MS);
+  });
+
+  it('borne la fin de la fenêtre à la durée de publication', () => {
+    const trim = trimFromHandle({ startMs: 0, endMs: 10_000 }, 'end', 240_000, 600_000);
+    expect(trim.endMs).toBe(MAX_TRIM_WINDOW_MS);
+  });
+
+  it('ne laisse pas la fin passer sous le début', () => {
+    const trim = trimFromHandle({ startMs: 4_000, endMs: 10_000 }, 'end', 4_100, 10_000);
+    expect(trim.endMs).toBe(4_000 + MIN_TRIM_MS);
+  });
+
+  it('ne dépasse jamais le rush', () => {
+    const trim = trimFromHandle({ startMs: 0, endMs: 8_000 }, 'end', 20_000, 8_000);
+    expect(trim.endMs).toBe(8_000);
   });
 });
