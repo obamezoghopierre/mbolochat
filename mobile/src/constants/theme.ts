@@ -798,8 +798,6 @@ export const VideoEditorMetrics = {
   toolLabelSize: 11,
   toolGap: 8,
   toolBadgeHeight: 16,
-  /** Feuille d'outil (texte du montage) : hauteur de son action, cible tactile. */
-  sheetActionHeight: 44,
 } as const;
 
 /** Mesures des rails de l'écran Découvrir. */

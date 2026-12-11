@@ -2,27 +2,13 @@ import { useEventListener } from 'expo';
 import { router } from 'expo-router';
 import { useVideoPlayer, type VideoPlayer } from 'expo-video';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/bottom-sheet';
 import { ThemedText } from '@/components/themed-text';
-import {
-  FeedSurface,
-  PressOpacity,
-  Radii,
-  Spacing,
-  Type,
-  VideoEditorMetrics,
-} from '@/constants/theme';
+import { FeedSurface, Spacing, VideoEditorMetrics } from '@/constants/theme';
 import { usePlayerStatus } from '@/features/social/feed/pager/use-player-status';
-import { MAX_OVERLAY_TEXT } from '@/features/social/create/edit-text';
 import { fr } from '@/i18n/fr';
 import { consumePendingCreation, setPendingCreation } from '@/lib/pending-creation';
 import type { PendingCreation } from '@/lib/pending-creation';
@@ -34,6 +20,7 @@ import {
   clipFromAttachment,
   createMontage,
   demoClip,
+  dressMontageText,
   placedClips,
   playbackWindow,
   setClipDuration,
@@ -43,10 +30,12 @@ import {
   toMediaTrimEdit,
   trimOf,
   type Montage,
+  type MontageTextDressing,
   type Trim,
   type VideoClip,
 } from './montage';
 import { PreviewStage } from './preview-stage';
+import { TextSheet } from './text-sheet';
 import { Timeline } from './timeline';
 import { ToolDock, type ToolKey } from './tool-dock';
 import { TransportBar } from './transport-bar';
@@ -268,6 +257,12 @@ function EditorBody({
     setMontage((current) => setMontageText(current, value));
   }, []);
 
+  // Les habillages (police, couleur, style, alignement, taille) passent par le
+  // même point : une seule règle, donc un seul rendu possible.
+  const dressText = useCallback((patch: MontageTextDressing) => {
+    setMontage((current) => dressMontageText(current, patch));
+  }, []);
+
   const clearText = useCallback(() => {
     setMontage((current) => setMontageText(current, ''));
   }, []);
@@ -310,7 +305,11 @@ function EditorBody({
   const sheetTitle =
     sheet === null ? undefined : sheet.kind === 'text' ? fr.social.editsTextTitle : sheet.title;
   const sheetSubtitle =
-    sheet === null ? undefined : sheet.kind === 'text' ? fr.social.editsTextHint : fr.social.editsSoon;
+    sheet === null
+      ? undefined
+      : sheet.kind === 'text'
+        ? fr.social.editsTextHint
+        : fr.social.editsSoon;
 
   return (
     <View style={styles.screen}>
@@ -365,30 +364,12 @@ function EditorBody({
         title={sheetTitle}
         subtitle={sheetSubtitle}>
         {sheet?.kind === 'text' ? (
-          <View style={styles.textSheet}>
-            <TextInput
-              value={montage.text?.text ?? ''}
-              onChangeText={onTextChange}
-              placeholder={fr.social.editsTextPlaceholder}
-              placeholderTextColor={FeedSurface.onMediaFaint}
-              multiline
-              maxLength={MAX_OVERLAY_TEXT}
-              selectionColor={FeedSurface.accent}
-              style={styles.textInput}
-              accessibilityLabel={fr.social.editsTextTitle}
-            />
-            {montage.text ? (
-              <Pressable
-                onPress={clearText}
-                accessibilityRole="button"
-                accessibilityLabel={fr.social.editsTextClear}
-                style={({ pressed }) => [styles.textClear, pressed && styles.pressed]}>
-                <ThemedText type="smallBold" style={styles.textClearLabel}>
-                  {fr.social.editsTextClear}
-                </ThemedText>
-              </Pressable>
-            ) : null}
-          </View>
+          <TextSheet
+            text={montage.text}
+            onTextChange={onTextChange}
+            onDress={dressText}
+            onClear={clearText}
+          />
         ) : (
           <View style={styles.sheetBody} />
         )}
@@ -416,27 +397,4 @@ const styles = StyleSheet.create({
   },
   stateText: { color: FeedSurface.onMediaSoft, textAlign: 'center' },
   sheetBody: { height: Spacing.four },
-  /** Feuille « Texte » : le champ d'abord, l'action de retrait dessous. */
-  textSheet: { paddingHorizontal: Spacing.three, gap: Spacing.two, paddingBottom: Spacing.two },
-  textInput: {
-    ...Type.body,
-    minHeight: Spacing.six,
-    maxHeight: Spacing.six * 2,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Radii.button,
-    backgroundColor: FeedSurface.glass,
-    color: FeedSurface.onMedia,
-    textAlignVertical: 'top',
-  },
-  textClear: {
-    minHeight: VideoEditorMetrics.sheetActionHeight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: Radii.button,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: FeedSurface.onMediaFaint,
-  },
-  textClearLabel: { color: FeedSurface.onMediaSoft },
-  pressed: { opacity: PressOpacity },
 });

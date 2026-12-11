@@ -352,3 +352,24 @@ export function toMediaTextEdit(text: MontageText | null): {
   }
   return edit;
 }
+
+/** Habillage du texte : tout ce qui n'est pas le texte lui-même. */
+export type MontageTextDressing = Partial<Omit<MontageText, 'text'>>;
+
+/**
+ * Applique un habillage au texte du montage — police, couleur, style,
+ * alignement, taille, position, rotation — sans toucher au texte.
+ *
+ * Sans texte encore posé, l'habillage crée la composition vide : l'auteur peut
+ * régler la police ou la couleur avant d'écrire, et son choix l'attend. Une
+ * valeur identique à celle déjà en place ne rend pas un nouveau montage.
+ */
+export function dressMontageText(
+  montage: Montage,
+  patch: MontageTextDressing,
+): Montage {
+  const base = montage.text ?? emptyMontageText();
+  const keys = Object.keys(patch) as (keyof MontageTextDressing)[];
+  const unchanged = keys.every((key) => base[key] === patch[key]);
+  return unchanged ? montage : { ...montage, text: { ...base, ...patch } };
+}

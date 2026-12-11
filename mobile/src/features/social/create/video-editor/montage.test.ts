@@ -4,6 +4,7 @@ import {
   clampTrim,
   clipAspect,
   createMontage,
+  dressMontageText,
   emptyMontageText,
   MAX_TRIM_WINDOW_MS,
   MIN_TRIM_MS,
@@ -249,5 +250,34 @@ describe('toMediaTextEdit', () => {
     expect(toMediaTextEdit({ ...emptyMontageText(), text: 'Salut', x: 0.5 })).toEqual({
       text: 'Salut',
     });
+  });
+});
+
+
+
+describe('dressMontageText', () => {
+  it('règle la police et la couleur sans toucher au texte', () => {
+    let montage = setMontageText(createMontage([clip('a', 1_000)], 'Essai'), 'Salut');
+    montage = dressMontageText(montage, { font: 'marker', color: '#FFFC00', scale: 0.12 });
+    expect(montage.text).toEqual({
+      ...emptyMontageText(),
+      text: 'Salut',
+      font: 'marker',
+      color: '#FFFC00',
+      scale: 0.12,
+    });
+  });
+
+  it('habille aussi une composition encore vide', () => {
+    const montage = dressMontageText(createMontage([clip('a', 1_000)], 'Essai'), {
+      color: '#FF3B5C',
+    });
+    expect(montage.text).toEqual({ ...emptyMontageText(), color: '#FF3B5C' });
+  });
+
+  it('ne rend pas un nouveau montage si rien ne change', () => {
+    const base = setMontageText(createMontage([clip('a', 1_000)], 'Essai'), 'Salut');
+    expect(dressMontageText(base, {})).toBe(base);
+    expect(dressMontageText(base, { font: null, style: null })).toBe(base);
   });
 });

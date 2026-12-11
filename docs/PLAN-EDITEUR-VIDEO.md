@@ -100,17 +100,20 @@ utilisable. On ne passe à la suivante qu'après vérification sur émulateur.
 ### Étape 4 — Texte incrusté (réutilisation, pas réécriture) — **en cours**
 
 - **Fait** : la scène rend le texte avec `MediaTextOverlay` (même composant que le
-  fil et l'aperçu de publication), l'outil « Texte » ouvre une feuille de saisie
-  (multiligne, `MAX_OVERLAY_TEXT`), un bouton retire le texte, et le « Suivant »
-  écrit les champs `text*` de `mediaEdits` (`toMediaTextEdit`). Un texte vide ne
-  part pas ; les habillages déjà réglés sont conservés quand le texte change.
-- **Reste** : les panneaux police / couleur / taille / position / style de
-  l'éditeur de publication (`text-font-grid`, `text-size-bar`,
-  `text-color-panel`) appliqués au texte du montage, plus le déplacement et la
-  rotation au doigt sur la scène.
-- **Fichiers** : `video-editor/preview-stage.tsx`, `video-editor/editor-screen.tsx`
-  (`EditorSheet`, feuille Texte), `video-editor/montage.ts`
-  (`setMontageText`, `toMediaTextEdit`, testés).
+  fil et l'aperçu de publication) ; l'outil « Texte » ouvre une feuille de saisie
+  (multiligne, `MAX_OVERLAY_TEXT`) qui réutilise les panneaux de l'éditeur de
+  publication — grille de polices (`text-font-grid`), couleurs et curseurs HSL
+  (`text-color-panel`), cycle de style « A », cycle d'alignement, et curseur de
+  taille en fraction de la largeur du média. Un bouton retire le texte, et le
+  « Suivant » écrit les champs `text*` de `mediaEdits` (`toMediaTextEdit`). Un
+  texte vide ne part pas ; les habillages réglés avant d'écrire sont conservés ;
+  police, couleur, alignement et taille par défaut ne sont pas stockés.
+- **Reste** : le déplacement et la rotation du texte au doigt sur la scène
+  (position `x`/`y` déjà portée par le modèle et le rendu, geste à brancher).
+- **Fichiers** : `video-editor/text-sheet.tsx` (feuille de l'outil),
+  `video-editor/preview-stage.tsx`, `video-editor/editor-screen.tsx`,
+  `video-editor/montage.ts` (`setMontageText`, `dressMontageText`,
+  `toMediaTextEdit`, testés).
 - **Acceptation** : un texte posé dans l'éditeur vidéo apparaît à l'identique
   dans l'aperçu puis dans le fil.
 
