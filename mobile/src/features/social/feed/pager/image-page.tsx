@@ -630,6 +630,8 @@ export function ImagePage({
                       x={entry.textX}
                       y={entry.textY}
                       rotation={entry.textRotation}
+                      textAnimation={entry.textAnimation}
+                      textEffect={entry.textEffect}
                     />
                   </View>
                 ))}

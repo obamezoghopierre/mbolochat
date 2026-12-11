@@ -56,6 +56,16 @@ export interface MontageText {
   x: number | null;
   y: number | null;
   rotation: number | null;
+  /**
+   * Animation du texte (panneau Animation) : identifiant du catalogue
+   * (`pop`, `typewriter`…). `null` = immobile, le rendu par défaut.
+   */
+  animation: string | null;
+  /**
+   * Effet du texte (panneau Effets) : identifiant du catalogue (`neon`,
+   * `hard-shadow`…). `null` = aucun effet.
+   */
+  effect: string | null;
 }
 
 export function emptyMontageText(): MontageText {
@@ -69,6 +79,8 @@ export function emptyMontageText(): MontageText {
     x: null,
     y: null,
     rotation: null,
+    animation: null,
+    effect: null,
   };
 }
 
@@ -99,10 +111,26 @@ export const TRIM_SNAP_MS = 100;
 export const MIN_CLIP_ASPECT = 9 / 16;
 export const MAX_CLIP_ASPECT = 1.91;
 
+/**
+ * Fenêtre proposée à l'ouverture : le rush entier jusqu'au plafond de
+ * publication, puis ses premières minutes. Reprend le comportement de
+ * l'ancien écran de découpe, retiré au profit de cet éditeur (E1 du plan) :
+ * sans cela, un rush de plus de trois minutes s'ouvrirait sur une fenêtre
+ * que le serveur refuse. Une durée inconnue (0) part sur le minimum, que
+ * `setClipDuration` étendra ensuite — toujours plafonnée, ici aussi.
+ */
+export function initialTrim(durationMs: number): Trim {
+  const total = Math.max(0, Math.round(durationMs));
+  return {
+    startMs: 0,
+    endMs: Math.min(Math.max(total, MIN_TRIM_MS), MAX_TRIM_WINDOW_MS),
+  };
+}
+
 export function createMontage(clips: readonly VideoClip[], name: string): Montage {
   const trims: Record<string, Trim> = {};
   for (const clip of clips) {
-    trims[clip.id] = { startMs: 0, endMs: Math.max(clip.durationMs, MIN_TRIM_MS) };
+    trims[clip.id] = initialTrim(clip.durationMs);
   }
   return { name, clips: [...clips], trims, text: null };
 }
@@ -157,10 +185,8 @@ export function setClipDuration(
     return montage;
   }
   const previous = trimOf(montage, clipId);
-  const wasWhole = previous.startMs === 0 && previous.endMs === Math.max(clip.durationMs, MIN_TRIM_MS);
-  const nextTrim: Trim = wasWhole
-    ? { startMs: 0, endMs: durationMs }
-    : clampTrim(previous, durationMs);
+  const wasWhole = previous.startMs === 0 && previous.endMs === initialTrim(clip.durationMs).endMs;
+  const nextTrim: Trim = wasWhole ? initialTrim(durationMs) : clampTrim(previous, durationMs);
   return {
     ...montage,
     clips: montage.clips.map((entry) =>
@@ -322,6 +348,8 @@ export function toMediaTextEdit(text: MontageText | null): {
   textX?: number;
   textY?: number;
   textRotation?: number;
+  textAnimation?: string;
+  textEffect?: string;
 } {
   const value = text?.text.trim();
   if (!text || !value) {
@@ -350,6 +378,12 @@ export function toMediaTextEdit(text: MontageText | null): {
   if (text.rotation !== null) {
     edit.textRotation = text.rotation;
   }
+  if (text.animation !== null) {
+    edit.textAnimation = text.animation;
+  }
+  if (text.effect !== null) {
+    edit.textEffect = text.effect;
+  }
   return edit;
 }
 
@@ -372,4 +406,82 @@ export function dressMontageText(
   const keys = Object.keys(patch) as (keyof MontageTextDressing)[];
   const unchanged = keys.every((key) => base[key] === patch[key]);
   return unchanged ? montage : { ...montage, text: { ...base, ...patch } };
+}
+
+/**
+ * Historique annuler/rétablir du montage (les deux boutons du transport,
+ * comme la capture). Pur et borné : l'écran décide ce qui crée une étape
+ * (`pushHistory`) et ce qui fusionne dans l'étape précédente
+ * (`replacePresent`) — la frappe continue dans la feuille Texte ne doit pas
+ * compter un pas par caractère, et la durée réelle du rush, qui n'est pas
+ * une action de l'auteur, ne doit pas être annulable.
+ */
+export interface MontageHistory {
+  /** États précédents, du plus ancien au plus récent (présent exclu). */
+  past: Montage[];
+  present: Montage;
+  /** États annulés, restaurables par rétablir (le prochain en tête). */
+  future: Montage[];
+}
+
+/** Au-delà, les étapes les plus anciennes tombent : les garder sans fin grossirait l'écran pour rien. */
+export const HISTORY_LIMIT = 50;
+
+export function createHistory(initial: Montage): MontageHistory {
+  return { past: [], present: initial, future: [] };
+}
+
+export function canUndoHistory(history: MontageHistory): boolean {
+  return history.past.length > 0;
+}
+
+export function canRedoHistory(history: MontageHistory): boolean {
+  return history.future.length > 0;
+}
+
+/**
+ * Enregistre une action de l'auteur : l'état courant devient annulable et le
+ * futur est abandonné (toute action nouvelle invalide le rétablir, comme
+ * dans tout éditeur). Un montage inchangé — même référence, ce que rendent
+ * les mutations pures ci-dessus quand rien ne change — ne crée pas d'étape.
+ */
+export function pushHistory(history: MontageHistory, next: Montage): MontageHistory {
+  if (next === history.present) {
+    return history;
+  }
+  const past = [...history.past, history.present].slice(-HISTORY_LIMIT);
+  return { past, present: next, future: [] };
+}
+
+/**
+ * Remplace le présent sans créer d'étape ni toucher au futur : la frappe
+ * fusionnée avec l'étape précédente, et la synchronisation de la durée
+ * réelle du rush.
+ */
+export function replacePresent(history: MontageHistory, next: Montage): MontageHistory {
+  return next === history.present ? history : { ...history, present: next };
+}
+
+export function undoHistory(history: MontageHistory): MontageHistory {
+  const previous = history.past[history.past.length - 1];
+  if (!previous) {
+    return history;
+  }
+  return {
+    past: history.past.slice(0, -1),
+    present: previous,
+    future: [history.present, ...history.future],
+  };
+}
+
+export function redoHistory(history: MontageHistory): MontageHistory {
+  const next = history.future[0];
+  if (!next) {
+    return history;
+  }
+  return {
+    past: [...history.past, history.present].slice(-HISTORY_LIMIT),
+    present: next,
+    future: history.future.slice(1),
+  };
 }

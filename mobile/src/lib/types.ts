@@ -550,6 +550,16 @@ export interface PublicationMedia {
    */
   textStyle?: string | null;
   /**
+   * Animation du texte incrusté (panneau Animation) : identifiant du
+   * catalogue de l'éditeur vidéo. `null` ou absent = immobile.
+   */
+  textAnimation?: string | null;
+  /**
+   * Effet du texte incrusté (panneau Effets) : identifiant du catalogue.
+   * `null` ou absent = aucun effet.
+   */
+  textEffect?: string | null;
+  /**
    * Alignement du texte incrusté : `left`, `center` ou `right`.
    * `null` ou absent = centré, le rendu d'avant ce champ.
    */

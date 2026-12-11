@@ -43,6 +43,13 @@ interface BottomSheetProps {
   footer?: ReactNode;
   /** Contenu souple (liste) : la feuille occupe toute la hauteur utile. */
   fill?: boolean;
+  /**
+   * Faux : toucher le fond assombri ne ferme pas — les touches traversent
+   * vers l'écran derrière (édition de texte sur la scène, où le geste sur le
+   * média doit passer). La fermeture reste possible par la poignée, la croix
+   * ou le bouton retour.
+   */
+  dismissOnBackdropPress?: boolean;
 }
 
 /**
@@ -62,6 +69,7 @@ export function BottomSheet({
   showClose = true,
   footer,
   fill = false,
+  dismissOnBackdropPress = true,
 }: BottomSheetProps) {
   const theme = useTheme();
   const bottomInset = useBottomInset(Spacing.two);
@@ -153,7 +161,8 @@ export function BottomSheet({
         />
         <Pressable
           style={StyleSheet.absoluteFill}
-          onPress={onClose}
+          onPress={dismissOnBackdropPress ? onClose : undefined}
+          pointerEvents={dismissOnBackdropPress ? 'auto' : 'none'}
           accessibilityRole="button"
           accessibilityLabel="Fermer"
         />

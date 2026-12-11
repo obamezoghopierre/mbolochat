@@ -1,6 +1,5 @@
 import type { PickedAttachment } from '@/features/media/pickMedia';
 import type { EditedMedia } from '@/features/social/create/edit-state';
-import type { VideoTrimRange } from '@/features/social/create/video-trim';
 import type { PublicationMediaEdit } from '@/lib/api';
 import type { TextSlideContent } from '@/lib/types';
 
@@ -38,13 +37,6 @@ export interface PendingCreation {
    * média, qui garde le protocole `assetIds`/`mediaEdits` historique.
    */
   slides?: SlideRef[];
-  /**
-   * Découpe choisie pour une vidéo seule, avant l'éditeur (`/create/trim`).
-   * Lecture seule, jamais un retraitement du fichier : l'éditeur la reporte
-   * sur le média correspondant via `setMediaTrim`. Absente = vidéo entière,
-   * ou l'auteur a choisi de ne pas découper.
-   */
-  videoTrim?: VideoTrimRange;
 }
 
 let pending: PendingCreation | null = null;

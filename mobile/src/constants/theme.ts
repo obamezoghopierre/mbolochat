@@ -141,14 +141,6 @@ export const Spacing = {
   soundTrimHandle: 4,
   /** Débord de la poignée au-dessus et au-dessous de la piste du sélecteur. */
   soundTrimHandleOverhang: 4,
-  /** Hauteur de la piste de découpe vidéo (deux poignées, zone de glissement). */
-  videoTrimTrack: 56,
-  /** Largeur d'une poignée de la découpe vidéo. */
-  videoTrimHandle: 4,
-  /** Débord d'une poignée au-dessus et au-dessous de la piste de découpe vidéo. */
-  videoTrimHandleOverhang: 4,
-  /** Zone tactile d'une poignée de découpe vidéo : la barre visible (4 px) est bien plus fine. */
-  videoTrimHandleTouchSize: 44,
 } as const;
 
 /** Marges latérales d'écran. */
@@ -323,14 +315,6 @@ export const FeedSurface = {
   soundTrimPlayed: "rgba(255,255,255,0.62)",
   /** Poignée du point de départ de l'extrait d'un son. */
   soundTrimHandle: "#FFFFFF",
-  /** Piste de la découpe vidéo : la vidéo entière, en retrait. */
-  videoTrimTrack: "rgba(255,255,255,0.22)",
-  /** Partie sélectionnée de la vidéo, entre les deux poignées. */
-  videoTrimSelected: "rgba(255,255,255,0.62)",
-  /** Poignée de la découpe vidéo (départ ou fin). */
-  videoTrimHandle: "#FFFFFF",
-  /** Voile sombre sur la partie de la vidéo exclue de la découpe. */
-  videoTrimDimmed: "rgba(0,0,0,0.55)",
   /** Disque de la page d'une piste : cercle sombre derrière la pochette, comme un vinyle. */
   soundDisc: "rgba(0,0,0,0.55)",
   glass: "rgba(255,255,255,0.16)",
@@ -400,13 +384,15 @@ export const FeedSurface = {
   videoEditorTickLabel: "rgba(255,255,255,0.62)",
   /** Tête de lecture : trait et poignée, blanc franc comme Instagram. */
   videoEditorPlayhead: "#FFFFFF",
-  /** Bouton d'ajout d'un extrait, à droite des rushes. */
-  videoEditorAdd: "rgba(255,255,255,0.22)",
+  /** Bouton d'ajout d'un extrait : blanc plein, en surimpression des rushes. */
+  videoEditorAdd: "#FFFFFF",
   /** Outil du dock : fond de la pastille et libellé. */
   videoEditorTool: "rgba(28,28,32,0.96)",
   videoEditorToolLabel: "rgba(255,255,255,0.86)",
   /** Pastille « NOUVEAU » d'un outil (bleu de la marque). */
   videoEditorNew: ACCENT,
+  /** Voile sur la scène pendant l'édition du texte (feuille intégrée). */
+  videoEditorTextDim: "rgba(0,0,0,0.45)",
   /** Réaction et abonnement : jaune clair, cohérent sur le média sombre. */
   /** Cœur rempli : le jaune de la marque, partout dans le fil. */
   like: "#FFFC00",
@@ -763,7 +749,7 @@ export const EditorMetrics = {
 
 /**
  * Mesures de l'éditeur vidéo (façon « Edits » d'Instagram) : barre haute
- * compacte, scène au ratio du rush, transport, timeline (règle, rushes,
+ * compacte, scène en carte fixe, transport, timeline (règle, rushes,
  * pistes) et dock d'outils. Les valeurs sont celles du plan
  * `docs/PLAN-EDITEUR-VIDEO.md`.
  */
@@ -776,10 +762,12 @@ export const VideoEditorMetrics = {
   titlePillMaxWidth: 200,
   titleIcon: 18,
   nextButton: 40,
-  /** Scène : marge latérale, coins arrondis. Les bornes de ratio vivent dans
-   * `features/social/create/video-editor/montage.ts` (module pur, testé). */
+  /** Scène : carte verticale fixe (ratio d'affichage découplé du rush, comme
+   * la capture de référence), marge latérale, coins arrondis. Les bornes du
+   * ratio du rush vivent dans `montage.ts` (module pur, testé). */
   stageGutter: 24,
   stageRadius: 20,
+  stageAspect: 9 / 16,
   /** Transport : lecture, effet, timecode, annuler/rétablir. */
   transportHeight: 52,
   transportButton: 44,
@@ -801,19 +789,26 @@ export const VideoEditorMetrics = {
   trackLabelSize: 11,
   timelinePaddingH: 12,
   playheadWidth: 2,
-  playheadHandleWidth: 10,
+  playheadHandleWidth: 18,
   playheadHandleHeight: 18,
   /** Épaisseur du liseré de la fenêtre de découpe. */
   selectionBorder: 2,
+  /** Curseur de taille vertical de l'édition de texte, à gauche de la scène :
+   * zone tactile, hauteur de piste (course du pouce) et pouce lui-même. */
+  textSizeSliderWidth: 44,
+  textSizeSliderHeight: 220,
+  textSizeSliderThumb: 24,
   /** Zoom maximal de la timeline : au-delà, une seconde fait plus d'un écran. */
   timelineMaxZoom: 8,
-  /** Dock d'outils : pastille carrée, libellé dessous, badge « NOUVEAU ». */
-  toolSize: 62,
+  /** Dock d'outils : pastilles larges comme la capture, libellé dessous ;
+   * le glyphe « Aa » de l'outil Texte a sa propre taille. */
+  toolWidth: 92,
+  toolHeight: 54,
   toolRadius: 16,
   toolIcon: 22,
+  toolGlyphSize: 22,
   toolLabelSize: 11,
   toolGap: 8,
-  toolBadgeHeight: 16,
 } as const;
 
 /** Mesures des rails de l'écran Découvrir. */

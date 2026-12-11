@@ -159,6 +159,8 @@ export function PostMediaCarousel({ post }: { post: FeedPost }) {
                   x={entry.textX}
                   y={entry.textY}
                   rotation={entry.textRotation}
+                  textAnimation={entry.textAnimation}
+                  textEffect={entry.textEffect}
                 />
                 {entry.kind === 'video' && slide !== index ? (
                   <View pointerEvents="none" style={styles.playBadge}>

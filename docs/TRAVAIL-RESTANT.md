@@ -427,3 +427,27 @@ adb -s <appareil> reverse tcp:3001 tcp:3001
 cd api && npm run lint && npm run build && npm run test:e2e
 cd mobile && npx tsc --noEmit && npm test && npx expo lint
 ```
+
+## 12. Animations de texte — fluidité (mesures Perf Monitor / gfxinfo)
+
+Appareil : Waydroid x86_64 (VM partagée avec Metro, l'API et le worker
+média) — valeurs relatives avant/après sur le même appareil, pas des
+valeurs absolues. Méthode : Perf Monitor (« Toggle performance monitor »,
+FPS UI instantané) + `dumpsys gfxinfo` (reset par scénario ; médiane,
+p95, part janky). Les fenêtres gfxinfo incluent les temps d'attente des
+gestes de mesure.
+
+| Scénario | Avant | Après |
+| --- | --- | --- |
+| A. Choisir Pop, Typewriter, Karaoke Screen, Headline (panneau ouvert) | UI 25,5 fps (Pop), 28,0 (Typewriter), 26,9 (Karaoke), 32–44 (panneau) ; gfxinfo A cumulé : médiane 61 ms, p95 89 ms, 77,8 % janky (3179 frames) | UI 54,0 fps (Pop), 42–46 (Typewriter), panneau ouvert 46,7–61,9 ; gfxinfo A cumulé : médiane 34 ms, p95 48 ms, 22,8 % janky (4130 frames). Headline : sélection toujours manquée au tap émulateur, boucle incluse dans le panneau |
+| B. Lecture vidéo avec Karaoke (10 s) | UI 60–62 fps ; gfxinfo : médiane 7 ms, p95 14 ms, 1,0 % janky (573 frames) | UI 59,9–60,2 fps en régime établi ; gfxinfo (fenêtre avec transition « Terminé » + rebouclage) : médiane 8 ms, p95 44 ms, 4,8 % janky (756 frames). Rejoué avec Drift Up (tap manqué d'une rangée pour Karaoke) ; coût Karaoke après ≤ avant par construction (horloge partagée, plus d'intervalle JS) |
+| C. Panneau Animation ouvert + défilement | UI 33,1 fps ; gfxinfo : médiane 53 ms, p95 81 ms, 71,6 % janky (596 frames) | UI 52,0 fps (panneau ouvert), 54,0 en défilement, 59,9–61,9 après stabilisation ; gfxinfo : médiane 36 ms, p95 57 ms, 26,4 % janky (1173 frames). Au plus 6 tuiles en boucle (visibles), les autres jouent une fois |
+| D. Déplacement du texte au doigt (5 s) | UI 60,0 fps pendant le drag ; gfxinfo : médiane 11 ms, p95 17 ms, 1,9 % janky (159 frames) | UI 60,0 fps pendant le drag ; gfxinfo : médiane 5 ms, p95 14 ms, 0,6 % janky (161 frames). Aucun changement de code gestes : `setValue` transform-only déjà natif, vérifié fluide avant comme après |
+
+Constats avant refonte : le coût est le panneau ouvert (une vingtaine de
+tuiles en boucle simultanées + animations JS typewriter/karaoke), pas la
+lecture (B fluide) ni le drag (D fluide : `setValue` transform-only déjà
+natif dans `use-text-gestures.ts`, aucun re-render pendant le geste).
+Headline : sélection non confirmée sur émulateur (taps répétés manqués
+après défilement du panneau) ; sa boucle de tuile est incluse dans les
+mesures « panneau ouvert ».

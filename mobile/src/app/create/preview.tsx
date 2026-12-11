@@ -504,6 +504,8 @@ export default function CreatePreviewScreen() {
                             x={edit?.textX}
                             y={edit?.textY}
                             rotation={edit?.textRotation}
+                            textAnimation={edit?.textAnimation}
+                            textEffect={edit?.textEffect}
                           />
                         </>
                       )}
@@ -525,6 +527,8 @@ export default function CreatePreviewScreen() {
               x={singleEdit?.textX}
               y={singleEdit?.textY}
               rotation={singleEdit?.textRotation}
+              textAnimation={singleEdit?.textAnimation}
+              textEffect={singleEdit?.textEffect}
             />
           ) : null}
           {slides.length > 1 ? (

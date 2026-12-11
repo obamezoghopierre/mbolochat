@@ -87,6 +87,16 @@ export interface PublicationMediaEdit {
    */
   textStyle?: string | null;
   /**
+   * Animation du texte incrusté (panneau Animation de l'éditeur vidéo) :
+   * identifiant du catalogue (`typewriter`, `pop`…). Absente = immobile.
+   */
+  textAnimation?: string | null;
+  /**
+   * Effet du texte incrusté (panneau Effets) : identifiant du catalogue
+   * (`neon`, `hard-shadow`…). Absent = aucun effet.
+   */
+  textEffect?: string | null;
+  /**
    * Alignement du texte incrusté : `left`, `center` ou `right`.
    * Absent = centré.
    */

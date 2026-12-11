@@ -1,10 +1,15 @@
 import { useCallback, useState } from 'react';
-import { Animated, StyleSheet, Text, View } from 'react-native';
-import type {
-  GestureResponderHandlers,
-  LayoutChangeEvent,
-  TextLayoutEvent,
+import {
+  Animated,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderHandlers,
+  type LayoutChangeEvent,
+  type TextLayoutEvent,
+  type TextStyle,
 } from 'react-native';
+import AnimatedReanimated from 'react-native-reanimated';
 
 import { EditorMetrics, FeedSurface, Radii, Spacing } from '@/constants/theme';
 import {
@@ -19,6 +24,18 @@ import {
 } from '@/features/social/create/edit-text-style';
 import { textCenter, textOffset, textRotation } from '@/features/social/create/edit-text-transform';
 import { textFontById } from '@/features/social/create/text-fonts';
+import {
+  textEffectRecipe,
+  type TextEffectCopyRole,
+} from '@/features/social/create/edit-text-effect';
+
+import {
+  AnimatedText,
+  EffectSparkle,
+  TypewriterLayer,
+  useTextEffectMotion,
+  useTextMotion,
+} from './media-text-animation';
 
 /**
  * Les huit directions du contour, en multiples de son épaisseur.
@@ -119,6 +136,10 @@ export function MediaTextOverlay({
   x,
   y,
   rotation,
+  textAnimation,
+  textEffect,
+  animationReplayKey,
+  loopAnimations = false,
   selected = false,
   gestureHandlers,
   animatedOffset = null,
@@ -163,6 +184,20 @@ export function MediaTextOverlay({
    * Rotation du texte, en degrés (−180 à 180). Absente ou `null` = droit.
    */
   rotation?: number | null;
+  /**
+   * Animation du texte (panneau Animation de l'éditeur vidéo) : identifiant
+   * du catalogue (`pop`, `typewriter`…). Absente = immobile.
+   */
+  textAnimation?: string | null;
+  /** Effet du texte (panneau Effets) : identifiant du catalogue. Absent = aucun effet. */
+  textEffect?: string | null;
+  /**
+   * Incrémenté pour rejouer l'animation (choix d'un preset dans l'éditeur) ;
+   * absent = jouée au montage seulement.
+   */
+  animationReplayKey?: number;
+  /** Boucle permanente (aperçus de tuiles) ; les animations d'ambiance bouclent toujours. */
+  loopAnimations?: boolean;
   /**
    * Texte sélectionné dans l'éditeur : il porte alors son liseré blanc, comme le
    * cadre d'Instagram. Les guides et la corbeille, eux, vivent dans l'éditeur :
@@ -236,12 +271,25 @@ export function MediaTextOverlay({
     );
   };
   const value = normalizeOverlayText(text, EditorMetrics.textOverlayMaxLines);
+  const size = overlayTextSize(width, EditorMetrics, scale);
+  // Animation et effet du texte : calculés avant le retour anticipé (hooks
+  // inconditionnels), appliqués seulement si le texte existe.
+  const effectRecipe = textEffectRecipe(textEffect);
+  const fill = textColorHex(color);
+  const textAnim = useTextMotion({
+    animation: textAnimation,
+    text: value ?? '',
+    fontSize: size,
+    fill,
+    highlightColor: contrastingTextColor(fill),
+    replayKey: animationReplayKey,
+    loop: loopAnimations,
+  });
+  const effectMotion = useTextEffectMotion(effectRecipe);
   if (!value) {
     return null;
   }
-  const size = overlayTextSize(width, EditorMetrics, scale);
   const typeface = textFontById(font);
-  const fill = textColorHex(color);
   // Seuls `left`/`right` s'écrivent : tout le reste — `null`, absent, valeur
   // inconnue — vaut `center`, le rendu d'origine.
   const align = textAlign === 'left' || textAlign === 'right' ? textAlign : 'center';
@@ -257,6 +305,13 @@ export function MediaTextOverlay({
     fill,
     size,
   );
+  // Un effet peut creuser le texte (knockout) ou l'incandescir (néon) ; sinon
+  // la couleur résolue du style fait foi, comme avant.
+  const resolvedTextColor = effectRecipe?.mainTransparent
+    ? 'transparent'
+    : effectRecipe?.coreWhite
+      ? FeedSurface.onMedia
+      : textColor;
 
   const typeStyle = {
     fontSize: size,
@@ -324,104 +379,253 @@ export function MediaTextOverlay({
       >
         {/* Le contour vit dans le même cadre que le texte : même largeur, donc
             même retour à la ligne, et les copies se posent sur les mêmes glyphes. */}
-        <View style={styles.stack}>
-          {/* Fond par ligne : une pastille par ligne mesurée, ajustée à sa
-              largeur — le rendu d'Instagram. Dessinée avant les glyphes pour
-              rester derrière eux. */}
-          {background !== null && lines.length > 0
-            ? lines.map((line, index) => (
-                <View
-                  key={index}
-                  style={{
-                    position: 'absolute',
-                    left: line.x - EditorMetrics.textStyleBlockPaddingH,
-                    top: line.y,
-                    width: line.width + EditorMetrics.textStyleBlockPaddingH * 2,
-                    height: line.height,
-                    backgroundColor: background,
-                    borderRadius: Radii.sm,
-                  }}
+        <AnimatedReanimated.View style={textAnim.poseStyle}>
+          <AnimatedReanimated.View style={effectMotion.blockStyle}>
+            <View style={styles.stack}>
+              {/* Fond par ligne : une pastille par ligne mesurée, ajustée à sa
+                  largeur — le rendu d'Instagram. Dessinée avant les glyphes pour
+                  rester derrière eux. */}
+              {background !== null && lines.length > 0
+                ? lines.map((line, index) => (
+                    <View
+                      key={index}
+                      style={{
+                        position: 'absolute',
+                        left: line.x - EditorMetrics.textStyleBlockPaddingH,
+                        top: line.y,
+                        width: line.width + EditorMetrics.textStyleBlockPaddingH * 2,
+                        height: line.height,
+                        backgroundColor: background,
+                        borderRadius: Radii.sm,
+                      }}
+                    />
+                  ))
+                : null}
+              {effectRecipe ? (
+                <AnimatedReanimated.View
+                  pointerEvents="none"
+                  renderToHardwareTextureAndroid
+                  shouldRasterizeIOS
+                  style={[styles.copiesLayer, effectMotion.copiesStyle]}>
+                  {effectRecipe.copies.map((copy, index) => (
+                    <Text
+                      key={index}
+                      numberOfLines={EditorMetrics.textOverlayMaxLines}
+                      style={[
+                        styles.text,
+                        styles.outlineCopy,
+                        typeStyle,
+                        {
+                          color: effectCopyColor(copy.role, fill),
+                          opacity: copy.alpha,
+                          textAlign: align,
+                          transform: [
+                            { translateX: copy.dx * size },
+                            { translateY: copy.dy * size },
+                          ],
+                        },
+                      ]}>
+                      {value}
+                    </Text>
+                  ))}
+                </AnimatedReanimated.View>
+              ) : (
+                <>
+                  {outlineWidth > 0
+                    ? OUTLINE_OFFSETS.map(([dx, dy]) => (
+                        <Text
+                          key={`${dx}:${dy}`}
+                          numberOfLines={EditorMetrics.textOverlayMaxLines}
+                          style={[
+                            styles.text,
+                            styles.outlineCopy,
+                            typeStyle,
+                            {
+                              color: fill,
+                              textAlign: align,
+                              transform: [
+                                { translateX: dx * outlineWidth },
+                                { translateY: dy * outlineWidth },
+                              ],
+                            },
+                          ]}>
+                          {value}
+                        </Text>
+                      ))
+                    : null}
+                  {shadowed
+                    ? TEXT_SHADOW_LAYERS.map(([offset, alpha]) => (
+                        <Text
+                          key={`ombre:${offset}`}
+                          numberOfLines={EditorMetrics.textOverlayMaxLines}
+                          style={[
+                            styles.text,
+                            styles.outlineCopy,
+                            typeStyle,
+                            {
+                              color: `rgba(0,0,0,${alpha})`,
+                              textAlign: align,
+                              transform: [{ translateY: offset }],
+                            },
+                          ]}>
+                          {value}
+                        </Text>
+                      ))
+                    : null}
+                </>
+              )}
+
+              <AnimatedText
+                onPress={onPress}
+                onTextLayout={handleTextLayout}
+                suppressHighlighting
+                numberOfLines={EditorMetrics.textOverlayMaxLines}
+                style={[
+                  styles.text,
+                  typeStyle,
+                  {
+                    color: textAnim.typewriter ? 'transparent' : resolvedTextColor,
+                    textAlign: align,
+                    // Le style « ombre » marque davantage : ombre plus large et plus
+                    // sombre ; les autres gardent la petite ombre de lisibilité.
+                    textShadowOffset: {
+                      width: 0,
+                      height: shadowed
+                        ? EditorMetrics.textStyleShadowOffset
+                        : EditorMetrics.textOverlayShadowOffset,
+                    },
+                    textShadowRadius: shadowed
+                      ? EditorMetrics.textStyleShadowRadius
+                      : EditorMetrics.textOverlayShadowRadius,
+                    ...(shadowed
+                      ? { textShadowColor: FeedSurface.mediaTextShadowStrong }
+                      : {}),
+                  },
+                ]}>
+                {textAnim.content}
+              </AnimatedText>
+
+              {textAnim.typewriter ? (
+                <TypewriterLayer
+                  animatedProps={textAnim.typewriter.animatedProps}
+                  style={[styles.text, typeStyle, { color: resolvedTextColor, textAlign: align }]}
                 />
-              ))
-            : null}
-          {outlineWidth > 0
-            ? OUTLINE_OFFSETS.map(([dx, dy]) => (
-                <Text
-                  key={`${dx}:${dy}`}
-                  numberOfLines={EditorMetrics.textOverlayMaxLines}
-                  style={[
-                    styles.text,
-                    styles.outlineCopy,
-                    typeStyle,
-                    {
-                      color: fill,
-                      textAlign: align,
-                      transform: [
-                        { translateX: dx * outlineWidth },
-                        { translateY: dy * outlineWidth },
-                      ],
-                    },
-                  ]}
-                >
-                  {value}
-                </Text>
-              ))
-            : null}
+              ) : null}
 
-          {shadowed
-            ? TEXT_SHADOW_LAYERS.map(([offset, alpha]) => (
-                <Text
-                  key={`ombre:${offset}`}
-                  numberOfLines={EditorMetrics.textOverlayMaxLines}
-                  style={[
-                    styles.text,
-                    styles.outlineCopy,
-                    typeStyle,
-                    {
-                      color: `rgba(0,0,0,${alpha})`,
-                      textAlign: align,
-                      transform: [{ translateY: offset }],
-                    },
-                  ]}
-                >
-                  {value}
-                </Text>
-              ))
-            : null}
-
-          <Text
-            onPress={onPress}
-            onTextLayout={handleTextLayout}
-            suppressHighlighting
-            numberOfLines={EditorMetrics.textOverlayMaxLines}
-            style={[
-              styles.text,
-              typeStyle,
-              {
-                color: textColor,
-                textAlign: align,
-                // Le style « ombre » marque davantage : ombre plus large et plus
-                // sombre ; les autres gardent la petite ombre de lisibilité.
-                textShadowOffset: {
-                  width: 0,
-                  height: shadowed
-                    ? EditorMetrics.textStyleShadowOffset
-                    : EditorMetrics.textOverlayShadowOffset,
-                },
-                textShadowRadius: shadowed
-                  ? EditorMetrics.textStyleShadowRadius
-                  : EditorMetrics.textOverlayShadowRadius,
-                ...(shadowed
-                  ? { textShadowColor: FeedSurface.mediaTextShadowStrong }
-                  : {}),
-              },
-            ]}
-          >
-            {value}
-          </Text>
-        </View>
+              {effectRecipe?.sparkles ? (
+                <>
+                  <EffectSparkle size={size * 0.28} delayMs={0} style={[styles.sparkle, styles.sparkleTopLeft]} />
+                  <EffectSparkle size={size * 0.22} delayMs={300} style={[styles.sparkle, styles.sparkleTopRight]} />
+                  <EffectSparkle size={size * 0.2} delayMs={600} style={[styles.sparkle, styles.sparkleBottomRight]} />
+                </>
+              ) : null}
+            </View>
+          </AnimatedReanimated.View>
+        </AnimatedReanimated.View>
       </Animated.View>
     </View>
+  );
+}
+
+/** Couleur d'une copie d'effet selon son rôle (voir `edit-text-effect.ts`). */
+function effectCopyColor(role: TextEffectCopyRole, fill: string): string {
+  switch (role) {
+    case 'contrast':
+      return contrastingTextColor(fill);
+    case 'shadow':
+      return FeedSurface.mediaTextShadowStrong;
+    case 'white':
+      return FeedSurface.onMedia;
+    default:
+      return fill;
+  }
+}
+
+/**
+ * Texte d'aperçu d'une tuile du panneau Effets : les copies de la recette
+ * derrière le libellé, rendues à la couleur d'aperçu du preset — l'effet se
+ * choisit en le voyant, comme les tuiles d'Instagram. Même mécanique que
+ * l'overlay complet, sans fond ni lignes mesurées.
+ */
+export function EffectText({
+  text: label,
+  fontSize,
+  color,
+  fontFamily,
+  fontWeight,
+  effect,
+}: {
+  text: string;
+  fontSize: number;
+  color: string;
+  fontFamily?: string | null;
+  fontWeight?: TextStyle['fontWeight'];
+  effect: string | null;
+}) {
+  const recipe = textEffectRecipe(effect);
+  const motion = useTextEffectMotion(recipe);
+  const typeStyle = {
+    fontSize,
+    fontWeight,
+    ...(fontFamily ? { fontFamily } : {}),
+  };
+  return (
+    <AnimatedReanimated.View style={motion.blockStyle}>
+      <View style={styles.stack}>
+        {recipe ? (
+          <AnimatedReanimated.View
+            pointerEvents="none"
+            renderToHardwareTextureAndroid
+            shouldRasterizeIOS
+            style={[styles.copiesLayer, motion.copiesStyle]}>
+            {recipe.copies.map((copy, index) => (
+              <Text
+                key={index}
+                numberOfLines={1}
+                style={[
+                  styles.text,
+                  styles.outlineCopy,
+                  typeStyle,
+                  {
+                    color: effectCopyColor(copy.role, color),
+                    opacity: copy.alpha,
+                    textAlign: 'center',
+                    transform: [
+                      { translateX: copy.dx * fontSize },
+                      { translateY: copy.dy * fontSize },
+                    ],
+                  },
+                ]}>
+                {label}
+              </Text>
+            ))}
+          </AnimatedReanimated.View>
+        ) : null}
+        {recipe?.sparkles ? (
+          <>
+            <EffectSparkle size={fontSize * 0.28} delayMs={0} style={[styles.sparkle, styles.sparkleTopLeft]} />
+            <EffectSparkle size={fontSize * 0.22} delayMs={300} style={[styles.sparkle, styles.sparkleTopRight]} />
+            <EffectSparkle size={fontSize * 0.2} delayMs={600} style={[styles.sparkle, styles.sparkleBottomRight]} />
+          </>
+        ) : null}
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.text,
+            typeStyle,
+            {
+              color: recipe?.mainTransparent
+                ? 'transparent'
+                : recipe?.coreWhite
+                  ? FeedSurface.onMedia
+                  : color,
+              textAlign: 'center',
+            },
+          ]}>
+          {label}
+        </Text>
+      </View>
+    </AnimatedReanimated.View>
   );
 }
 
@@ -457,6 +661,23 @@ const styles = StyleSheet.create({
   },
   /** Le cadre qui colle au texte : les copies du contour s'y superposent. */
   stack: { alignSelf: "center" },
+  /** Calque des copies d'effet : même cadre que le texte, opacité pulsée. */
+  copiesLayer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+  },
+  /** Étincelle d'effet (sparkle/twinkle) : losange blanc tournant sur place. */
+  sparkle: {
+    position: 'absolute',
+    backgroundColor: FeedSurface.onMedia,
+    borderRadius: Radii.xs,
+  },
+  sparkleTopLeft: { top: '-14%', left: '4%' },
+  sparkleTopRight: { top: '8%', right: '2%' },
+  sparkleBottomRight: { bottom: '-10%', right: '20%' },
   /** Une copie du contour : même cadre que le texte, donc même retour à la ligne. */
   outlineCopy: {
     position: "absolute",

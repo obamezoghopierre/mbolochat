@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
-import { Music2, Plus, Type, Volume2, type LucideIcon } from 'lucide-react-native';
+import { Music2, Plus, Type, Volume2, X, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -38,6 +38,14 @@ interface TimelineProps {
   /** Nouvelle fenêtre de découpe, à la fin du geste sur une poignée. */
   onTrimChange: (trim: Trim) => void;
   onAddClip: () => void;
+  /** Titre de la piste musicale choisie ; null = rangée d'appel au repos. */
+  soundLabel: string | null;
+  /** Rangée musique touchée : ouvrir la bibliothèque musicale. */
+  onPressMusic: () => void;
+  /** Rangée texte touchée : ouvrir la feuille de texte. */
+  onPressText: () => void;
+  /** Retirer la piste choisie ; null quand aucune piste n'est posée. */
+  onRemoveSound: (() => void) | null;
 }
 
 /** Rayon d'accroche d'une poignée, en points de part et d'autre du trait. */
@@ -69,6 +77,10 @@ export function Timeline({
   onScrubEnd,
   onTrimChange,
   onAddClip,
+  soundLabel,
+  onPressMusic,
+  onPressText,
+  onRemoveSound,
 }: TimelineProps) {
   const [width, setWidth] = useState(0);
   /** Zoom relatif à « tout le rush tient dans la largeur » (1 → 8). */
@@ -90,7 +102,7 @@ export function Timeline({
 
   const placed = placedClips(montage)[0] ?? null;
   const clip = placed?.clip ?? null;
-  const trackWidth = Math.max(0, width - VideoEditorMetrics.addButton - Spacing.two);
+  const trackWidth = Math.max(0, width);
 
   const fullDurationMs = Math.max(clip?.durationMs ?? 0, placed?.trim.endMs ?? 0);
   const viewDurationMs = fullDurationMs > 0 ? fullDurationMs / zoom : 0;
@@ -201,22 +213,30 @@ export function Timeline({
     setZoom(next);
   }, []);
 
+  // Les callbacks RNGH passent par runOnJS : construits pendant le rendu, ils
+  // ne lisent les refs de geste qu'au moment de l'événement — même patron que
+  // seekExactly dans editor-screen.tsx, d'où les désactivations ciblées.
   const pan = Gesture.Pan()
     .minDistance(0)
+    // eslint-disable-next-line react-hooks/refs
     .onBegin((event) => {
       runOnJS(beginAt)(event.x);
     })
+    // eslint-disable-next-line react-hooks/refs
     .onUpdate((event) => {
       runOnJS(updateAt)(event.x);
     })
+    // eslint-disable-next-line react-hooks/refs
     .onEnd(() => {
       runOnJS(endAt)();
     });
 
   const pinch = Gesture.Pinch()
+    // eslint-disable-next-line react-hooks/refs
     .onBegin(() => {
       runOnJS(beginZoom)();
     })
+    // eslint-disable-next-line react-hooks/refs
     .onUpdate((event) => {
       runOnJS(updateZoom)(event.scale);
     });
@@ -291,11 +311,32 @@ export function Timeline({
                 pointerEvents="none"
                 style={[styles.handle, { left: endX - VideoEditorMetrics.trimHandleWidth / 2 }]}
               />
+              {/* Son d'origine : l'icône vit dans la bande, comme la capture. */}
+              <View pointerEvents="none" style={styles.soundChip}>
+                <Icon
+                  icon={Volume2}
+                  size={VideoEditorMetrics.trackIcon}
+                  color={FeedSurface.onMedia}
+                />
+              </View>
             </View>
 
-            <TrackRow icon={Volume2} label={fr.social.editsTrackOriginal} width={contentWidth} />
-            <TrackRow icon={Music2} label={fr.social.editsTrackMusic} width={contentWidth} />
-            <TrackRow icon={Type} label={fr.social.editsTrackText} width={contentWidth} />
+            <TrackRow
+              icon={Music2}
+              label={soundLabel ?? fr.social.editsTrackMusic}
+              width={contentWidth}
+              onPress={onPressMusic}
+              onRemove={onRemoveSound}
+            />
+            <TrackRow
+              icon={Type}
+              label={
+                montage.text?.text.trim() ? montage.text.text.trim() : fr.social.editsTrackText
+              }
+              width={contentWidth}
+              onPress={onPressText}
+              onRemove={null}
+            />
 
             {/* Tête de lecture : le trait descend jusqu'à la dernière piste. */}
             <View
@@ -319,30 +360,56 @@ export function Timeline({
           accessibilityRole="button"
           accessibilityLabel={fr.social.editsAddClip}
           style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
-          <Icon icon={Plus} size={VideoEditorMetrics.trackIcon + 3} color={FeedSurface.onMedia} />
+          <Icon
+            icon={Plus}
+            size={VideoEditorMetrics.trackIcon + 3}
+            color={FeedSurface.editorBackground}
+          />
         </Pressable>
       </View>
     </View>
   );
 }
 
-/** Une piste temporisée : icône à gauche, libellé au repos, fond translucide. */
+/**
+ * Une piste temporisée, tactile comme la capture : icône à gauche, libellé
+ * d'appel au repos — ou l'état choisi (titre de la piste, texte posé) — et
+ * retrait quand il y a une piste à retirer.
+ */
 function TrackRow({
   icon,
   label,
   width,
+  onPress,
+  onRemove,
 }: {
   icon: LucideIcon;
   label: string;
   width: number;
+  onPress: () => void;
+  onRemove: (() => void) | null;
 }) {
   return (
-    <View style={[styles.track, { width }]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.track, { width }, pressed && styles.pressed]}>
       <Icon icon={icon} size={VideoEditorMetrics.trackIcon} color={FeedSurface.onMediaFaint} />
       <ThemedText type="micro" numberOfLines={1} style={styles.trackLabel}>
         {label}
       </ThemedText>
-    </View>
+      {onRemove ? (
+        <Pressable
+          onPress={onRemove}
+          hitSlop={Spacing.one}
+          accessibilityRole="button"
+          accessibilityLabel={fr.sound.remove}
+          style={({ pressed }) => pressed && styles.pressed}>
+          <Icon icon={X} size={VideoEditorMetrics.trackIcon} color={FeedSurface.onMediaFaint} />
+        </Pressable>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -454,9 +521,21 @@ const styles = StyleSheet.create({
     width: VideoEditorMetrics.playheadWidth,
     backgroundColor: FeedSurface.videoEditorPlayhead,
   },
+  soundChip: {
+    position: 'absolute',
+    left: Spacing.one,
+    top:
+      (VideoEditorMetrics.clipHeight - VideoEditorMetrics.trackIcon) / 2 - Spacing.half,
+    padding: Spacing.half,
+    borderRadius: Radii.full,
+    backgroundColor: FeedSurface.thumbBadge,
+  },
   playheadHandle: {
     position: 'absolute',
-    top: 0,
+    // Poignée posée sur la bande de rushes, comme la capture (pas sur la règle).
+    top:
+      VideoEditorMetrics.rulerHeight +
+      (VideoEditorMetrics.clipHeight - VideoEditorMetrics.playheadHandleHeight) / 2,
     left: -(VideoEditorMetrics.playheadHandleWidth - VideoEditorMetrics.playheadWidth) / 2,
     width: VideoEditorMetrics.playheadHandleWidth,
     height: VideoEditorMetrics.playheadHandleHeight,
@@ -464,10 +543,14 @@ const styles = StyleSheet.create({
     backgroundColor: FeedSurface.videoEditorPlayhead,
   },
   add: {
+    position: 'absolute',
+    right: Spacing.one,
+    // Centré sur la bande de rushes, en surimpression comme la capture.
+    top:
+      VideoEditorMetrics.rulerHeight +
+      (VideoEditorMetrics.clipHeight - VideoEditorMetrics.addButton) / 2,
     width: VideoEditorMetrics.addButton,
     height: VideoEditorMetrics.addButton,
-    // Aligné sur la bande de rushes, pas sur la règle.
-    marginTop: VideoEditorMetrics.rulerHeight + VideoEditorMetrics.trackGap,
     borderRadius: Radii.sm,
     alignItems: 'center',
     justifyContent: 'center',

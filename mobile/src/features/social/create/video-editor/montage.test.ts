@@ -1,17 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canRedoHistory,
+  canUndoHistory,
   clampTrim,
   clipAspect,
+  createHistory,
   createMontage,
   dressMontageText,
   emptyMontageText,
+  HISTORY_LIMIT,
   MAX_TRIM_WINDOW_MS,
   MIN_TRIM_MS,
   montageDurationMs,
   placedClips,
   playbackWindow,
+  pushHistory,
+  redoHistory,
   renameMontage,
+  replacePresent,
   setClipDuration,
   setMontageText,
   setTrim,
@@ -19,6 +26,8 @@ import {
   toMediaTrimEdit,
   trimFromHandle,
   trimOf,
+  undoHistory,
+  type Montage,
   type VideoClip,
 } from './montage';
 
@@ -41,6 +50,11 @@ describe('createMontage', () => {
   it('laisse une durée minimale à un rush sans durée connue', () => {
     const montage = createMontage([clip('a', 0)], 'Essai');
     expect(trimOf(montage, 'a').endMs).toBe(MIN_TRIM_MS);
+  });
+
+  it('plafonne la fenêtre initiale aux trois premières minutes', () => {
+    const montage = createMontage([clip('a', 240_000)], 'Essai');
+    expect(trimOf(montage, 'a')).toEqual({ startMs: 0, endMs: MAX_TRIM_WINDOW_MS });
   });
 });
 
@@ -100,6 +114,11 @@ describe('setClipDuration', () => {
     const montage = setClipDuration(createMontage([clip('a', 0)], 'Essai'), 'a', 8_000);
     expect(montage.clips[0].durationMs).toBe(8_000);
     expect(trimOf(montage, 'a')).toEqual({ startMs: 0, endMs: 8_000 });
+  });
+
+  it('plafonne l’extension d’une coupe entière aux trois premières minutes', () => {
+    const montage = setClipDuration(createMontage([clip('a', 0)], 'Essai'), 'a', 240_000);
+    expect(trimOf(montage, 'a')).toEqual({ startMs: 0, endMs: MAX_TRIM_WINDOW_MS });
   });
 
   it('ramène une coupe déjà choisie dans les nouvelles bornes', () => {
@@ -279,5 +298,76 @@ describe('dressMontageText', () => {
     const base = setMontageText(createMontage([clip('a', 1_000)], 'Essai'), 'Salut');
     expect(dressMontageText(base, {})).toBe(base);
     expect(dressMontageText(base, { font: null, style: null })).toBe(base);
+  });
+});
+
+describe('historique', () => {
+  function trimmed(startMs: number, endMs: number, base?: Montage): Montage {
+    return setTrim(base ?? createMontage([clip('a', 28_000)], 'Essai'), 'a', { startMs, endMs });
+  }
+
+  it('annule et rétablit la découpe, pas à pas', () => {
+    const initial = createMontage([clip('a', 28_000)], 'Essai');
+    let history = createHistory(initial);
+    expect(canUndoHistory(history)).toBe(false);
+    expect(canRedoHistory(history)).toBe(false);
+
+    history = pushHistory(history, trimmed(2_000, 20_000, initial));
+    history = pushHistory(history, trimmed(4_000, 12_000, history.present));
+    expect(canUndoHistory(history)).toBe(true);
+
+    history = undoHistory(history);
+    expect(trimOf(history.present, 'a')).toEqual({ startMs: 2_000, endMs: 20_000 });
+
+    history = undoHistory(history);
+    expect(history.present).toBe(initial);
+    expect(canUndoHistory(history)).toBe(false);
+    expect(undoHistory(history)).toBe(history);
+
+    history = redoHistory(history);
+    expect(trimOf(history.present, 'a')).toEqual({ startMs: 2_000, endMs: 20_000 });
+    history = redoHistory(history);
+    expect(trimOf(history.present, 'a')).toEqual({ startMs: 4_000, endMs: 12_000 });
+    expect(canRedoHistory(history)).toBe(false);
+    expect(redoHistory(history)).toBe(history);
+  });
+
+  it('abandonne le futur dès qu’une nouvelle action est enregistrée', () => {
+    const initial = createMontage([clip('a', 28_000)], 'Essai');
+    let history = pushHistory(createHistory(initial), trimmed(2_000, 20_000, initial));
+    history = undoHistory(history);
+    history = pushHistory(history, trimmed(6_000, 9_000, history.present));
+    expect(canRedoHistory(history)).toBe(false);
+    expect(history.future).toEqual([]);
+  });
+
+  it('ne crée pas d’étape pour un montage inchangé', () => {
+    const history = createHistory(createMontage([clip('a', 28_000)], 'Essai'));
+    expect(pushHistory(history, history.present)).toBe(history);
+    expect(replacePresent(history, history.present)).toBe(history);
+  });
+
+  it('fusionne la frappe via replacePresent, un seul annuler revient au départ', () => {
+    const initial = createMontage([clip('a', 28_000)], 'Essai');
+    let history = pushHistory(createHistory(initial), setMontageText(initial, 'S'));
+    history = replacePresent(history, setMontageText(history.present, 'Salut'));
+    expect(history.present.text?.text).toBe('Salut');
+    history = undoHistory(history);
+    expect(history.present).toBe(initial);
+  });
+
+  it('borne la profondeur de l’historique', () => {
+    let history = createHistory(renameMontage(createMontage([clip('a', 28_000)], 'Essai'), 'M0'));
+    for (let i = 1; i <= HISTORY_LIMIT + 10; i += 1) {
+      history = pushHistory(history, renameMontage(history.present, `M${i}`));
+    }
+    expect(history.past).toHaveLength(HISTORY_LIMIT);
+    expect(history.present.name).toBe(`M${HISTORY_LIMIT + 10}`);
+    for (let i = 0; i < HISTORY_LIMIT; i += 1) {
+      history = undoHistory(history);
+    }
+    // Les plus anciennes étapes sont tombées : retour au plus ancien conservé.
+    expect(history.present.name).toBe('M10');
+    expect(canUndoHistory(history)).toBe(false);
   });
 });

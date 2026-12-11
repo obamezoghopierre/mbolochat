@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronUp, Clapperboard } from 'lucide-react-native';
+import { ArrowRight, ChevronDown, Clapperboard } from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
@@ -37,7 +37,7 @@ export function EditorTopBar({ name, insetTop, demo, onClose, onNext }: EditorTo
         accessibilityRole="button"
         accessibilityLabel={fr.social.editsClose}
         style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
-        <Icon icon={ChevronUp} size={VideoEditorMetrics.topIcon} color={FeedSurface.onMedia} />
+        <Icon icon={ChevronDown} size={VideoEditorMetrics.topIcon} color={FeedSurface.onMedia} />
       </Pressable>
 
       <View style={styles.pill}>

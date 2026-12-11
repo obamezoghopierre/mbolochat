@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
     borderColor: FeedSurface.accent,
     backgroundColor: 'transparent',
   },
-  ghost: { backgroundColor: 'transparent' },
+  ghost: { backgroundColor: FeedSurface.glass },
   center: {
     position: 'absolute',
     left: 0,

@@ -211,6 +211,8 @@ function GridCell({
             x={media?.textX}
             y={media?.textY}
             rotation={media?.textRotation}
+            textAnimation={media?.textAnimation}
+            textEffect={media?.textEffect}
           />
         </>
       ) : (

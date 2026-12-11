@@ -1,6 +1,14 @@
 import { Keyboard, TextAlignCenter, TextAlignEnd, TextAlignStart } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from 'react';
+import { FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Icon } from '@/components/icon';
 import { ThemedText } from '@/components/themed-text';
@@ -10,68 +18,78 @@ import {
   PressOpacity,
   Radii,
   Spacing,
-  Type,
 } from '@/constants/theme';
-import { MAX_OVERLAY_TEXT, clampTextScale } from '@/features/social/create/edit-text';
+import { MAX_OVERLAY_TEXT } from '@/features/social/create/edit-text';
 import { normalizeTextColor } from '@/features/social/create/edit-text-color';
 import {
   effectiveTextAlign,
+  hasTextBackground,
   nextTextAlign,
-  nextTextStyle,
-  textStyleLabel,
 } from '@/features/social/create/edit-text-style';
 import { TextColorPanel } from '@/features/social/create/text-color-panel';
 import { TextFontGrid } from '@/features/social/create/text-font-grid';
 import { isDefaultTextFont } from '@/features/social/create/text-fonts';
-import { ValueSlider } from '@/features/social/create/value-slider';
+import { TEXT_ANIMATION_PRESETS } from '@/features/social/create/edit-text-animation';
+import { TEXT_EFFECT_PRESETS } from '@/features/social/create/edit-text-effect';
+import { EffectText } from '@/features/media/media-text-overlay';
+import { AnimatedTextSample } from '@/features/media/media-text-animation';
 import { fr } from '@/i18n/fr';
 
 import type { MontageText, MontageTextDressing } from './montage';
 
-/** Panneau ouvert sous la saisie : le clavier, le catalogue de polices ou les couleurs. */
-type TextSection = 'keyboard' | 'fonts' | 'color';
+/** Panneau ouvert sous la rangée d'outils : le clavier, les polices, les couleurs, les animations ou les effets. */
+type TextSection = 'keyboard' | 'fonts' | 'color' | 'animation' | 'effects';
 
 /**
- * Feuille de l'outil « Texte » du montage.
+ * Feuille de l'outil « Texte » du montage, refaite sur la capture Instagram :
+ * une rangée d'outils au-dessus du clavier ou du panneau ouvert, et la
+ * frappe en direct sur la scène — le champ de saisie est invisible et
+ * focalisé, le texte se lit sur la vidéo, jamais dans un encadré de feuille.
  *
- * Elle ne réécrit rien : la grille des polices, le sélecteur de couleur et ses
- * curseurs HSL sont ceux de l'éditeur de publication, donc un texte réglé ici se
- * retrouve à l'identique dans l'aperçu et dans le fil. La scène reste visible
- * au-dessus de la feuille : on juge le réglage sur la vidéo, pas dans un menu.
- *
- * Le style et l'alignement sont des cycles (bouton « A » et icône d'alignement),
- * comme sur Instagram : un appui change le rendu, sans ouvrir de sous-menu.
+ * Les panneaux polices et couleurs restent ceux de l'éditeur de publication
+ * (mêmes tuiles, mêmes curseurs HSL) : un texte réglé ici se retrouve à
+ * l'identique dans l'aperçu et dans le fil. La taille se règle au curseur
+ * vertical de la scène (« swipe up and down on the left », aide officielle).
  */
 export function TextSheet({
   text,
   onTextChange,
   onDress,
-  onClear,
+  onAnimationPreset,
 }: {
   text: MontageText | null;
   onTextChange: (value: string) => void;
   /** Applique un habillage au texte, sans toucher au texte lui-même. */
   onDress: (patch: MontageTextDressing) => void;
-  onClear: () => void;
+  /** Choisit une animation (et la rejoue sur la scène) ; `null` = aucune. */
+  onAnimationPreset: (id: string | null) => void;
 }) {
   const [section, setSection] = useState<TextSection>('keyboard');
+  const [keyboardShown, setKeyboardShown] = useState(false);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-  // La taille est une fraction de la largeur du média : le curseur la montre en
-  // pourcentage, la même échelle que la barre de l'éditeur de publication.
-  const defaultPercent = Math.round(EditorMetrics.textOverlayRatio * 100);
-  const percent = Math.round((text?.scale ?? EditorMetrics.textOverlayRatio) * 100);
   const align = effectiveTextAlign(text?.align);
-  const hasText = (text?.text ?? '').length > 0;
+  const highlighted = hasTextBackground(text?.style);
 
-  const changeScale = useCallback(
-    (next: number) => {
-      // Revenir à la taille par défaut n'est pas un choix : rien n'est stocké.
-      onDress({
-        scale: next === defaultPercent ? null : clampTextScale(next / 100, EditorMetrics),
-      });
-    },
-    [defaultPercent, onDress],
-  );
+  // Le clavier est la section d'ouverture : le champ invisible prend le
+  // focus dès que sa section revient, comme la frappe directe d'Instagram.
+  useEffect(() => {
+    if (section === 'keyboard') {
+      inputRef.current?.focus();
+    }
+  }, [section]);
+
+  const toggleKeyboard = useCallback(() => {
+    if (section === 'keyboard') {
+      if (keyboardShown) {
+        inputRef.current?.blur();
+      } else {
+        inputRef.current?.focus();
+      }
+    } else {
+      setSection('keyboard');
+    }
+  }, [keyboardShown, section]);
 
   const chooseFont = useCallback(
     (id: string) => onDress({ font: isDefaultTextFont(id) ? null : id }),
@@ -83,18 +101,30 @@ export function TextSheet({
     [onDress],
   );
 
+  const toggleHighlight = useCallback(() => {
+    onDress({ style: highlighted ? null : 'background' });
+  }, [highlighted, onDress]);
+
+  const chooseEffect = useCallback(
+    (preset: { id: string; label: string }) => {
+      onDress({ effect: preset.id === 'none' ? null : preset.id });
+    },
+    [onDress],
+  );
+
   return (
     <View style={styles.root}>
-      {/* Rangée des cinq actions, dans l'ordre de l'éditeur de publication. */}
+      {/* Rangée d'outils de la capture : clavier, polices, couleurs,
+          animation, effets, surlignage, alignement. */}
       <View style={styles.actions} accessibilityLabel={fr.social.editTextOptions}>
         <Pressable
-          onPress={() => setSection('keyboard')}
+          onPress={toggleKeyboard}
           accessibilityRole="button"
           accessibilityLabel={fr.social.editTextKeyboard}
-          accessibilityState={{ selected: section === 'keyboard' }}
+          accessibilityState={{ selected: section === 'keyboard' && keyboardShown }}
           style={({ pressed }) => [
             styles.action,
-            section === 'keyboard' && styles.actionActive,
+            section === 'keyboard' && keyboardShown && styles.actionActive,
             pressed && styles.pressed,
           ]}>
           <Icon icon={Keyboard} size={EditorMetrics.iconSize} color={FeedSurface.onMedia} />
@@ -141,17 +171,47 @@ export function TextSheet({
         </Pressable>
 
         <Pressable
-          onPress={() => onDress({ style: nextTextStyle(text?.style) })}
+          onPress={() => setSection('animation')}
           accessibilityRole="button"
-          accessibilityLabel={`${fr.social.editTextStyle} : ${textStyleLabel(text?.style)}`}
-          accessibilityState={{ selected: text?.style !== null && text?.style !== undefined }}
+          accessibilityLabel={fr.social.editsTextAnimation}
+          accessibilityState={{ selected: section === 'animation' }}
           style={({ pressed }) => [
             styles.action,
-            text?.style !== null && text?.style !== undefined && styles.actionActive,
+            section === 'animation' && styles.actionActive,
             pressed && styles.pressed,
           ]}>
-          <View style={styles.frameIcon}>
+          <ThemedText type="smallBold" style={styles.glyphItalic}>
+            A
+          </ThemedText>
+        </Pressable>
+
+        <Pressable
+          onPress={() => setSection('effects')}
+          accessibilityRole="button"
+          accessibilityLabel={fr.social.editsTextEffects}
+          accessibilityState={{ selected: section === 'effects' }}
+          style={({ pressed }) => [
+            styles.action,
+            section === 'effects' && styles.actionActive,
+            pressed && styles.pressed,
+          ]}>
+          <View style={styles.dottedIcon}>
             <ThemedText type="micro" style={styles.glyph}>
+              A
+            </ThemedText>
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={toggleHighlight}
+          accessibilityRole="button"
+          accessibilityLabel={fr.social.editsTextHighlight}
+          accessibilityState={{ selected: highlighted }}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+          <View style={[styles.frameIcon, highlighted && styles.frameIconActive]}>
+            <ThemedText
+              type="micro"
+              style={highlighted ? styles.glyphDark : styles.glyph}>
               A
             </ThemedText>
           </View>
@@ -167,42 +227,19 @@ export function TextSheet({
                 ? fr.social.createAlignRight
                 : fr.social.createAlignCenter
           }`}
-          accessibilityState={{ selected: text?.align !== null && text?.align !== undefined }}
-          style={({ pressed }) => [
-            styles.action,
-            text?.align !== null && text?.align !== undefined && styles.actionActive,
-            pressed && styles.pressed,
-          ]}>
-          <View style={styles.frameIcon}>
-            <Icon
-              icon={
-                align === 'left'
-                  ? TextAlignStart
-                  : align === 'right'
-                    ? TextAlignEnd
-                    : TextAlignCenter
-              }
-              size={EditorMetrics.iconSize}
-              color={FeedSurface.onMediaSoft}
-            />
-          </View>
-        </Pressable>
-      </View>
-
-      {/* Taille du texte : la fraction de largeur du média, en pourcentage. */}
-      <View style={styles.sizeRow}>
-        <ThemedText type="caption" style={styles.sizeLabel}>
-          {fr.social.editTextSize}
-        </ThemedText>
-        <View style={styles.sizeSlider}>
-          <ValueSlider
-            value={percent}
-            min={Math.round(EditorMetrics.textScaleMin * 100)}
-            max={Math.round(EditorMetrics.textScaleMax * 100)}
-            onChange={changeScale}
-            accessibilityLabel={fr.social.editTextSize}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+          <Icon
+            icon={
+              align === 'left'
+                ? TextAlignStart
+                : align === 'right'
+                  ? TextAlignEnd
+                  : TextAlignCenter
+            }
+            size={EditorMetrics.iconSize}
+            color={FeedSurface.onMediaSoft}
           />
-        </View>
+        </Pressable>
       </View>
 
       {section === 'fonts' ? (
@@ -213,34 +250,156 @@ export function TextSheet({
         <TextColorPanel color={text?.color ?? null} onChange={chooseColor} />
       ) : null}
 
-      {section === 'keyboard' ? (
-        <View style={styles.inputBlock}>
-          <TextInput
-            value={text?.text ?? ''}
-            onChangeText={onTextChange}
-            placeholder={fr.social.editsTextPlaceholder}
-            placeholderTextColor={FeedSurface.onMediaFaint}
-            multiline
-            maxLength={MAX_OVERLAY_TEXT}
-            cursorColor={FeedSurface.accent}
-            selectionColor={FeedSurface.accent}
-            style={styles.input}
-            accessibilityLabel={fr.social.editsTextTitle}
-          />
-          {hasText ? (
-            <Pressable
-              onPress={onClear}
-              accessibilityRole="button"
-              accessibilityLabel={fr.social.editsTextClear}
-              style={({ pressed }) => [styles.clear, pressed && styles.pressed]}>
-              <ThemedText type="smallBold" style={styles.clearLabel}>
-                {fr.social.editsTextClear}
-              </ThemedText>
-            </Pressable>
-          ) : null}
-        </View>
+      {section === 'animation' ? (
+        <PresetGrid
+          presets={[{ id: 'none', label: fr.social.editStyleNone }, ...TEXT_ANIMATION_PRESETS]}
+          selectedId={text?.animation ?? 'none'}
+          accessibilityLabel={fr.social.editsTextAnimation}
+          gateLoops
+          onSelect={(preset) =>
+            onAnimationPreset(preset.id === 'none' ? null : preset.id)
+          }
+          renderLabel={(preset, loop) => (
+            <AnimatedTextSample
+              animation={preset.id}
+              text={preset.label}
+              fontSize={EditorMetrics.fontTileSampleSize}
+              color={FeedSurface.onMedia}
+              fontWeight="700"
+              loop={loop}
+            />
+          )}
+        />
       ) : null}
+
+      {section === 'effects' ? (
+        <PresetGrid
+          presets={[{ id: 'none', label: fr.social.editStyleNone }, ...TEXT_EFFECT_PRESETS]}
+          selectedId={text?.effect ?? 'none'}
+          accessibilityLabel={fr.social.editsTextEffects}
+          onSelect={chooseEffect}
+          renderLabel={(preset) => {
+            const found = TEXT_EFFECT_PRESETS.find((entry) => entry.id === preset.id);
+            return found ? (
+              <EffectText
+                text={found.label}
+                fontSize={EditorMetrics.fontTileSampleSize}
+                color={found.previewHex}
+                fontWeight="700"
+                effect={found.id}
+              />
+            ) : (
+              <ThemedText
+                type="smallBold"
+                numberOfLines={1}
+                style={[styles.tileLabel, styles.tileLabelNone]}>
+                {preset.label}
+              </ThemedText>
+            );
+          }}
+        />
+      ) : null}
+
+      {/* Saisie directe : le champ est invisible et focalisé, le texte se lit
+          sur la scène. Il reste monté hors section clavier pour garder la
+          valeur entre deux panneaux. */}
+      <TextInput
+        ref={inputRef}
+        value={text?.text ?? ''}
+        onChangeText={onTextChange}
+        multiline
+        maxLength={MAX_OVERLAY_TEXT}
+        onFocus={() => setKeyboardShown(true)}
+        onBlur={() => setKeyboardShown(false)}
+        style={styles.hiddenInput}
+        accessibilityLabel={fr.social.editsTextTitle}
+      />
     </View>
+  );
+}
+
+/**
+ * Grille des presets d'animation et d'effets, sur le modèle des tuiles de
+ * polices : deux colonnes, bordure blanche sur le choix courant. Chaque
+ * tuile rend son libellé **dans le preset** (animation en boucle, effet
+ * dessiné) : on choisit en voyant, comme la capture.
+ *
+ * Avec `gateLoops`, au plus six tuiles bouclent à la fois — celles visibles,
+ * dans l'ordre de la liste ; les autres jouent une fois à leur montage. Une
+ * vingtaine de boucles simultanées coûtait la moitié des images (mesures
+ * Perf Monitor de l'étape fluidité).
+ */
+function PresetGrid({
+  presets,
+  selectedId,
+  onSelect,
+  accessibilityLabel,
+  renderLabel,
+  gateLoops = false,
+}: {
+  presets: readonly { id: string; label: string }[];
+  selectedId: string;
+  onSelect: (preset: { id: string; label: string }) => void;
+  accessibilityLabel: string;
+  renderLabel?: (preset: { id: string; label: string }, loop: boolean) => ReactNode;
+  gateLoops?: boolean;
+}) {
+  const [visibleIds, setVisibleIds] = useState<readonly string[]>(() =>
+    gateLoops ? presets.slice(0, 6).map((preset) => preset.id) : [],
+  );
+  const onViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems: readonly { item: unknown }[] }) => {
+      setVisibleIds(viewableItems.map((token) => (token.item as { id: string }).id));
+    },
+    [],
+  );
+  const viewabilityConfig = useMemo(() => ({ itemVisiblePercentThreshold: 50 }), []);
+  const loopingIds = useMemo(() => {
+    if (!gateLoops) {
+      return null;
+    }
+    const visible = presets.filter((preset) => visibleIds.includes(preset.id));
+    return new Set(visible.slice(0, 6).map((preset) => preset.id));
+  }, [gateLoops, presets, visibleIds]);
+
+  return (
+    <FlatList
+      data={presets}
+      keyExtractor={(preset) => preset.id}
+      numColumns={2}
+      style={styles.gridScroll}
+      contentContainerStyle={styles.grid}
+      showsVerticalScrollIndicator={false}
+      accessibilityLabel={accessibilityLabel}
+      onViewableItemsChanged={gateLoops ? onViewableItemsChanged : undefined}
+      viewabilityConfig={gateLoops ? viewabilityConfig : undefined}
+      renderItem={({ item: preset }) => {
+        const active = preset.id === selectedId;
+        const loop = !gateLoops || (loopingIds?.has(preset.id) ?? false);
+        return (
+          <View style={styles.cell}>
+            <Pressable
+              onPress={() => onSelect(preset)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={preset.label}
+              style={({ pressed }) => [
+                styles.tile,
+                active && styles.tileActive,
+                pressed && styles.pressed,
+              ]}>
+              {renderLabel ? (
+                renderLabel(preset, loop)
+              ) : (
+                <ThemedText type="smallBold" numberOfLines={1} style={styles.tileLabel}>
+                  {preset.label}
+                </ThemedText>
+              )}
+            </Pressable>
+          </View>
+        );
+      }}
+    />
   );
 }
 
@@ -249,8 +408,7 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: EditorMetrics.textPanelActionGap,
+    justifyContent: 'space-between',
     paddingHorizontal: Spacing.three,
     minHeight: EditorMetrics.touchTarget,
   },
@@ -263,6 +421,8 @@ const styles = StyleSheet.create({
   },
   actionActive: { backgroundColor: FeedSurface.editorTextAction },
   glyph: { color: FeedSurface.onMedia },
+  glyphItalic: { color: FeedSurface.onMedia, fontStyle: 'italic' },
+  glyphDark: { color: FeedSurface.editorBackground },
   /** Pastille multicolore du sélecteur de couleur, comme dans l'éditeur photo. */
   paletteDisc: {
     width: EditorMetrics.iconSize,
@@ -279,7 +439,7 @@ const styles = StyleSheet.create({
   paletteQuarterRight: { right: 0 },
   paletteQuarterTop: { top: 0 },
   paletteQuarterBottom: { bottom: 0 },
-  /** Cadre carré autour du « A » (style) et de l'icône d'alignement. */
+  /** Cadre carré du surlignage (rempli quand il est actif, comme la capture). */
   frameIcon: {
     width: EditorMetrics.iconSize,
     height: EditorMetrics.iconSize,
@@ -289,38 +449,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sizeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
+  frameIconActive: {
+    backgroundColor: FeedSurface.onMedia,
+    borderColor: FeedSurface.onMedia,
   },
-  sizeLabel: { color: FeedSurface.onMediaSoft },
-  sizeSlider: { flex: 1 },
-  inputBlock: {
-    paddingHorizontal: Spacing.three,
-    gap: Spacing.two,
-    paddingTop: Spacing.two,
-  },
-  input: {
-    ...Type.body,
-    minHeight: Spacing.six,
-    maxHeight: Spacing.six * 2,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Radii.button,
-    backgroundColor: FeedSurface.glass,
-    color: FeedSurface.onMedia,
-    textAlignVertical: 'top',
-  },
-  clear: {
-    minHeight: EditorMetrics.touchTarget,
+  /** Cercle pointillé des effets, comme le « A » en pointillés de la capture. */
+  dottedIcon: {
+    width: EditorMetrics.iconSize,
+    height: EditorMetrics.iconSize,
+    borderRadius: Radii.full,
+    borderWidth: EditorMetrics.cropBorderWidth,
+    borderColor: FeedSurface.onMediaFaint,
+    borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: Radii.button,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: FeedSurface.onMediaFaint,
   },
-  clearLabel: { color: FeedSurface.onMediaSoft },
+  /** Champ invisible focalisé : le clavier s'ouvre, la frappe rend sur la scène. */
+  hiddenInput: {
+    position: 'absolute',
+    opacity: 0,
+    width: StyleSheet.hairlineWidth,
+    height: StyleSheet.hairlineWidth,
+  },
+  gridScroll: { maxHeight: EditorMetrics.fontGridMaxHeight },
+  grid: {
+    paddingHorizontal: Spacing.three - EditorMetrics.fontTileGap / 2,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.two,
+  },
+  cell: {
+    width: '50%',
+    padding: EditorMetrics.fontTileGap / 2,
+  },
+  tile: {
+    height: EditorMetrics.fontTileHeight,
+    borderRadius: Radii.md,
+    backgroundColor: FeedSurface.editorFontTile,
+    borderWidth: EditorMetrics.fontTileBorderWidth,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tileActive: { borderColor: FeedSurface.onMedia },
+  tileLabel: {
+    color: FeedSurface.onMedia,
+    fontSize: EditorMetrics.fontTileSampleSize,
+    textAlign: 'center',
+  },
+  tileLabelNone: { color: FeedSurface.onMediaFaint },
   pressed: { opacity: PressOpacity },
 });

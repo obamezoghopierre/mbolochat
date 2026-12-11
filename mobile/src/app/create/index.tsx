@@ -207,9 +207,9 @@ export default function CreatePickerScreen() {
         Alert.alert(fr.social.createMediaErrorTitle, rejected[0].reason);
       }
       setPendingCreation({ assets: files, filter: null });
-      // Une seule vidéo sélectionnée : l'écran de découpe s'intercale avant
-      // l'éditeur, comme Instagram. Un carrousel ou une photo y vont direct.
-      router.push(files.length === 1 && files[0]?.kind === 'video' ? '/create/trim' : '/create/edit');
+      // Une seule vidéo : l'éditeur vidéo, dont la timeline porte la découpe,
+      // comme Instagram. Photo et carrousel gardent l'éditeur de publication.
+      router.push(files.length === 1 && files[0]?.kind === 'video' ? '/create/edits' : '/create/edit');
     } finally {
       setPublishing(false);
     }
@@ -234,7 +234,7 @@ export default function CreatePickerScreen() {
         return;
       }
       setPendingCreation({ assets: files, filter: null });
-      router.push(files.length === 1 && files[0]?.kind === 'video' ? '/create/trim' : '/create/edit');
+      router.push(files.length === 1 && files[0]?.kind === 'video' ? '/create/edits' : '/create/edit');
     } catch {
       Alert.alert(fr.social.createPublishErrorTitle, fr.social.createPublishError);
     } finally {

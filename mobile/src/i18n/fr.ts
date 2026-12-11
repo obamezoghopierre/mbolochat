@@ -1287,10 +1287,19 @@ export const fr = {
     editsTools: 'Outils du montage',
     editsToolAudio: 'Audio',
     editsToolText: 'Texte',
+    /** Glyphe de la pastille « Texte » du dock, comme le « Aa » d'Instagram. */
+    editsToolTextGlyph: 'Aa',
+    /** Bouton de fin d'édition du texte, en haut à droite de la scène. */
+    editsTextDone: 'Terminé',
+    /** Panneau des animations de texte (aucun contrat serveur pour l'instant). */
+    editsTextAnimation: 'Animation',
+    /** Panneau des effets de texte (aucun contrat serveur pour l'instant). */
+    editsTextEffects: 'Effets',
+    /** Bascule du surlignage, l'icône « A » encadré de la feuille de texte. */
+    editsTextHighlight: 'Surlignage',
     editsToolVoice: 'Voix',
     editsToolCaptions: 'Sous-titres',
     editsToolOverlay: 'Superposition',
-    editsNew: 'NOUVEAU',
     /** Outil pas encore branché : dit ce qui manque plutôt que de ne rien faire. */
     editsSoon: 'Cette piste arrive à l’étape suivante du chantier.',
     /** Outil Texte : feuille de saisie du texte incrusté du montage. */
@@ -1422,12 +1431,6 @@ export const fr = {
     editMediaLabel: (index: number) => `Média ${index}`,
     /** Gestes de recadrage, lus par le lecteur d'écran. */
     editCropHint: 'Pince pour zoomer, glisse pour déplacer l’image.',
-    /** Outil de découpe vidéo (sélection d'une seule vidéo, avant l'éditeur). */
-    trimScreenTitle: 'Découper',
-    trimHint: 'Fais glisser les poignées pour choisir le début et la fin.',
-    trimStart: (time: string) => `Début : ${time}`,
-    trimEnd: (time: string) => `Fin : ${time}`,
-    trimNext: 'Suivant',
     /** Un média non pris en charge par l'éditeur. */
     editUnsupported: 'Ce média ne peut pas être modifié.',
     /** Miroir horizontal du média affiché. */
