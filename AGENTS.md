@@ -228,4 +228,6 @@ Ces règles complètent la règle **UI** ci-dessus et s'appliquent à toute modi
 
 - `README.md` : démarrage et panorama des endpoints (peut avoir du retard sur le code).
 - `docs/STICKERS.md` : packs de stickers. `docs/TRAVAIL-RESTANT.md` : backlog daté.
+  `docs/PLAN-EDITEUR-VIDEO.md` : plan et étapes de l'éditeur vidéo façon Instagram
+  (front-end d'abord, branchement back-end ensuite).
 - En cas de doute, le code (schéma, controllers, `app.json`, scripts) prime sur la prose.

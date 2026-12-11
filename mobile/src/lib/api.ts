@@ -107,14 +107,15 @@ export interface PublicationMediaEdit {
   /**
    * Fenêtre de lecture d'une vidéo (début/fin, en millisecondes dans le
    * fichier d'origine) : lecture seule, jamais un retraitement du fichier.
-   * Les deux vont ensemble ; absentes sur les deux = vidéo entière.
+   * Les deux vont ensemble ; une paire incohérente est ignorée par le serveur,
+   * qui retombe sur « vidéo entière ».
    */
   trimStartMs?: number | null;
   trimEndMs?: number | null;
   /**
    * Couverture personnalisée d'une vidéo : identifiant d'un média image déjà
-   * téléversé (frame extraite côté client). Réservée au média unique d'une
-   * vidéo ; absente = poster automatique du worker.
+   * téléversé par l'auteur (frame extraite côté client), prioritaire sur le
+   * poster automatique du worker. Réservée au média unique d'une vidéo.
    */
   coverAssetId?: string | null;
 }

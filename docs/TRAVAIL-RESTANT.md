@@ -148,6 +148,38 @@ compositeur texte (`app/create/text.tsx`), aperçu + filtres + audience
 - [ ] reste à vérifier : la publication conserve bien police/alignement/fond
       à l'affichage dans le fil (les anciens posts restent centrés/classiques).
 
+### Éditeur vidéo façon Instagram (plan v2, recalé sur `master`)
+
+L'éditeur de publication actuel (`app/create/edit.tsx`) traite la vidéo comme une
+photo : cadrage, rotation, filtres. La refonte est planifiée dans
+[`PLAN-EDITEUR-VIDEO.md`](PLAN-EDITEUR-VIDEO.md) — UI/UX d'abord, branchement
+back-end ensuite. Le plan v2 tient compte de ce que `master` apporte déjà : texte
+incrusté complet (migrations `0072`–`0080`) et découpe + couverture vidéo côté
+serveur (migration `0081`) — l'éditeur vidéo les **réutilise** au lieu de les
+réinventer, et remplace l'écran `/create/trim` qui n'existe pas encore.
+
+- [x] **Étape 0** — coquille visuelle : route `app/create/edits.tsx`, barre haute,
+      scène, transport, timeline et dock (`features/social/create/video-editor/`),
+      mesures `VideoEditorMetrics`, mode démo (`?demo=1`) avec rush embarqué ;
+- [x] **Étape 0 bis** — branchement du contrat serveur : `trimStartMs`/`trimEndMs`/
+      `coverAssetId` dans `PublicationMediaEdit`, lecture bornée à la fenêtre de
+      découpe dans l'éditeur, envoi de la fenêtre dans `mediaEdits` au « Suivant » ;
+- [x] **Étape 1** — timeline : pincement pour zoomer (×1 à ×8), vue qui suit la
+      tête de lecture ou la poignée en cours, figée pendant un glissement ;
+      lecture/pause et timecode branchés, **annuler/rétablir restent inertes** ;
+- [x] **Étape 2** — découpe réglable : poignées sur la bande de rushes (un seul
+      geste : poignée ou tête de lecture), hors-fenêtre assombri, aimantation
+      100 ms, bornes 500 ms / 3 min, durée de fenêtre au timecode ;
+- [ ] **Étape 3** — couverture personnalisée (`coverAssetId`, feuille de vignettes) ;
+- [ ] **Étape 4** — texte incrusté, en réutilisant `media-text-overlay` et le
+      panneau Texte existants ;
+- [ ] **Étape 5** — audio, en réutilisant la bibliothèque `/sounds` ;
+- [ ] **Étape 6** — finitions (haptique, états limites, accessibilité, petits écrans) ;
+- [ ] **Étape 7** — lecture bornée partout (fil, Réels, carrousel, aperçu), et
+      signal de vue compté sur la fenêtre — bloquant B9 de la feuille de route ;
+- [ ] Hors v1 : superposition (phase 3.2), voix et sous-titres (aucun contrat
+      serveur — pas de bouton mort).
+
 ## 9. Bibliothèque musicale — ce qui reste après l'extraction audio
 
 Le circuit découverte → écoute → reprise est complet : publier une vidéo crée un

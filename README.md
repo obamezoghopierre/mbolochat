@@ -61,7 +61,7 @@ mbolochat/
 │       └── i18n/        # chaînes françaises (fr.ts)
 ├── crypto/              # Cœur E2EE Rust (mbolo-crypto, vodozemac) + scripts de build Android
 ├── admin/               # Back-office web de modération (Vite/React), servi sous /admin
-├── docs/                # ADR, backlog (TRAVAIL-RESTANT.md), guides (stickers, emoji…)
+├── docs/                # ADR, backlog (TRAVAIL-RESTANT.md), plans (éditeur vidéo), guides (stickers, emoji…)
 └── docker-compose.yml   # PostgreSQL 16 pour le dev
 ```
 
@@ -250,6 +250,7 @@ Voir le backlog daté [`docs/TRAVAIL-RESTANT.md`](docs/TRAVAIL-RESTANT.md) pour 
 - **Appels** : vérification matérielle (Galaxy + Waydroid), interruptions GSM / focus audio natif, détection réseau (ICE), **persistance des sessions d'appel** (`call_sessions`/`call_participants`), lot natif Android (service premier plan, notif plein écran groupe, orientation, netinfo).
 - **Vidéo de groupe / SFU** : la porte est ouverte dans le moteur (`send(event, { to })`), rien n'est encore implémenté.
 - **Social** : stories/highlights/sons (schéma posé, portage UI à venir), recherche dans les messages, envoi réel des codes de réinitialisation (renvoyés en dev uniquement).
+- **Éditeur vidéo** : refonte façon Instagram planifiée dans [`docs/PLAN-EDITEUR-VIDEO.md`](docs/PLAN-EDITEUR-VIDEO.md) — UI/UX d'abord, branchement back-end ensuite.
 - **Finitions** : dette lint préexistante, i18n, nettoyage des couleurs codées en dur, accessibilité, CI/CD et déploiement (Docker).
 - **Stockage** : médias en stockage local (chat) et objet (social) à industrialiser (S3/CDN en production) ; build iOS (EAS, même code).
 
