@@ -148,6 +148,30 @@ compositeur texte (`app/create/text.tsx`), aperçu + filtres + audience
 - [ ] reste à vérifier : la publication conserve bien police/alignement/fond
       à l'affichage dans le fil (les anciens posts restent centrés/classiques).
 
+### Éditeur vidéo façon Instagram (plan avant code)
+
+L'éditeur de publication actuel (`app/create/edit.tsx`) traite la vidéo comme une
+photo : cadrage, rotation, filtres. La refonte est planifiée dans
+[`PLAN-EDITEUR-VIDEO.md`](PLAN-EDITEUR-VIDEO.md) — UI/UX d'abord, branchement
+back-end ensuite. Le plan fixe l'anatomie de l'écran (barre haute, scène 9:16,
+transport, règle + rushes + tête de lecture, dock Audio / Texte / Voix /
+Sous-titres / Superposition), le modèle de montage déclaratif et les mesures
+`VideoEditorMetrics`.
+
+- [x] **Étape 0** — coquille visuelle : route `app/create/edits.tsx`, barre haute,
+      scène, transport, timeline et dock (`features/social/create/video-editor/`),
+      mesures `VideoEditorMetrics`, mode démo (`?demo=1`) avec rush embarqué ;
+- [ ] **Étape 1** — lecture et transport : lecture/pause, timecode et tête de
+      lecture sont branchés ; **annuler/rétablir sont encore inertes** (étape 3) ;
+- [ ] **Étape 2** — timeline (vignettes, règle, tête de lecture, zoom) ;
+- [ ] **Étape 3** — découpe et clips ;
+- [ ] **Étape 4** — texte et superposition ;
+- [ ] **Étape 5** — audio et voix ;
+- [ ] **Étape 6** — sous-titres ;
+- [ ] **Étape 7** — finitions (gestes, haptique, accessibilité, petits écrans) ;
+- [ ] **Étape 8** — branchement publication + rendu serveur `ffmpeg` (hors
+      périmètre de la phase UI).
+
 ## 9. Bibliothèque musicale — ce qui reste après l'extraction audio
 
 Le circuit découverte → écoute → reprise est complet : publier une vidéo crée un

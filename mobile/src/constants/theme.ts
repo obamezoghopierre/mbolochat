@@ -318,6 +318,20 @@ export const FeedSurface = {
   editorCropHandle: "#FFFFFF",
   /** Ombre portée sous la bandelette de vignettes, pour la détacher du média. */
   editorStripShadow: "rgba(0,0,0,0.5)",
+  /** Éditeur vidéo : piste au repos. */
+  videoEditorTrack: "rgba(255,255,255,0.10)",
+  /** Règle du temps : graduations et libellés. */
+  videoEditorTick: "rgba(255,255,255,0.34)",
+  videoEditorTickLabel: "rgba(255,255,255,0.62)",
+  /** Tête de lecture : trait et poignée, blanc franc comme Instagram. */
+  videoEditorPlayhead: "#FFFFFF",
+  /** Bouton d'ajout d'un extrait, à droite des rushes. */
+  videoEditorAdd: "rgba(255,255,255,0.22)",
+  /** Outil du dock : fond de la pastille et libellé. */
+  videoEditorTool: "rgba(28,28,32,0.96)",
+  videoEditorToolLabel: "rgba(255,255,255,0.86)",
+  /** Pastille « NOUVEAU » d'un outil (bleu de la marque). */
+  videoEditorNew: ACCENT,
   /** Réaction et abonnement : jaune clair, cohérent sur le média sombre. */
   /** Cœur rempli : le jaune de la marque, partout dans le fil. */
   like: "#FFFC00",
@@ -515,6 +529,57 @@ export const EditorMetrics = {
   filterChipWidth: 58,
   filterSwatch: 46,
   filterLabelSize: 11,
+} as const;
+
+/**
+ * Mesures de l'éditeur vidéo (façon « Edits » d'Instagram) : barre haute
+ * compacte, scène au ratio du rush, transport, timeline (règle, rushes,
+ * pistes) et dock d'outils. Les valeurs sont celles du plan
+ * `docs/PLAN-EDITEUR-VIDEO.md`.
+ */
+export const VideoEditorMetrics = {
+  /** Barre haute : pastille de titre, boutons ronds, bouton bleu « Suivant ». */
+  topBarHeight: 48,
+  topButton: 38,
+  topIcon: 20,
+  titlePillHeight: 40,
+  titlePillMaxWidth: 200,
+  titleIcon: 18,
+  nextButton: 40,
+  /** Scène : marge latérale, coins arrondis. Les bornes de ratio vivent dans
+   * `features/social/create/video-editor/montage.ts` (module pur, testé). */
+  stageGutter: 24,
+  stageRadius: 20,
+  /** Transport : lecture, effet, timecode, annuler/rétablir. */
+  transportHeight: 52,
+  transportButton: 44,
+  transportIcon: 20,
+  effectRing: 2,
+  timecodeMinWidth: 104,
+  /** Timeline : en-tête, règle, rushes, pistes. */
+  summaryHeight: 18,
+  rulerHeight: 20,
+  rulerLabelSize: 10,
+  /** Écart minimal entre deux libellés de la règle. */
+  rulerLabelGap: 64,
+  clipHeight: 46,
+  trimHandleWidth: 6,
+  addButton: 34,
+  trackHeight: 30,
+  trackGap: 5,
+  trackIcon: 15,
+  trackLabelSize: 11,
+  timelinePaddingH: 12,
+  playheadWidth: 2,
+  playheadHandleWidth: 10,
+  playheadHandleHeight: 18,
+  /** Dock d'outils : pastille carrée, libellé dessous, badge « NOUVEAU ». */
+  toolSize: 62,
+  toolRadius: 16,
+  toolIcon: 22,
+  toolLabelSize: 11,
+  toolGap: 8,
+  toolBadgeHeight: 16,
 } as const;
 
 /** Mesures des rails de l'écran Découvrir. */

@@ -207,7 +207,10 @@ export default function CreatePickerScreen() {
         Alert.alert(fr.social.createMediaErrorTitle, rejected[0].reason);
       }
       setPendingCreation({ assets: files, filter: null });
-      router.push('/create/edit');
+      // Une vidéo seule passe par l'éditeur vidéo (timeline, coupe, pistes) ;
+      // photos et carrousels gardent l'éditeur de publication.
+      const singleVideo = files.length === 1 && files[0].kind === 'video';
+      router.push(singleVideo ? '/create/edits' : '/create/edit');
     } finally {
       setPublishing(false);
     }

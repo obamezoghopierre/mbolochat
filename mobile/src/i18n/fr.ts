@@ -1263,6 +1263,36 @@ export const fr = {
     createMixedMedia: 'Une vidéo se publie seule : choisis-la sans autre média.',
     createLibraryTitle: 'Récentes',
     createNext: 'Suivant',
+    /** Éditeur vidéo (façon « Edits » d'Instagram) : une vidéo seule passe par là. */
+    editsTitle: 'Nouveau montage',
+    editsClose: 'Réduire l’éditeur',
+    editsNext: 'Suivant',
+    /** Transport, scène et timeline. */
+    editsPlay: 'Lire',
+    editsPause: 'Mettre en pause',
+    /** Bouton d'effet, à gauche du timecode. */
+    editsEffect: 'Effet',
+    editsUndo: 'Annuler',
+    editsRedo: 'Rétablir',
+    /** Timeline : règle, rushes, pistes. */
+    editsTimeline: 'Montage',
+    editsRuler: 'Règle du temps',
+    editsAddClip: 'Ajouter un extrait',
+    editsTrackOriginal: 'Son original',
+    editsTrackMusic: 'Appuyez pour ajouter un son',
+    editsTrackText: 'Appuyez pour ajouter du texte',
+    /** Dock d'outils. */
+    editsTools: 'Outils du montage',
+    editsToolAudio: 'Audio',
+    editsToolText: 'Texte',
+    editsToolVoice: 'Voix',
+    editsToolCaptions: 'Sous-titres',
+    editsToolOverlay: 'Superposition',
+    editsNew: 'NOUVEAU',
+    /** Outil pas encore branché : dit ce qui manque plutôt que de ne rien faire. */
+    editsSoon: 'Cette piste arrive à l’étape suivante du chantier.',
+    editsDemo: 'Démo',
+    editsDemoError: 'Le rush de démonstration n’a pas pu être chargé.',
     /** Éditeur de publication (étape 2, façon Instagram). */
     editTitle: 'Nouvelle publication',
     /** Onglets de l'éditeur : recadrage/réglages, puis filtres. */
