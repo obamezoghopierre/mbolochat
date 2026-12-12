@@ -7,7 +7,9 @@ import {
   isAmbientTextAnimation,
   karaokeHighlight,
   stepWordOpacity,
+  textAnimationElapsedAt,
   textMotionPeriodMs,
+  textMotionSpanMs,
   textPoseAt,
   typewriterFrame,
 } from './text-motion';
@@ -70,6 +72,31 @@ describe('textMotionPeriodMs', () => {
   it('typewriter : un caractère toutes les 55 ms, pause en boucle', () => {
     expect(textMotionPeriodMs('typewriter', 'abc', false)).toBe(165);
     expect(textMotionPeriodMs('typewriter', 'abc', true)).toBe(865);
+  });
+});
+
+describe('horloge pilotée par la vidéo', () => {
+  it('expose la durée naturelle d une passe', () => {
+    expect(textMotionSpanMs('fade', 'a')).toBe(500);
+    expect(textMotionSpanMs(null, 'a')).toBeNull();
+  });
+
+  it('étire le preset sur la durée choisie', () => {
+    expect(textAnimationElapsedAt(250, 1000, 500, false, 0)).toBe(500);
+  });
+
+  it('termine au repos après la durée', () => {
+    expect(textAnimationElapsedAt(900, 1000, 500, false, 0)).toBe(1000);
+  });
+
+  it('respecte la pause entre deux passes en boucle', () => {
+    expect(textAnimationElapsedAt(200, 1000, 400, true, 100)).toBe(500);
+    expect(textAnimationElapsedAt(450, 1000, 400, true, 100)).toBe(1000);
+    expect(textAnimationElapsedAt(500, 1000, 400, true, 100)).toBe(0);
+  });
+
+  it('ne remonte jamais avant le début de la fenêtre', () => {
+    expect(textAnimationElapsedAt(-500, 1000, 500, false, 0)).toBe(0);
   });
 });
 

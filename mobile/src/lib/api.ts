@@ -92,6 +92,16 @@ export interface PublicationMediaEdit {
    */
   textAnimation?: string | null;
   /**
+   * Fenêtre d'affichage du texte, en millisecondes du média. Les deux bornes
+   * vont ensemble ; absentes ou `null` = texte visible sur tout le média.
+   */
+  textStartMs?: number | null;
+  textEndMs?: number | null;
+  /** Durée de l'animation, en millisecondes ; absente = rythme du preset. */
+  textAnimationDurationMs?: number | null;
+  /** Animation jouée en boucle pendant la fenêtre du texte. */
+  textAnimationLoop?: boolean;
+  /**
    * Effet du texte incrusté (panneau Effets) : identifiant du catalogue
    * (`neon`, `hard-shadow`…). Absent = aucun effet.
    */

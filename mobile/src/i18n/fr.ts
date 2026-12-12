@@ -1295,6 +1295,16 @@ export const fr = {
     editsTextAnimation: 'Animation',
     /** Panneau des effets de texte (aucun contrat serveur pour l'instant). */
     editsTextEffects: 'Effets',
+    /** Début de la fenêtre d'affichage du texte animé. */
+    editsTextStart: 'Début',
+    /** Fin de la fenêtre d'affichage du texte animé. */
+    editsTextEnd: 'Fin',
+    /** Animation du texte jouée en boucle sur sa fenêtre. */
+    editsTextAnimationLoop: 'Boucler',
+    /** Durée de l'animation du texte, en millisecondes. */
+    editsTextAnimationDuration: 'Durée de l’animation',
+    /** Durée automatique : le rythme propre au preset. */
+    editsTextAnimationAuto: 'Auto',
     /** Bascule du surlignage, l'icône « A » encadré de la feuille de texte. */
     editsTextHighlight: 'Surlignage',
     editsToolVoice: 'Voix',

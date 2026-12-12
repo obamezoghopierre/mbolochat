@@ -9,7 +9,7 @@ import {
   type TextLayoutEvent,
   type TextStyle,
 } from 'react-native';
-import AnimatedReanimated from 'react-native-reanimated';
+import AnimatedReanimated, { type SharedValue } from 'react-native-reanimated';
 
 import { EditorMetrics, FeedSurface, Radii, Spacing } from '@/constants/theme';
 import {
@@ -138,6 +138,11 @@ export function MediaTextOverlay({
   rotation,
   textAnimation,
   textEffect,
+  textStartMs,
+  textEndMs,
+  textAnimationDurationMs,
+  textAnimationLoop,
+  playheadMs = null,
   animationReplayKey,
   loopAnimations = false,
   selected = false,
@@ -191,6 +196,20 @@ export function MediaTextOverlay({
   textAnimation?: string | null;
   /** Effet du texte (panneau Effets) : identifiant du catalogue. Absent = aucun effet. */
   textEffect?: string | null;
+  /** Début de la fenêtre du texte, en ms. Absent = début du média. */
+  textStartMs?: number | null;
+  /** Fin de la fenêtre du texte, en ms. Absente = fin du média. */
+  textEndMs?: number | null;
+  /** Durée de l'animation, en ms. Absente = durée naturelle du preset. */
+  textAnimationDurationMs?: number | null;
+  /** Animation jouée en boucle pendant la fenêtre du texte. */
+  textAnimationLoop?: boolean;
+  /**
+   * Position de lecture de la vidéo, en millisecondes. Fournie, l'animation
+   * suit la vidéo et respecte la fenêtre du texte. Absente, elle garde son
+   * horloge locale (vignettes, surfaces sans lecteur).
+   */
+  playheadMs?: SharedValue<number> | null;
   /**
    * Incrémenté pour rejouer l'animation (choix d'un preset dans l'éditeur) ;
    * absent = jouée au montage seulement.
@@ -284,6 +303,11 @@ export function MediaTextOverlay({
     highlightColor: contrastingTextColor(fill),
     replayKey: animationReplayKey,
     loop: loopAnimations,
+    playhead: playheadMs,
+    startMs: textStartMs,
+    endMs: textEndMs,
+    animationDurationMs: textAnimationDurationMs,
+    animationLoop: textAnimationLoop,
   });
   const effectMotion = useTextEffectMotion(effectRecipe);
   if (!value) {

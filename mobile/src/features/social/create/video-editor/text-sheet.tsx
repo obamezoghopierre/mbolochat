@@ -28,8 +28,15 @@ import {
 } from '@/features/social/create/edit-text-style';
 import { TextColorPanel } from '@/features/social/create/text-color-panel';
 import { TextFontGrid } from '@/features/social/create/text-font-grid';
+import { ValueSlider } from '@/features/social/create/value-slider';
 import { isDefaultTextFont } from '@/features/social/create/text-fonts';
-import { TEXT_ANIMATION_PRESETS } from '@/features/social/create/edit-text-animation';
+import {
+  MAX_TEXT_ANIMATION_DURATION_MS,
+  MIN_TEXT_ANIMATION_DURATION_MS,
+  MIN_TEXT_WINDOW_MS,
+  TEXT_ANIMATION_DURATION_STEP_MS,
+  TEXT_ANIMATION_PRESETS,
+} from '@/features/social/create/edit-text-animation';
 import { TEXT_EFFECT_PRESETS } from '@/features/social/create/edit-text-effect';
 import { EffectText } from '@/features/media/media-text-overlay';
 import { AnimatedTextSample } from '@/features/media/media-text-animation';
@@ -56,6 +63,9 @@ export function TextSheet({
   onTextChange,
   onDress,
   onAnimationPreset,
+  onTiming,
+  playheadMs,
+  clipDurationMs,
 }: {
   text: MontageText | null;
   onTextChange: (value: string) => void;
@@ -63,6 +73,12 @@ export function TextSheet({
   onDress: (patch: MontageTextDressing) => void;
   /** Choisit une animation (et la rejoue sur la scène) ; `null` = aucune. */
   onAnimationPreset: (id: string | null) => void;
+  /** Réglages de temps de l'animation : boucle, durée, début, fin. */
+  onTiming: (patch: MontageTextDressing) => void;
+  /** Position de lecture courante, en ms : sert de point de début ou de fin. */
+  playheadMs: number;
+  /** Durée du clip, en ms : borne la fenêtre du texte. */
+  clipDurationMs: number;
 }) {
   const [section, setSection] = useState<TextSection>('keyboard');
   const [keyboardShown, setKeyboardShown] = useState(false);
@@ -111,6 +127,34 @@ export function TextSheet({
     },
     [onDress],
   );
+
+  const chooseStart = useCallback(() => {
+    if (clipDurationMs <= 0) {
+      return;
+    }
+    const maxStart = Math.max(0, clipDurationMs - MIN_TEXT_WINDOW_MS);
+    const startMs = Math.min(Math.max(Math.round(playheadMs), 0), maxStart);
+    const endMs = text?.endMs ?? null;
+    onTiming({
+      startMs,
+      endMs: endMs !== null && endMs <= startMs ? null : endMs,
+    });
+  }, [clipDurationMs, onTiming, playheadMs, text?.endMs]);
+
+  const chooseEnd = useCallback(() => {
+    const startMs = text?.startMs ?? 0;
+    const endMs = Math.min(
+      Math.max(Math.round(playheadMs), startMs + MIN_TEXT_WINDOW_MS),
+      clipDurationMs,
+    );
+    if (endMs > startMs) {
+      onTiming({ startMs, endMs });
+    }
+  }, [clipDurationMs, onTiming, playheadMs, text?.startMs]);
+
+  const windowStart = text?.startMs ?? 0;
+  const windowEnd = text?.endMs ?? null;
+  const animationDurationMs = text?.animationDurationMs ?? null;
 
   return (
     <View style={styles.root}>
@@ -272,6 +316,67 @@ export function TextSheet({
         />
       ) : null}
 
+      {section === 'animation' && text?.animation ? (
+        <View style={styles.timing}>
+          <View style={styles.timingRow}>
+            <Pressable
+              onPress={chooseStart}
+              accessibilityRole="button"
+              accessibilityLabel={fr.social.editsTextStart}
+              style={({ pressed }) => [styles.timingChip, pressed && styles.pressed]}>
+              <ThemedText type="micro" style={styles.timingLabel}>
+                {fr.social.editsTextStart} {formatSeconds(windowStart)}
+              </ThemedText>
+            </Pressable>
+            <Pressable
+              onPress={chooseEnd}
+              accessibilityRole="button"
+              accessibilityLabel={fr.social.editsTextEnd}
+              style={({ pressed }) => [styles.timingChip, pressed && styles.pressed]}>
+              <ThemedText type="micro" style={styles.timingLabel}>
+                {windowEnd === null
+                  ? fr.social.editsTextEnd
+                  : `${fr.social.editsTextEnd} ${formatSeconds(windowEnd)}`}
+              </ThemedText>
+            </Pressable>
+            <Pressable
+              onPress={() => onTiming({ animationLoop: !text.animationLoop })}
+              accessibilityRole="button"
+              accessibilityState={{ selected: text.animationLoop }}
+              accessibilityLabel={fr.social.editsTextAnimationLoop}
+              style={({ pressed }) => [
+                styles.timingChip,
+                text.animationLoop && styles.timingChipActive,
+                pressed && styles.pressed,
+              ]}>
+              <ThemedText type="micro" style={styles.timingLabel}>
+                {fr.social.editsTextAnimationLoop}
+              </ThemedText>
+            </Pressable>
+          </View>
+          <View style={styles.timingRow}>
+            <ThemedText type="micro" style={styles.timingLabel}>
+              {fr.social.editsTextAnimationDuration}
+            </ThemedText>
+            <View style={styles.timingSlider}>
+              <ValueSlider
+                value={animationDurationMs ?? 1000}
+                min={MIN_TEXT_ANIMATION_DURATION_MS}
+                max={MAX_TEXT_ANIMATION_DURATION_MS}
+                step={TEXT_ANIMATION_DURATION_STEP_MS}
+                accessibilityLabel={fr.social.editsTextAnimationDuration}
+                onChange={(value) => onTiming({ animationDurationMs: value })}
+              />
+            </View>
+            <ThemedText type="micro" style={styles.timingLabel}>
+              {animationDurationMs === null
+                ? fr.social.editsTextAnimationAuto
+                : formatSeconds(animationDurationMs)}
+            </ThemedText>
+          </View>
+        </View>
+      ) : null}
+
       {section === 'effects' ? (
         <PresetGrid
           presets={[{ id: 'none', label: fr.social.editStyleNone }, ...TEXT_EFFECT_PRESETS]}
@@ -316,6 +421,11 @@ export function TextSheet({
       />
     </View>
   );
+}
+
+/** Secondes lisibles, avec la virgule française : `1,2 s`. */
+function formatSeconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1).replace('.', ',')} s`;
 }
 
 /**
@@ -497,5 +607,27 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   tileLabelNone: { color: FeedSurface.onMediaFaint },
+  /** Réglages de temps de l'animation, sous la grille des presets. */
+  timing: {
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.two,
+    gap: Spacing.two,
+  },
+  timingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  timingChip: {
+    minHeight: EditorMetrics.touchTarget,
+    paddingHorizontal: Spacing.two,
+    borderRadius: Radii.md,
+    backgroundColor: FeedSurface.editorFontTile,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timingChipActive: { backgroundColor: FeedSurface.editorTextAction },
+  timingLabel: { color: FeedSurface.onMedia },
+  timingSlider: { flex: 1 },
   pressed: { opacity: PressOpacity },
 });

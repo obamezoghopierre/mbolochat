@@ -364,6 +364,46 @@ function motionSpan(
 }
 
 /**
+ * Durée naturelle d'une passe d'animation, en millisecondes. `null` = aucun
+ * preset, pas d'horloge. Sert à étirer le preset sur la durée choisie.
+ */
+export function textMotionSpanMs(
+  id: TextAnimationId | null,
+  text: string,
+): number | null {
+  if (id === null) {
+    return null;
+  }
+  return motionSpan(id, text, countWords(text)).span;
+}
+
+/**
+ * Temps interne du preset pour une position de lecture donnée.
+ *
+ * `timelineMs` part du début de la fenêtre du texte. `durationMs` est la durée
+ * choisie : le preset est étiré ou compressé dessus. En boucle, une pause
+ * sépare deux passes (sauf pour les ambiances, dont la pause vaut 0).
+ */
+export function textAnimationElapsedAt(
+  timelineMs: number,
+  spanMs: number,
+  durationMs: number,
+  loop: boolean,
+  pauseMs: number,
+): number {
+  'worklet';
+  if (spanMs <= 0 || durationMs <= 0) {
+    return 0;
+  }
+  const timeline = Math.max(0, timelineMs);
+  if (loop) {
+    const cycle = timeline % (durationMs + Math.max(0, pauseMs));
+    return cycle >= durationMs ? spanMs : (cycle / durationMs) * spanMs;
+  }
+  return timeline >= durationMs ? spanMs : (timeline / durationMs) * spanMs;
+}
+
+/**
  * Durée de l'horloge d'une animation, en millisecondes : la durée d'une
  * passe, plus la pause si elle boucle. `null` = aucun preset, pas d'horloge.
  */
