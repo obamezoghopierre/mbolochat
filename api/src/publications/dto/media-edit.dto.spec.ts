@@ -43,6 +43,10 @@ describe('normalizeMediaEdit', () => {
         textX: null,
         textY: null,
         textRotation: null,
+        textStartMs: null,
+        textEndMs: null,
+        textAnimationDurationMs: null,
+        textAnimationLoop: false,
         adjustments: null,
         mirrored: false,
         trimStartMs: null,
@@ -100,6 +104,45 @@ describe('normalizeMediaEdit', () => {
     });
     expect(result.ok && result.value.textAnimation).toBe('pop');
     expect(result.ok && result.value.textEffect).toBe('neon');
+  });
+
+  it('garde la fenêtre, la durée et la boucle d’une animation connue', () => {
+    const result = normalizeMediaEdit({
+      text: 'Salut',
+      textAnimation: 'pop',
+      textStartMs: 1200.4,
+      textEndMs: 4200.6,
+      textAnimationDurationMs: 1500,
+      textAnimationLoop: true,
+    });
+    expect(result.ok && result.value.textStartMs).toBe(1200);
+    expect(result.ok && result.value.textEndMs).toBe(4201);
+    expect(result.ok && result.value.textAnimationDurationMs).toBe(1500);
+    expect(result.ok && result.value.textAnimationLoop).toBe(true);
+  });
+
+  it('borne la durée et ignore une fenêtre incohérente', () => {
+    const result = normalizeMediaEdit({
+      text: 'Salut',
+      textAnimation: 'fade',
+      textStartMs: 3000,
+      textEndMs: 1000,
+      textAnimationDurationMs: 10,
+    });
+    expect(result.ok && result.value.textStartMs).toBeNull();
+    expect(result.ok && result.value.textEndMs).toBeNull();
+    expect(result.ok && result.value.textAnimationDurationMs).toBe(200);
+  });
+
+  it('ignore fenêtre, durée et boucle sans texte', () => {
+    expect(
+      normalizeMediaEdit({
+        textStartMs: 0,
+        textEndMs: 2000,
+        textAnimationDurationMs: 900,
+        textAnimationLoop: true,
+      }),
+    ).toEqual({ ok: true, value: pristineMediaEdit() });
   });
 
   it('ignore une animation ou un effet inconnu plutôt que de le stocker', () => {

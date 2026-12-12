@@ -12,6 +12,7 @@ import Animated, {
   createAnimatedComponent,
   Easing,
   useAnimatedProps,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -30,7 +31,9 @@ import {
   karaokeHighlight,
   KARAOKE_DIM_OPACITY,
   stepWordOpacity,
+  textAnimationElapsedAt,
   textMotionPeriodMs,
+  textMotionSpanMs,
   textPoseAt,
   typewriterFrame,
 } from './text-motion';
@@ -128,6 +131,11 @@ export function useTextMotion({
   highlightColor,
   replayKey,
   loop,
+  playhead,
+  startMs,
+  endMs,
+  animationDurationMs,
+  animationLoop,
 }: {
   animation: string | null | undefined;
   text: string;
@@ -140,15 +148,38 @@ export function useTextMotion({
   replayKey?: number;
   /** Boucle permanente (tuiles). Les ambiances bouclent toujours. */
   loop?: boolean;
+  /**
+   * Position de lecture de la vidéo, en millisecondes. Fournie, l'animation
+   * suit la vidéo : elle se fige en pause, repart au seek et à la boucle.
+   * Absente, elle garde son horloge locale (tuiles, fil d'avant ce champ).
+   */
+  playhead?: SharedValue<number> | null;
+  /** Début de la fenêtre du texte, en ms. Absent = 0. */
+  startMs?: number | null;
+  /** Fin de la fenêtre du texte, en ms. Absente = jusqu'à la fin. */
+  endMs?: number | null;
+  /** Durée de l'animation, en ms. Absente = durée naturelle du preset. */
+  animationDurationMs?: number | null;
+  /** Boucle enregistrée avec le texte. */
+  animationLoop?: boolean;
 }) {
   const id = isKnownTextAnimation(animation) ? animation : null;
   const kind = id ?? 'none';
-  const shouldLoop = loop === true || isAmbientTextAnimation(id);
+  const shouldLoop =
+    loop === true || animationLoop === true || isAmbientTextAnimation(id);
   const period = textMotionPeriodMs(id, text, shouldLoop);
+  const span = textMotionSpanMs(id, text);
+  /** Pause entre deux passes en boucle (0 pour les ambiances). */
+  const pause = span !== null && period !== null ? Math.max(0, period - span) : 0;
   const elapsed = useSharedValue(0);
 
   useEffect(() => {
     cancelAnimation(elapsed);
+    // Avec une tête de lecture, la réaction ci-dessous écrit `elapsed` : une
+    // horloge interne en plus ferait deux sources de temps concurrentes.
+    if (playhead) {
+      return undefined;
+    }
     elapsed.value = 0;
     if (period === null) {
       return undefined;
@@ -156,12 +187,42 @@ export function useTextMotion({
     const run = withTiming(period, { duration: period, easing: Easing.linear });
     elapsed.value = shouldLoop ? withRepeat(run, -1, false) : run;
     return () => cancelAnimation(elapsed);
-  }, [elapsed, period, replayKey, shouldLoop]);
+  }, [elapsed, period, playhead, replayKey, shouldLoop]);
+
+  /**
+   * Une seule horloge, celle de la vidéo : le temps du preset est déduit de la
+   * position de lecture, jamais d'un minuteur séparé. Le texte est masqué hors
+   * de sa fenêtre, ce qui règle début, fin et rejeu au seek du même coup.
+   */
+  useAnimatedReaction(
+    () => (playhead ? playhead.value : 0),
+    (position) => {
+      if (!playhead || span === null) {
+        return;
+      }
+      // eslint-disable-next-line react-hooks/immutability -- horloge Reanimated
+      elapsed.value = textAnimationElapsedAt(
+        position - (startMs ?? 0),
+        span,
+        animationDurationMs ?? span,
+        shouldLoop,
+        pause,
+      );
+    },
+    [playhead, span, animationDurationMs, shouldLoop, pause, startMs],
+  );
 
   const poseStyle = useAnimatedStyle(() => {
     const pose = textPoseAt(kind, elapsed.value, fontSize);
+    const windowStart = startMs ?? 0;
+    const inWindow = !playhead
+      ? 1
+      : playhead.value < windowStart ||
+          (endMs !== null && endMs !== undefined && playhead.value > endMs)
+        ? 0
+        : 1;
     return {
-      opacity: pose.opacity,
+      opacity: pose.opacity * inWindow,
       transform: [
         { translateX: pose.translateX },
         { translateY: pose.translateY },

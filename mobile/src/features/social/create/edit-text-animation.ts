@@ -44,6 +44,18 @@ export type TextAnimationId = (typeof TEXT_ANIMATION_PRESETS)[number]['id'];
 export const TEXT_ANIMATION_VALUES: readonly TextAnimationId[] =
   TEXT_ANIMATION_PRESETS.map((preset) => preset.id);
 
+/**
+ * Bornes de la durée d'animation réglable dans l'éditeur, en millisecondes.
+ * En dessous, l'entrée est trop rapide pour être vue ; au-delà, elle traîne
+ * sur un clip court. Le serveur borne plus large (60 s), pour ne pas refuser
+ * une valeur venue d'un autre client.
+ */
+export const MIN_TEXT_ANIMATION_DURATION_MS = 200;
+export const MAX_TEXT_ANIMATION_DURATION_MS = 5000;
+export const TEXT_ANIMATION_DURATION_STEP_MS = 100;
+/** Durée minimale d'une fenêtre de texte : en dessous, rien ne se lit. */
+export const MIN_TEXT_WINDOW_MS = 300;
+
 /** L'animation reçue est-elle un preset connu ? */
 export function isKnownTextAnimation(
   value: string | null | undefined,

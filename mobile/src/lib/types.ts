@@ -555,6 +555,16 @@ export interface PublicationMedia {
    */
   textAnimation?: string | null;
   /**
+   * Fenêtre d'affichage du texte, en millisecondes du média.
+   * `null` ou absent sur les deux = texte visible sur tout le média.
+   */
+  textStartMs?: number | null;
+  textEndMs?: number | null;
+  /** Durée de l'animation, en ms ; `null` ou absent = rythme du preset. */
+  textAnimationDurationMs?: number | null;
+  /** Animation jouée en boucle pendant la fenêtre du texte. */
+  textAnimationLoop?: boolean;
+  /**
    * Effet du texte incrusté (panneau Effets) : identifiant du catalogue.
    * `null` ou absent = aucun effet.
    */

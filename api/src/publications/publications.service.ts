@@ -556,6 +556,10 @@ export class PublicationsService {
         textX: number | null;
         textY: number | null;
         textRotation: number | null;
+        textStartMs: number | null;
+        textEndMs: number | null;
+        textAnimationDurationMs: number | null;
+        textAnimationLoop: boolean;
         crop: MediaCrop | null;
         rotation: number;
         adjustments: MediaAdjustments | null;
@@ -599,6 +603,10 @@ export class PublicationsService {
           textX: publicationMedia.textX,
           textY: publicationMedia.textY,
           textRotation: publicationMedia.textRotation,
+          textStartMs: publicationMedia.textStartMs,
+          textEndMs: publicationMedia.textEndMs,
+          textAnimationDurationMs: publicationMedia.textAnimationDurationMs,
+          textAnimationLoop: publicationMedia.textAnimationLoop,
           crop: publicationMedia.crop,
           rotation: publicationMedia.rotation,
           adjustments: publicationMedia.adjustments,
@@ -726,6 +734,10 @@ export class PublicationsService {
                   textX: row.textX,
                   textY: row.textY,
                   textRotation: row.textRotation,
+                  textStartMs: row.textStartMs,
+                  textEndMs: row.textEndMs,
+                  textAnimationDurationMs: row.textAnimationDurationMs,
+                  textAnimationLoop: row.textAnimationLoop,
                   adjustments: row.adjustments,
                   mirrored: row.mirrored,
                 },
@@ -932,6 +944,11 @@ export class PublicationsService {
                   textX: spec.edit.textX ?? null,
                   textY: spec.edit.textY ?? null,
                   textRotation: spec.edit.textRotation ?? null,
+                  textStartMs: spec.edit.textStartMs ?? null,
+                  textEndMs: spec.edit.textEndMs ?? null,
+                  textAnimationDurationMs:
+                    spec.edit.textAnimationDurationMs ?? null,
+                  textAnimationLoop: spec.edit.textAnimationLoop ?? false,
                   adjustments: spec.edit.adjustments ?? null,
                   mirrored: spec.edit.mirrored ?? false,
                   // La couverture ne concerne que le média unique d'une vidéo.
@@ -1343,6 +1360,10 @@ export class PublicationsService {
           textX: number | null;
           textY: number | null;
           textRotation: number | null;
+          textStartMs: number | null;
+          textEndMs: number | null;
+          textAnimationDurationMs: number | null;
+          textAnimationLoop: boolean;
           crop: MediaCrop | null;
           rotation: number;
           adjustments: MediaAdjustments | null;
@@ -1397,6 +1418,10 @@ export class PublicationsService {
           textX: publicationMedia.textX,
           textY: publicationMedia.textY,
           textRotation: publicationMedia.textRotation,
+          textStartMs: publicationMedia.textStartMs,
+          textEndMs: publicationMedia.textEndMs,
+          textAnimationDurationMs: publicationMedia.textAnimationDurationMs,
+          textAnimationLoop: publicationMedia.textAnimationLoop,
           crop: publicationMedia.crop,
           rotation: publicationMedia.rotation,
           adjustments: publicationMedia.adjustments,
@@ -1497,6 +1522,13 @@ export class PublicationsService {
               textX: slide.textX ?? existing?.textX,
               textY: slide.textY ?? existing?.textY,
               textRotation: slide.textRotation ?? existing?.textRotation,
+              textStartMs: slide.textStartMs ?? existing?.textStartMs,
+              textEndMs: slide.textEndMs ?? existing?.textEndMs,
+              textAnimationDurationMs:
+                slide.textAnimationDurationMs ??
+                existing?.textAnimationDurationMs,
+              textAnimationLoop:
+                slide.textAnimationLoop ?? existing?.textAnimationLoop,
               adjustments: slide.adjustments ?? existing?.adjustments,
               mirrored: slide.mirrored ?? existing?.mirrored,
               trimStartMs: slide.trimStartMs ?? existing?.trimStartMs,
@@ -1581,6 +1613,12 @@ export class PublicationsService {
             textX: byId.get(assetId)?.textX ?? null,
             textY: byId.get(assetId)?.textY ?? null,
             textRotation: byId.get(assetId)?.textRotation ?? null,
+            textStartMs: byId.get(assetId)?.textStartMs ?? null,
+            textEndMs: byId.get(assetId)?.textEndMs ?? null,
+            textAnimationDurationMs:
+              byId.get(assetId)?.textAnimationDurationMs ?? null,
+            textAnimationLoop:
+              byId.get(assetId)?.textAnimationLoop ?? false,
             crop: byId.get(assetId)?.crop ?? null,
             rotation: byId.get(assetId)?.rotation ?? DEFAULT_ROTATION,
             // Les réglages et le miroir suivent le média quand l'ordre change :
@@ -1657,6 +1695,10 @@ export class PublicationsService {
         textX: number | null;
         textY: number | null;
         textRotation: number | null;
+        textStartMs: number | null;
+        textEndMs: number | null;
+        textAnimationDurationMs: number | null;
+        textAnimationLoop: boolean;
         crop: MediaCrop | null;
         rotation: number;
         adjustments: MediaAdjustments | null;
@@ -1694,6 +1736,10 @@ export class PublicationsService {
               textX: publicationMedia.textX,
               textY: publicationMedia.textY,
               textRotation: publicationMedia.textRotation,
+              textStartMs: publicationMedia.textStartMs,
+              textEndMs: publicationMedia.textEndMs,
+              textAnimationDurationMs: publicationMedia.textAnimationDurationMs,
+              textAnimationLoop: publicationMedia.textAnimationLoop,
               crop: publicationMedia.crop,
               rotation: publicationMedia.rotation,
               adjustments: publicationMedia.adjustments,
@@ -1785,6 +1831,18 @@ export class PublicationsService {
                 textRotation: normalized?.ok
                   ? normalized.value.textRotation
                   : entry.textRotation,
+                textStartMs: normalized?.ok
+                  ? normalized.value.textStartMs
+                  : entry.textStartMs,
+                textEndMs: normalized?.ok
+                  ? normalized.value.textEndMs
+                  : entry.textEndMs,
+                textAnimationDurationMs: normalized?.ok
+                  ? normalized.value.textAnimationDurationMs
+                  : entry.textAnimationDurationMs,
+                textAnimationLoop: normalized?.ok
+                  ? normalized.value.textAnimationLoop
+                  : entry.textAnimationLoop,
                 crop: normalized?.ok ? normalized.value.crop : entry.crop,
                 rotation: normalized?.ok
                   ? normalized.value.rotation
@@ -1980,6 +2038,19 @@ export class PublicationsService {
                   textRotation:
                     mediaComposition?.get(entry.assetId)?.textRotation ??
                     entry.textRotation,
+                  textStartMs:
+                    mediaComposition?.get(entry.assetId)?.textStartMs ??
+                    entry.textStartMs,
+                  textEndMs:
+                    mediaComposition?.get(entry.assetId)?.textEndMs ??
+                    entry.textEndMs,
+                  textAnimationDurationMs:
+                    mediaComposition?.get(entry.assetId)
+                      ?.textAnimationDurationMs ??
+                    entry.textAnimationDurationMs,
+                  textAnimationLoop:
+                    mediaComposition?.get(entry.assetId)
+                      ?.textAnimationLoop ?? false,
                   crop:
                     mediaComposition?.get(entry.assetId)?.crop ?? entry.crop,
                   rotation:

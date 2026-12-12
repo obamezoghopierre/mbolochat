@@ -10,7 +10,7 @@ import {
   type NativeTouchEvent,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { runOnJS } from 'react-native-reanimated';
+import { runOnJS, type SharedValue } from 'react-native-reanimated';
 
 import { Icon } from '@/components/icon';
 import { EditorMetrics, FeedSurface, Radii, Spacing, VideoEditorMetrics } from '@/constants/theme';
@@ -41,6 +41,8 @@ interface PreviewStageProps {
   onTextCommit: (patch: MontageTextDressing) => void;
   /** Incrémenté à chaque choix d'animation : rejoue l'animation sur la scène. */
   animationReplayKey: number;
+  /** Position de lecture de la vidéo : l'animation du texte la suit. */
+  playheadMs: SharedValue<number>;
   /** Taille courante du texte en pourcentage de la largeur du média. */
   textScalePercent: number;
   onScalePercentPreview: (percent: number) => void;
@@ -72,6 +74,7 @@ export function PreviewStage({
   onTextPreview,
   onTextCommit,
   animationReplayKey,
+  playheadMs,
   textScalePercent,
   onScalePercentPreview,
   onScalePercentCommit,
@@ -289,6 +292,11 @@ export function PreviewStage({
               rotation={text?.rotation}
               textAnimation={text?.animation}
               textEffect={text?.effect}
+              textStartMs={text?.startMs}
+              textEndMs={text?.endMs}
+              textAnimationDurationMs={text?.animationDurationMs}
+              textAnimationLoop={text?.animationLoop}
+              playheadMs={playheadMs}
               animationReplayKey={animationReplayKey}
               selected={editing}
               gestureHandlers={editing ? panHandlers : undefined}

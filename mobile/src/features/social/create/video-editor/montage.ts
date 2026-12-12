@@ -62,6 +62,20 @@ export interface MontageText {
    */
   animation: string | null;
   /**
+   * Fenêtre d'affichage du texte, en millisecondes du montage. `null` sur les
+   * deux = texte visible pendant tout le clip. La fin est toujours après le
+   * début ; le serveur retombe sur « tout le clip » si la paire est incohérente.
+   */
+  startMs: number | null;
+  endMs: number | null;
+  /**
+   * Durée de l'animation, en millisecondes ; `null` = rythme propre au preset.
+   * Le preset est étiré ou compressé sur cette durée.
+   */
+  animationDurationMs: number | null;
+  /** Animation jouée en boucle pendant la fenêtre du texte. */
+  animationLoop: boolean;
+  /**
    * Effet du texte (panneau Effets) : identifiant du catalogue (`neon`,
    * `hard-shadow`…). `null` = aucun effet.
    */
@@ -80,6 +94,10 @@ export function emptyMontageText(): MontageText {
     y: null,
     rotation: null,
     animation: null,
+    startMs: null,
+    endMs: null,
+    animationDurationMs: null,
+    animationLoop: false,
     effect: null,
   };
 }
@@ -349,6 +367,10 @@ export function toMediaTextEdit(text: MontageText | null): {
   textY?: number;
   textRotation?: number;
   textAnimation?: string;
+  textStartMs?: number;
+  textEndMs?: number;
+  textAnimationDurationMs?: number;
+  textAnimationLoop?: boolean;
   textEffect?: string;
 } {
   const value = text?.text.trim();
@@ -380,6 +402,16 @@ export function toMediaTextEdit(text: MontageText | null): {
   }
   if (text.animation !== null) {
     edit.textAnimation = text.animation;
+  }
+  if (text.startMs !== null && text.endMs !== null) {
+    edit.textStartMs = text.startMs;
+    edit.textEndMs = text.endMs;
+  }
+  if (text.animationDurationMs !== null) {
+    edit.textAnimationDurationMs = text.animationDurationMs;
+  }
+  if (text.animationLoop) {
+    edit.textAnimationLoop = true;
   }
   if (text.effect !== null) {
     edit.textEffect = text.effect;

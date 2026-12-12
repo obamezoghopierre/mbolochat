@@ -1687,6 +1687,26 @@ export const publicationMedia = pgTable(
      */
     textEffect: text('text_effect'),
     /**
+     * Fenêtre d'affichage du texte incrusté, en millisecondes du média : le
+     * texte n'apparaît qu'entre `text_start_ms` et `text_end_ms`. Les deux
+     * colonnes vont ensemble ; `null` sur les deux = texte visible sur tout le
+     * média. Elles ne retraitent jamais le fichier, seule la lecture est
+     * bornée, comme `trim_start_ms`/`trim_end_ms`.
+     */
+    textStartMs: integer('text_start_ms'),
+    textEndMs: integer('text_end_ms'),
+    /**
+     * Durée de l'animation du texte, en millisecondes. `null` = durée propre au
+     * preset. Elle étire ou compresse l'animation choisie, sans changer le
+     * début de la fenêtre du texte.
+     */
+    textAnimationDurationMs: integer('text_animation_duration_ms'),
+    /**
+     * Animation en boucle pendant la fenêtre du texte. `false` = jouée une
+     * fois, puis le texte reste au repos.
+     */
+    textAnimationLoop: boolean('text_animation_loop').notNull().default(false),
+    /**
      * Cadrage choisi dans l'éditeur, en fractions du média d'origine (0–1) :
      * la même valeur se rejoue à l'identique en aperçu et dans le fil, sans
      * jamais retraiter l'image. `null` = média entier, comportement historique.
@@ -1827,6 +1847,20 @@ export const publicationMedia = pgTable(
     check(
       'publication_media_text_effect_check',
       sql`${table.textEffect} is null or ${table.textEffect} in ('hard-shadow', 'block-offset', 'neon', 'halo', 'shimmer', 'digital', 'dreamy', 'pixel', 'sparkle', '3d-offset', 'black-offset', 'knockout', 'twinkle', 'stop-motion')`,
+    ),
+    // Fenêtre du texte : les deux bornes vont ensemble, positives, et la fin
+    // vient après le début. Une paire incomplète ne se rejoue pas.
+    check(
+      'publication_media_text_window_check',
+      sql`(${table.textStartMs} is null and ${table.textEndMs} is null)
+        or (${table.textStartMs} is not null and ${table.textEndMs} is not null
+          and ${table.textStartMs} >= 0 and ${table.textEndMs} > ${table.textStartMs})`,
+    ),
+    // Durée de l'animation : jamais sous 200 ms (invisible) ni au-delà d'une
+    // minute (le texte serait figé après une seule passe).
+    check(
+      'publication_media_text_animation_duration_check',
+      sql`${table.textAnimationDurationMs} is null or ${table.textAnimationDurationMs} between 200 and 60000`,
     ),
     // Réglages photo : chaque curseur reste dans son intervalle, et la vignette
     // ne peut pas être négative (elle n'ajoute pas de lumière).

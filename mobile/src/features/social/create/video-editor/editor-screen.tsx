@@ -11,6 +11,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useFrameCallback, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BottomSheet } from '@/components/bottom-sheet';
@@ -160,6 +161,16 @@ function EditorBody({
   const [durationMs, setDurationMs] = useState(clip.durationMs);
   const [size, setSize] = useState({ width: clip.width, height: clip.height });
   const [timeMs, setTimeMs] = useState(0);
+  /**
+   * Tête de lecture animée, en millisecondes du montage. Elle avance sur le
+   * thread UI à chaque image quand la vidéo joue : l'animation du texte la
+   * suit sans passer par un rendu React, donc sans à-coup à 10 Hz.
+   */
+  const playhead = useSharedValue(0);
+  const playheadFrame = useFrameCallback((frame) => {
+    'worklet';
+    playhead.value += frame.timeSincePreviousFrame ?? 16;
+  }, false);
   // Ouverture en pause, comme la capture : l'auteur choisit quand lire.
   const [playing, setPlaying] = useState(false);
   const [scrubbing, setScrubbing] = useState(false);
@@ -228,6 +239,8 @@ function EditorBody({
     // Fin de la fenêtre : retour au début, comme Instagram sur un extrait.
     if (clipWindow.endMs > clipWindow.startMs && positionMs >= clipWindow.endMs) {
       seekExactly(player, clipWindow.startMs);
+      // eslint-disable-next-line react-hooks/immutability -- horloge Reanimated
+      playhead.value = 0;
       setTimeMs(0);
       return;
     }
@@ -235,6 +248,12 @@ function EditorBody({
       Math.max(Math.round(positionMs) - clipWindow.startMs, 0),
       clipWindow.durationMs,
     );
+    // L'horloge de l'animation avance par image ; on ne la recale que si elle
+    // s'éloigne vraiment de la vidéo, sinon chaque rapport à 10 Hz ferait
+    // sauter le texte.
+    if (Math.abs(playhead.value - relative) > 250) {
+      playhead.value = relative;
+    }
     setTimeMs(relative);
   });
 
@@ -267,7 +286,8 @@ function EditorBody({
     } else {
       player.pause();
     }
-  }, [playing, player]);
+    playheadFrame.setActive(playing);
+  }, [playing, player, playheadFrame]);
 
   useEffect(() => () => player.pause(), [player]);
 
@@ -295,18 +315,25 @@ function EditorBody({
     setPlaying(false);
   }, []);
 
-  const onScrub = useCallback((ms: number) => {
-    scrubMs.current = ms;
-    setTimeMs(ms);
-  }, []);
+  const onScrub = useCallback(
+    (ms: number) => {
+      scrubMs.current = ms;
+      // eslint-disable-next-line react-hooks/immutability -- horloge Reanimated
+      playhead.value = ms;
+      setTimeMs(ms);
+    },
+    [playhead],
+  );
 
   const onScrubEnd = useCallback(() => {
     const ms = Math.min(Math.max(scrubMs.current, 0), clipWindow.durationMs);
     seekExactly(player, clipWindow.startMs + ms);
+    // eslint-disable-next-line react-hooks/immutability -- horloge Reanimated
+    playhead.value = ms;
     setTimeMs(ms);
     setScrubbing(false);
     setPlaying(true);
-  }, [clipWindow.durationMs, clipWindow.startMs, player]);
+  }, [clipWindow.durationMs, clipWindow.startMs, player, playhead]);
 
   // Découpe : la fenêtre est validée au relâchement de la poignée, puis la
   // lecture reprend au début de la nouvelle fenêtre.
@@ -315,11 +342,13 @@ function EditorBody({
       lastActionWasText.current = false;
       setHistory((current) => pushHistory(current, setTrim(current.present, clip.id, next)));
       seekExactly(player, next.startMs);
+      // eslint-disable-next-line react-hooks/immutability -- horloge Reanimated
+      playhead.value = 0;
       setTimeMs(0);
       setScrubbing(false);
       setPlaying(true);
     },
-    [clip.id, player],
+    [clip.id, player, playhead],
   );
 
   const openSoundPicker = useCallback(() => {
@@ -406,13 +435,41 @@ function EditorBody({
     setHistory((current) => pushHistory(current, dressMontageText(current.present, patch)));
   }, []);
 
-  const onAnimationPreset = useCallback((id: string | null) => {
-    lastActionWasText.current = false;
-    setAnimationReplayKey((key) => key + 1);
+  /**
+   * Réglages de temps de l'animation (boucle, durée, début, fin) : un geste
+   * continu de curseur se fusionne en une seule étape d'historique, comme la
+   * frappe du texte.
+   */
+  const dressTextTiming = useCallback((patch: MontageTextDressing) => {
+    const merge = lastActionWasText.current;
+    lastActionWasText.current = true;
     setHistory((current) =>
-      pushHistory(current, dressMontageText(current.present, { animation: id })),
+      merge
+        ? replacePresent(current, dressMontageText(current.present, patch))
+        : pushHistory(current, dressMontageText(current.present, patch)),
     );
   }, []);
+
+  const onAnimationPreset = useCallback(
+    (id: string | null) => {
+      lastActionWasText.current = false;
+      setAnimationReplayKey((key) => key + 1);
+      setHistory((current) =>
+        pushHistory(current, dressMontageText(current.present, { animation: id })),
+      );
+      if (id !== null) {
+        // L'animation suit la lecture : pour la voir tout de suite, on ramène
+        // la tête de lecture au début de la fenêtre du texte et on joue.
+        const startMs = montage.text?.startMs ?? 0;
+        seekExactly(player, clipWindow.startMs + startMs);
+        // eslint-disable-next-line react-hooks/immutability -- horloge Reanimated
+        playhead.value = startMs;
+        setTimeMs(startMs);
+        setPlaying(true);
+      }
+    },
+    [clipWindow.startMs, montage.text?.startMs, player, playhead],
+  );
 
   // Une seule bascule, partagée par la scène et le transport : les deux boutons
   // lisent le même état et ne peuvent pas se contredire.
@@ -528,6 +585,7 @@ function EditorBody({
         onScalePercentPreview={(percent) => applyScalePercent(percent, false)}
         onScalePercentCommit={(percent) => applyScalePercent(percent, true)}
         animationReplayKey={animationReplayKey}
+        playheadMs={playhead}
       />
 
       {editingText ? (
@@ -597,6 +655,9 @@ function EditorBody({
               onTextChange={onTextChange}
               onDress={dressText}
               onAnimationPreset={onAnimationPreset}
+              onTiming={dressTextTiming}
+              playheadMs={timeMs}
+              clipDurationMs={clipWindow.durationMs}
             />
           </View>
         </KeyboardAvoidingView>
