@@ -68,6 +68,14 @@ export interface PublicationMediaView {
   textY: number | null;
   /** Rotation du texte en degrés (−180 à 180). `null` = droit. */
   textRotation: number | null;
+  /** Début de la fenêtre du texte, en ms. `null` = début du média. */
+  textStartMs: number | null;
+  /** Fin de la fenêtre du texte, en ms. `null` = fin du média. */
+  textEndMs: number | null;
+  /** Durée de l'animation, en ms. `null` = rythme du preset. */
+  textAnimationDurationMs: number | null;
+  /** Animation jouée en boucle pendant la fenêtre du texte. */
+  textAnimationLoop: boolean;
   /**
    * Composition choisie dans l'éditeur. `null` = média entier, rendu
    * historique. Le client la rejoue telle quelle : c'est elle qui garantit
@@ -298,6 +306,10 @@ export async function loadPublicationMedia(
       textX: publicationMedia.textX,
       textY: publicationMedia.textY,
       textRotation: publicationMedia.textRotation,
+      textStartMs: publicationMedia.textStartMs,
+      textEndMs: publicationMedia.textEndMs,
+      textAnimationDurationMs: publicationMedia.textAnimationDurationMs,
+      textAnimationLoop: publicationMedia.textAnimationLoop,
       crop: publicationMedia.crop,
       rotation: publicationMedia.rotation,
       adjustments: publicationMedia.adjustments,
@@ -394,6 +406,10 @@ export async function loadPublicationMedia(
       textX: row.textX ?? null,
       textY: row.textY ?? null,
       textRotation: row.textRotation ?? null,
+      textStartMs: row.textStartMs ?? null,
+      textEndMs: row.textEndMs ?? null,
+      textAnimationDurationMs: row.textAnimationDurationMs ?? null,
+      textAnimationLoop: row.textAnimationLoop ?? false,
       crop: row.crop ?? null,
       rotation: row.rotation ?? 0,
       adjustments: row.adjustments ?? null,

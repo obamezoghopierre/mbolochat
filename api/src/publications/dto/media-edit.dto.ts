@@ -133,6 +133,14 @@ export const MEDIA_TEXT_EFFECT_VALUES = [
  */
 export const MEDIA_TEXT_ALIGN_VALUES = ['left', 'center', 'right'] as const;
 /**
+ * Durée de l'animation du texte incrusté, en millisecondes. En dessous de
+ * 200 ms l'animation est invisible ; au-delà d'une minute elle n'a plus de
+ * sens sur une vidéo courte. Mêmes bornes que la contrainte `CHECK` de la
+ * migration `0083`.
+ */
+export const MIN_MEDIA_TEXT_ANIMATION_DURATION_MS = 200;
+export const MAX_MEDIA_TEXT_ANIMATION_DURATION_MS = 60000;
+/**
  * Centre du texte sur le média, en fractions du cadre : 0–1 sur chaque axe,
  * 0,5 = centré. Mêmes bornes que la contrainte `CHECK` de la migration `0077`.
  * Le centre d'origine (0,5 / 0,5) vaut absence : rien à stocker.
@@ -330,6 +338,40 @@ export class MediaEditDto {
     message: 'L’alignement du texte n’est pas un alignement connu.',
   })
   textAlign?: string | null;
+
+  /**
+   * Fenêtre d'affichage du texte, en millisecondes du média. Les deux bornes
+   * vont ensemble ; `null` sur les deux = texte visible sur tout le média.
+   */
+  @IsOptional()
+  @IsInt({ message: 'Le début du texte doit être un entier.' })
+  @Min(0, { message: 'Le début du texte doit être positif.' })
+  textStartMs?: number | null;
+
+  @IsOptional()
+  @IsInt({ message: 'La fin du texte doit être un entier.' })
+  @Min(0, { message: 'La fin du texte doit être positive.' })
+  textEndMs?: number | null;
+
+  /**
+   * Durée de l'animation, en millisecondes. Absente = rythme propre au preset.
+   */
+  @IsOptional()
+  @IsInt({ message: 'La durée de l’animation doit être un entier.' })
+  @Min(MIN_MEDIA_TEXT_ANIMATION_DURATION_MS, {
+    message: `La durée de l’animation ne peut pas être inférieure à ${MIN_MEDIA_TEXT_ANIMATION_DURATION_MS} ms.`,
+  })
+  @Max(MAX_MEDIA_TEXT_ANIMATION_DURATION_MS, {
+    message: `La durée de l’animation ne peut pas dépasser ${MAX_MEDIA_TEXT_ANIMATION_DURATION_MS} ms.`,
+  })
+  textAnimationDurationMs?: number | null;
+
+  /**
+   * Animation jouée en boucle pendant la fenêtre du texte. Absente = une fois.
+   */
+  @IsOptional()
+  @IsBoolean({ message: 'La boucle de l’animation doit être un booléen.' })
+  textAnimationLoop?: boolean;
 
   /**
    * Centre du texte sur le média, en fractions du cadre : `textX` sur la largeur,
@@ -531,6 +573,14 @@ export interface MediaEdit {
   textY: number | null;
   /** Rotation du texte en degrés ; `null` = droit. */
   textRotation: number | null;
+  /** Début de la fenêtre du texte, en ms ; `null` = début du média. */
+  textStartMs: number | null;
+  /** Fin de la fenêtre du texte, en ms ; `null` = fin du média. */
+  textEndMs: number | null;
+  /** Durée de l'animation, en ms ; `null` = rythme du preset. */
+  textAnimationDurationMs: number | null;
+  /** Animation jouée en boucle pendant la fenêtre du texte. */
+  textAnimationLoop: boolean;
   adjustments: MediaAdjustments | null;
   mirrored: boolean;
   trimStartMs: number | null;
@@ -555,6 +605,10 @@ export function pristineMediaEdit(): MediaEdit {
     textX: null,
     textY: null,
     textRotation: null,
+    textStartMs: null,
+    textEndMs: null,
+    textAnimationDurationMs: null,
+    textAnimationLoop: false,
     adjustments: null,
     mirrored: false,
     trimStartMs: null,
@@ -655,6 +709,8 @@ export function normalizeMediaEdit(
   // Le texte alternatif vide vaut absence : le client ne doit pas stocker ''.
   const altText = edit.altText?.trim() ? edit.altText.trim() : null;
   const text = normalizeMediaText(edit.text);
+  const textAnimation = normalizeMediaTextAnimation(edit.textAnimation, text);
+  const textWindow = normalizeMediaTextWindow(text, edit.textStartMs, edit.textEndMs);
   return {
     ok: true,
     value: {
@@ -666,12 +722,20 @@ export function normalizeMediaEdit(
       textFont: normalizeMediaTextFont(edit.textFont, text),
       textColor: normalizeMediaTextColor(edit.textColor, text),
       textStyle: normalizeMediaTextStyle(edit.textStyle, text),
-      textAnimation: normalizeMediaTextAnimation(edit.textAnimation, text),
+      textAnimation,
       textEffect: normalizeMediaTextEffect(edit.textEffect, text),
       textAlign: normalizeMediaTextAlign(edit.textAlign, text),
       textX: normalizeMediaTextCenter(edit.textX, text),
       textY: normalizeMediaTextCenter(edit.textY, text),
       textRotation: normalizeMediaTextRotation(edit.textRotation, text),
+      ...textWindow,
+      textAnimationDurationMs: normalizeMediaTextAnimationDuration(
+        edit.textAnimationDurationMs,
+        text,
+        textAnimation,
+      ),
+      textAnimationLoop:
+        text !== null && textAnimation !== null && edit.textAnimationLoop === true,
       adjustments: normalizeAdjustments(edit.adjustments),
       mirrored: edit.mirrored === true,
       ...normalizeMediaTrim(edit.trimStartMs, edit.trimEndMs),
@@ -900,4 +964,60 @@ export function normalizeMediaTextRotation(
   );
   const value = Math.round(bounded * 10) / 10;
   return value === 0 ? null : value;
+}
+
+/**
+ * Normalise la fenêtre d'affichage du texte : les deux bornes vont ensemble,
+ * arrondies à la milliseconde. Toute paire incohérente (borne manquante,
+ * négative, ou fin ≤ début) retombe sur « tout le média » plutôt que de faire
+ * échouer l'enregistrement.
+ *
+ * `null` sur les deux aussi quand il n'y a pas de texte : une fenêtre sans
+ * texte n'a pas de sens et ferait croire à une modification du média.
+ */
+export function normalizeMediaTextWindow(
+  text: string | null,
+  startMs: number | null | undefined,
+  endMs: number | null | undefined,
+): { textStartMs: number | null; textEndMs: number | null } {
+  if (
+    text === null ||
+    startMs === null ||
+    startMs === undefined ||
+    endMs === null ||
+    endMs === undefined ||
+    !Number.isFinite(startMs) ||
+    !Number.isFinite(endMs) ||
+    startMs < 0 ||
+    endMs <= startMs
+  ) {
+    return { textStartMs: null, textEndMs: null };
+  }
+  return { textStartMs: Math.round(startMs), textEndMs: Math.round(endMs) };
+}
+
+/**
+ * Normalise la durée de l'animation : bornée et arrondie à la milliseconde.
+ * `null` sans texte ou sans animation, ou quand la valeur manque : le preset
+ * garde alors son rythme naturel.
+ */
+export function normalizeMediaTextAnimationDuration(
+  input: number | null | undefined,
+  text: string | null,
+  animation: string | null,
+): number | null {
+  if (
+    text === null ||
+    animation === null ||
+    input === null ||
+    input === undefined ||
+    !Number.isFinite(input)
+  ) {
+    return null;
+  }
+  const bounded = Math.min(
+    MAX_MEDIA_TEXT_ANIMATION_DURATION_MS,
+    Math.max(MIN_MEDIA_TEXT_ANIMATION_DURATION_MS, input),
+  );
+  return Math.round(bounded);
 }
